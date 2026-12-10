@@ -1,8 +1,9 @@
-const CACHE_NAME = 'roomsaathi-mvp-v11';
+const CACHE_NAME = 'roomsaathi-mvp-v12';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './config.js',
   './app.js',
   './manifest.json',
   './icon.svg'

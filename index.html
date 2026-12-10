@@ -100,9 +100,6 @@
           <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard" aria-controls="tab-onboard" aria-selected="false">
             List your property
           </button>
-          <button type="button" class="nav-tab" data-tab="toolkit" aria-controls="tab-toolkit" aria-selected="false">
-            Founder Toolkit
-          </button>
         </nav>
 
         <div class="header-right-actions">
@@ -121,7 +118,6 @@
       <div class="mobile-nav container" aria-label="Mobile Navigation">
         <button type="button" class="nav-tab active" data-tab="discover">Find a PG</button>
         <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard">List property</button>
-        <button type="button" class="nav-tab" data-tab="toolkit">Toolkit</button>
       </div>
     </header>
 
@@ -500,110 +496,6 @@
           </div>
         </form>
       </section>
-
-      <!-- ==================== TAB 3: FOUNDER TOOLKIT ==================== -->
-      <section id="tab-toolkit" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
-        <div class="card section-intro-card">
-          <span class="tag-pill tag-indigo">Founder Operations</span>
-          <h2>Paprola–Baijnath Ground Launch Toolkit</h2>
-          <p>Switch monetization mode, copy owner outreach scripts, and plug in Supabase + Razorpay when you go live.</p>
-        </div>
-
-        <section class="card toolkit-section" aria-label="Launch Mode Switcher">
-          <div class="toolkit-section-head">
-            <div>
-              <h3>Launch Mode: Free Growth vs ₹49 Pass</h3>
-              <p class="muted-text">
-                Run <strong>Free Launch Mode</strong> during Day 1–60 to capture campus WhatsApp virality, then enable <strong>₹49 Pass Mode</strong> during admission peaks.
-              </p>
-            </div>
-            <span id="launch-mode-badge" class="tag-pill tag-indigo">₹49 Pass Mode Active</span>
-          </div>
-          <div class="launch-mode-options" role="group" aria-label="Select Launch Mode">
-            <button type="button" id="btn-mode-free" class="mode-option-btn">
-              <strong>Free Launch Mode (Day 1–60)</strong>
-              <span>All owner numbers and WhatsApp links stay unlocked free for every student.</span>
-            </button>
-            <button type="button" id="btn-mode-pass" class="mode-option-btn active">
-              <strong>₹49 Student Pass Mode</strong>
-              <span>1 Free Verified Unlock, then ₹49 7-day pass with No-Show Refund Promise.</span>
-            </button>
-          </div>
-        </section>
-
-        <section class="card toolkit-section">
-          <div class="toolkit-section-head">
-            <div>
-              <h3>1. Hinglish WhatsApp Outreach Pitch (PG Owners)</h3>
-              <p class="muted-text">Send to landlords found on Google Maps or while walking Paprola Bazaar, RGGPGAC Gate &amp; Baijnath Temple Road.</p>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm copy-pitch-btn" data-target="pitch-primary">Copy Pitch</button>
-          </div>
-          <pre id="pitch-primary" class="pitch-box">Namaste Uncle/Sir,
-
-Main *RoomSaathi* se bol raha hoon — humne *Paprola &amp; Baijnath* ke college students (RGGPGAC Ayurvedic College aur Govt Degree College) ke liye ek local PG &amp; Room finder shuru kiya hai.
-
-Naye admission aur counseling ke time students ko gate ke paas PG dhundhne mein kaafi dikkat hoti hai, aur wo brokers ko commission dete hain.
-
-Hum aapka PG/Room *100% FREE* mein list kar rahe hain:
-- Direct student call/WhatsApp aapke number par (0% brokerage)
-- Rent, electricity aur mess rules pehle se clear — sirf genuine students call karenge
-- Sirf 60 second mein photos ke saath list ho jata hai
-
-Kya aapke paas abhi koi bed ya room khali hai? Aap bas apna Rent, Deposit aur 2-3 room photos bhej dijiye, main aaj hi live kar deta hoon! Ya aap khud yahan add kar sakte hain: [App Link]</pre>
-        </section>
-
-        <section class="card toolkit-section">
-          <div class="toolkit-section-head">
-            <div>
-              <h3>2. Quick Follow-up / Vacancy Verification Script</h3>
-              <p class="muted-text">Use every Friday or before counseling week to keep the "Verified Vacant Today" stamp accurate.</p>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm copy-pitch-btn" data-target="pitch-followup">Copy Script</button>
-          </div>
-          <pre id="pitch-followup" class="pitch-box">Namaste Sir! Kal humne Paprola/Baijnath PG list update ki hai. Abhi 15+ students RGGPGAC Gate ke 500m ke andar geyser + mess wala room dhundh rahe hain. Aapke yahan kitne beds vacant hain aaj? Bata dijiye taaki hum "Verified Vacant Today" badge update kar sakein.</pre>
-        </section>
-
-        <section class="card toolkit-section">
-          <h3>3. Freemium + Featured Owner Monetization</h3>
-          <div class="monetization-grid">
-            <div class="mono-card">
-              <span class="mono-tag">Trust Hook</span>
-              <h4>1 Free Contact Unlock</h4>
-              <p>Rent, deposit, sub-meter &amp; heater transparency is always free. First contact unlock is free with zero friction.</p>
-            </div>
-            <div class="mono-card mono-highlight">
-              <span class="mono-tag">Student Revenue</span>
-              <h4>₹49 Verified Student Pass (7 Days)</h4>
-              <p>Unlimited verified owner contacts + Off-Maps private rooms + No-Show Refund guarantee. Beats ₹2,000+ broker fees.</p>
-            </div>
-            <div class="mono-card">
-              <span class="mono-tag">Owner B2B</span>
-              <h4>₹299/mo Featured Top Slot</h4>
-              <p>Basic owner listings stay free. PGs pay ₹299/mo for top placement &amp; "Featured" tag during admission spikes.</p>
-            </div>
-          </div>
-        </section>
-
-        <section class="card toolkit-section">
-          <h3>4. Plugging in Supabase + Razorpay</h3>
-          <p class="muted-text">
-            <code>app.js</code> keeps storage isolated in <code>DataService</code>. Swap <code>localStorage</code> for Supabase + Razorpay in 3 steps:
-          </p>
-          <ul class="roadmap-list">
-            <li><strong>Supabase Tables &amp; Storage:</strong> Create <code>listings</code>, <code>student_passes</code>, and a <code>room-photos</code> bucket for compressed owner uploads.</li>
-            <li><strong>Protected Contact RPC:</strong> Use Postgres RPC <code>unlock_owner_contact(listing_id)</code> checking <code>free_unlocks_used &lt; 1</code> or <code>pass_expires_at &gt; now()</code>.</li>
-            <li><strong>Razorpay ₹49 Checkout:</strong> Replace <code>activateDemoPass()</code> with Razorpay Order + webhook updating <code>pass_expires_at</code>.</li>
-          </ul>
-
-          <div class="toolkit-reset-row">
-            <button type="button" id="btn-reset-demo-state" class="btn btn-outline-danger btn-sm">
-              Reset Pass &amp; Submitted Listings
-            </button>
-            <span class="muted-text">Clears submitted listings, uploaded photos, and pass state (keeps login session).</span>
-          </div>
-        </section>
-      </section>
     </main>
 
     <!-- CLEAN FOOTER (Thikana Layout) -->
@@ -633,7 +525,7 @@ Kya aapke paas abhi koi bed ya room khali hai? Aap bas apna Rent, Deposit aur 2-
           <h4>For owners</h4>
           <ul>
             <li><button type="button" class="footer-link-btn" data-nav="onboard">List your property</button></li>
-            <li><button type="button" class="footer-link-btn" data-nav="toolkit">Launch toolkit</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav="discover">Browse listings</button></li>
           </ul>
         </div>
         <div>
@@ -708,6 +600,7 @@ Kya aapke paas abhi koi bed ya room khali hai? Aap bas apna Rent, Deposit aur 2-
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./config.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

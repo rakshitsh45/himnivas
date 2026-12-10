@@ -62,6 +62,78 @@
 
   const DataService = {
     serverAvailable: false,
+    unlockedContacts: {},
+
+    getCloudConfig() {
+      const cfg = window.ROOMSAATHI_CONFIG || {};
+      const url = (cfg.supabaseUrl || '').trim().replace(/\/+$/, '');
+      const key = (cfg.supabaseAnonKey || '').trim();
+      const bucket = (cfg.storageBucket || 'room-photos').trim();
+      const configured = Boolean(url && key && url.startsWith('https://'));
+      return { configured, url, key, bucket, launchMode: cfg.launchMode || 'pass' };
+    },
+
+    supabaseHeaders(extra = {}) {
+      const { key } = this.getCloudConfig();
+      return {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        ...extra
+      };
+    },
+
+    mapRowFromSupabase(row) {
+      return {
+        id: row.id,
+        title: row.title,
+        isDemo: false,
+        isOffMaps: Boolean(row.is_off_maps),
+        isFeatured: Boolean(row.is_featured),
+        verifiedVacantToday: Boolean(row.verified_vacant_today),
+        lastVerifiedText: row.last_verified_text || 'Verified Live',
+        area: row.area,
+        nearestLandmarkId: row.nearest_landmark_id,
+        lat: Number(row.lat),
+        lng: Number(row.lng),
+        gender: row.gender,
+        roomType: row.room_type,
+        rent: Number(row.rent),
+        deposit: Number(row.deposit),
+        vacantBeds: Number(row.vacant_beds),
+        electricity: row.electricity,
+        gateRule: row.gate_rule,
+        amenities: row.amenities || { geyser: true, mess: false, wifi: true, heaterAllowed: true },
+        ownerName: row.owner_name || '',
+        ownerPhone: row.owner_phone || '',
+        photos: Array.isArray(row.photos) ? row.photos : [],
+        note: row.note || ''
+      };
+    },
+
+    async uploadPhotoToSupabase(dataUrl, listingId, index) {
+      const { url, key, bucket } = this.getCloudConfig();
+      const match = String(dataUrl).match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (!match) return dataUrl;
+      const mime = match[1];
+      const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+      const bin = atob(match[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const path = `${listingId}-${index}.${ext}`;
+      const res = await fetch(`${url}/storage/v1/object/${bucket}/${path}`, {
+        method: 'POST',
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          'Content-Type': mime,
+          'x-upsert': 'true'
+        },
+        body: bytes
+      });
+      if (!res.ok) throw new Error('Photo upload failed');
+      return `${url}/storage/v1/object/public/${bucket}/${path}`;
+    },
 
     isLocalServerHost() {
       return (
@@ -85,6 +157,45 @@
     },
 
     async syncFromServer() {
+      const cloud = this.getCloudConfig();
+      if (cloud.configured) {
+        try {
+          const user = this.getAuthUser();
+          const phone = user ? user.phone : 'guest';
+          const [listRes, stateRes] = await Promise.all([
+            fetch(`${cloud.url}/rest/v1/public_listings?select=*&order=created_at.desc`, {
+              headers: this.supabaseHeaders()
+            }),
+            fetch(`${cloud.url}/rest/v1/rpc/get_student_state`, {
+              method: 'POST',
+              headers: this.supabaseHeaders(),
+              body: JSON.stringify({ p_phone: phone })
+            })
+          ]);
+          if (listRes.ok) {
+            const rows = await listRes.json();
+            const mapped = Array.isArray(rows) ? rows.map((r) => this.mapRowFromSupabase(r)) : [];
+            localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(mapped));
+          }
+          if (stateRes.ok) {
+            const st = await stateRes.json();
+            this.unlockedContacts = st.contacts || {};
+            localStorage.setItem(
+              STORAGE_KEYS.PASS_STATE,
+              JSON.stringify({
+                freeUnlocksUsed: st.freeUnlocksUsed || 0,
+                unlockedIds: Array.isArray(st.unlockedIds) ? st.unlockedIds : [],
+                passActive: Boolean(st.passActive),
+                passExpiresAt: st.passExpiresAt || null
+              })
+            );
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
       if (!(await this.probeServer())) return false;
       try {
         const user = this.getAuthUser();
@@ -123,7 +234,48 @@
 
     async addListing(listing) {
       let saved = listing;
-      if (this.serverAvailable) {
+      const cloud = this.getCloudConfig();
+      if (cloud.configured) {
+        const uploadedUrls = [];
+        for (let i = 0; i < (listing.photos || []).length; i++) {
+          uploadedUrls.push(await this.uploadPhotoToSupabase(listing.photos[i], listing.id, i));
+        }
+        const payload = {
+          id: listing.id,
+          title: listing.title,
+          area: listing.area,
+          nearest_landmark_id: listing.nearestLandmarkId,
+          lat: listing.lat,
+          lng: listing.lng,
+          gender: listing.gender,
+          room_type: listing.roomType,
+          rent: listing.rent,
+          deposit: listing.deposit,
+          vacant_beds: listing.vacantBeds,
+          electricity: listing.electricity,
+          gate_rule: listing.gateRule,
+          amenities: listing.amenities,
+          owner_name: listing.ownerName,
+          owner_phone: listing.ownerPhone,
+          photos: uploadedUrls,
+          is_off_maps: listing.isOffMaps,
+          is_featured: listing.isFeatured,
+          verified_vacant_today: listing.verifiedVacantToday,
+          last_verified_text: listing.lastVerifiedText,
+          note: listing.note
+        };
+        const res = await fetch(`${cloud.url}/rest/v1/listings`, {
+          method: 'POST',
+          headers: this.supabaseHeaders({ Prefer: 'return=representation' }),
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Cloud listing save failed');
+        saved = { ...listing, photos: uploadedUrls };
+        this.unlockedContacts[listing.id] = {
+          ownerName: listing.ownerName,
+          ownerPhone: listing.ownerPhone
+        };
+      } else if (this.serverAvailable) {
         try {
           const res = await fetch('/api/listings', {
             method: 'POST',
@@ -147,9 +299,24 @@
       const current = this.getUserListings();
       const updated = current.filter((item) => item.id !== id);
       localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
-      if (this.serverAvailable) {
+      const cloud = this.getCloudConfig();
+      if (cloud.configured) {
+        fetch(`${cloud.url}/rest/v1/listings?id=eq.${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: this.supabaseHeaders()
+        }).catch(() => {});
+      } else if (this.serverAvailable) {
         fetch(`/api/listings?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
       }
+    },
+
+    getUnlockedContact(item) {
+      const cached = this.unlockedContacts[item.id];
+      if (cached && cached.ownerPhone) return cached;
+      return {
+        ownerName: item.ownerName || 'Verified Owner',
+        ownerPhone: item.ownerPhone || ''
+      };
     },
 
     getPassState() {
@@ -197,7 +364,31 @@
      * Mimics a Supabase RPC (`unlock_owner_contact(listing_id)`):
      * Grants 1 free unlock, then triggers the ₹49 7-day pass paywall.
      */
-    attemptUnlock(listingId) {
+    async attemptUnlock(listingId) {
+      const cloud = this.getCloudConfig();
+      if (cloud.configured) {
+        const user = this.getAuthUser();
+        const phone = user ? user.phone : 'guest';
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/unlock_owner_contact`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({ p_listing_id: listingId, p_phone: phone })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.passState) {
+            localStorage.setItem(STORAGE_KEYS.PASS_STATE, JSON.stringify(data.passState));
+          }
+          if (data.granted && data.ownerPhone) {
+            this.unlockedContacts[listingId] = {
+              ownerName: data.ownerName,
+              ownerPhone: data.ownerPhone
+            };
+          }
+          return data;
+        }
+      }
+
       const pass = this.getPassState();
       if (pass.passActive || pass.unlockedIds.includes(listingId)) {
         return { granted: true, mode: 'already_unlocked', pass };
@@ -211,10 +402,24 @@
       return { granted: false, mode: 'requires_pass', pass };
     },
 
-    /**
-     * Mimics Razorpay ₹49 checkout success webhook updating `student_passes`.
-     */
-    activateDemoPass() {
+    async activateDemoPass() {
+      const cloud = this.getCloudConfig();
+      if (cloud.configured) {
+        const user = this.getAuthUser();
+        const phone = user ? user.phone : 'guest';
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/activate_student_pass`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({ p_phone: phone, p_payment_id: `upi_${Date.now()}` })
+        });
+        if (res.ok) {
+          const passState = await res.json();
+          localStorage.setItem(STORAGE_KEYS.PASS_STATE, JSON.stringify(passState));
+          await this.syncFromServer();
+          return passState;
+        }
+      }
+
       const pass = this.getPassState();
       pass.passActive = true;
       pass.passExpiresAt = Date.now() + SEVEN_DAYS_MS;
@@ -222,16 +427,9 @@
       return pass;
     },
 
-    resetDemoState() {
-      localStorage.removeItem(STORAGE_KEYS.USER_LISTINGS);
-      localStorage.removeItem(STORAGE_KEYS.PASS_STATE);
-      localStorage.removeItem(STORAGE_KEYS.LAUNCH_MODE);
-      if (this.serverAvailable) {
-        fetch('/api/reset', { method: 'POST' }).catch(() => {});
-      }
-    },
-
     getLaunchMode() {
+      const cloud = this.getCloudConfig();
+      if (cloud.launchMode === 'free') return 'free';
       const saved = localStorage.getItem(STORAGE_KEYS.LAUNCH_MODE);
       return saved === 'free' ? 'free' : 'pass';
     },
@@ -456,8 +654,7 @@
     dom.navTabs = document.querySelectorAll('.nav-tab');
     dom.tabPanels = {
       discover: document.getElementById('tab-discover'),
-      onboard: document.getElementById('tab-onboard'),
-      toolkit: document.getElementById('tab-toolkit')
+      onboard: document.getElementById('tab-onboard')
     };
 
     // Arrival & Location
@@ -553,12 +750,7 @@
     dom.btnLightboxPrev = document.getElementById('btn-lightbox-prev');
     dom.btnLightboxNext = document.getElementById('btn-lightbox-next');
 
-    // Toolkit & Modal
-    dom.copyPitchBtns = document.querySelectorAll('.copy-pitch-btn');
-    dom.btnModeFree = document.getElementById('btn-mode-free');
-    dom.btnModePass = document.getElementById('btn-mode-pass');
-    dom.launchModeBadge = document.getElementById('launch-mode-badge');
-    dom.btnResetDemoState = document.getElementById('btn-reset-demo-state');
+    // Modal
     dom.passModal = document.getElementById('pass-modal');
     dom.passModalSubtitle = document.getElementById('pass-modal-subtitle');
     dom.btnCloseModal = document.getElementById('btn-close-modal');
@@ -603,14 +795,6 @@
   function updatePassHeaderUI() {
     const launchMode = DataService.getLaunchMode();
     const pass = DataService.getPassState();
-
-    // Sync Toolkit Mode Switcher UI
-    if (dom.btnModeFree && dom.btnModePass && dom.launchModeBadge) {
-      dom.btnModeFree.classList.toggle('active', launchMode === 'free');
-      dom.btnModePass.classList.toggle('active', launchMode === 'pass');
-      dom.launchModeBadge.textContent = launchMode === 'free' ? 'Free Launch Mode Active' : '₹49 Pass Mode Active';
-      dom.launchModeBadge.className = `badge ${launchMode === 'free' ? 'badge-verified' : 'badge-beta'}`;
-    }
 
     if (launchMode === 'free') {
       dom.headerPassBtn.classList.add('pass-active');
@@ -998,21 +1182,24 @@
             ? 'View Owner Contact (1 Free Left)'
             : 'Unlock Owner Contact (₹49 Pass)';
 
-        const formattedPhone = `+91 ${item.ownerPhone.slice(0, 5)} ${item.ownerPhone.slice(5)}`;
+        const contactInfo = DataService.getUnlockedContact(item);
+        const formattedPhone = contactInfo.ownerPhone
+          ? `+91 ${contactInfo.ownerPhone.slice(0, 5)} ${contactInfo.ownerPhone.slice(5)}`
+          : 'Unlocked';
         const waText = encodeURIComponent(
-          `Namaste ${item.ownerName.split(' ')[0]}, I found "${item.title}" on RoomSaathi (${formatINR(item.rent)}/mo). Is a bed/room available?`
+          `Namaste ${contactInfo.ownerName.split(' ')[0]}, I found "${item.title}" on RoomSaathi (${formatINR(item.rent)}/mo). Is a bed/room available?`
         );
 
         const contactSectionHtml = isUnlocked
           ? `
             <div class="contact-revealed-box">
               <div class="contact-owner-info">
-                <strong>${escapeHtml(item.ownerName)}</strong>
+                <strong>${escapeHtml(contactInfo.ownerName)}</strong>
                 <span class="contact-phone-text">${escapeHtml(formattedPhone)}</span>
               </div>
               <div class="contact-actions">
-                <a href="tel:+91${escapeHtml(item.ownerPhone)}" class="btn btn-secondary btn-sm">Call</a>
-                <a href="https://wa.me/91${escapeHtml(item.ownerPhone)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">WhatsApp</a>
+                <a href="tel:+91${escapeHtml(contactInfo.ownerPhone)}" class="btn btn-secondary btn-sm">Call</a>
+                <a href="https://wa.me/91${escapeHtml(contactInfo.ownerPhone)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">WhatsApp</a>
               </div>
             </div>`
           : `
@@ -1771,8 +1958,7 @@
     // Header Pass Pill
     dom.headerPassBtn.addEventListener('click', () => {
       if (DataService.getLaunchMode() === 'free') {
-        switchTab('toolkit');
-        showToast('Free Launch Mode is ON — all contacts are unlocked! Switch modes here anytime.', 'success');
+        showToast('All owner contacts are currently unlocked for free!', 'success');
         return;
       }
       const pass = DataService.getPassState();
@@ -1964,19 +2150,22 @@
       const unlockBtn = e.target.closest('.btn-unlock-contact');
       if (unlockBtn) {
         const id = unlockBtn.dataset.id;
-        const result = DataService.attemptUnlock(id);
-        if (result.granted) {
-          showToast(
-            result.mode === 'free_unlock'
-              ? '1st Verified Contact unlocked free!'
-              : 'Contact unlocked!',
-            'success'
-          );
-          refreshView();
-        } else {
-          appState.pendingUnlockId = id;
-          openPassModal();
-        }
+        unlockBtn.disabled = true;
+        Promise.resolve(DataService.attemptUnlock(id)).then((result) => {
+          if (result.granted) {
+            showToast(
+              result.mode === 'free_unlock'
+                ? '1st Verified Contact unlocked free!'
+                : 'Contact unlocked!',
+              'success'
+            );
+            refreshView();
+          } else {
+            unlockBtn.disabled = false;
+            appState.pendingUnlockId = id;
+            openPassModal();
+          }
+        });
         return;
       }
 
@@ -2013,8 +2202,8 @@
       if (e.target === dom.passModal) closePassModal();
     });
 
-    dom.btnPayPass.addEventListener('click', () => {
-      DataService.activateDemoPass();
+    dom.btnPayPass.addEventListener('click', async () => {
+      await DataService.activateDemoPass();
       const targetId = appState.pendingUnlockId;
       closePassModal();
       if (targetId) appState.highlightedId = targetId;
@@ -2098,47 +2287,6 @@
 
     // Owner Form
     dom.ownerForm.addEventListener('submit', handleOwnerSubmit);
-
-    // Founder Toolkit Copy Buttons, Launch Mode Switcher & Reset
-    dom.btnModeFree.addEventListener('click', () => {
-      DataService.setLaunchMode('free');
-      refreshView();
-      showToast('Free Launch Mode activated! Every student sees all contacts free.', 'success');
-    });
-
-    dom.btnModePass.addEventListener('click', () => {
-      DataService.setLaunchMode('pass');
-      refreshView();
-      showToast('₹49 Student Pass Mode activated (1 Free Unlock + ₹49 Pass).', 'success');
-    });
-
-    dom.copyPitchBtns.forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const target = document.getElementById(btn.dataset.target);
-        if (!target) return;
-        try {
-          await navigator.clipboard.writeText(target.textContent);
-          showToast('Script copied to clipboard!', 'success');
-        } catch {
-          // Fallback selection copy
-          const range = document.createRange();
-          range.selectNodeContents(target);
-          const sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(range);
-          document.execCommand('copy');
-          sel.removeAllRanges();
-          showToast('Script copied!', 'success');
-        }
-      });
-    });
-
-    dom.btnResetDemoState.addEventListener('click', () => {
-      DataService.resetDemoState();
-      appState.highlightedId = null;
-      refreshView();
-      showToast('Pass state and submitted listings cleared.');
-    });
   }
 
   /* =========================================================================
