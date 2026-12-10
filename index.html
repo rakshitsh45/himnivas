@@ -190,19 +190,19 @@
                 </div>
               </div>
 
-              <div class="fsb-segment fsb-hub">
-                <label for="city-search-input" class="fsb-label">Your HP Town / Campus</label>
+              <div class="fsb-segment fsb-hub poi-ac-host">
+                <label for="city-search-input" class="fsb-label">HP Institute, Coaching, Library or Town</label>
                 <div class="fsb-loc-row">
                   <input
                     type="search"
                     id="city-search-input"
                     class="fsb-input"
-                    list="hp-towns-list"
-                    placeholder="e.g. Shimla, Hamirpur, Solan, Kangra"
+                    placeholder="e.g. NIT, HPU, Shiva Coaching, Shimla"
                     autocomplete="off"
                   />
                   <button type="button" id="btn-city-go" class="btn-inline-go">Set</button>
                 </div>
+                <div id="poi-autocomplete" class="poi-ac-list hidden" role="listbox" aria-label="Himachal institutes and towns"></div>
               </div>
 
               <div class="fsb-segment fsb-budget">
@@ -324,32 +324,45 @@
 
           <section id="map-section" class="card map-card" aria-label="Interactive Himachal Pradesh Map">
             <div class="world-map-toolbar">
-              <div class="world-search-row">
+              <div class="world-search-row poi-ac-host">
                 <input
                   type="search"
                   id="world-search-input"
                   class="text-input world-search-input"
-                  list="hp-towns-list"
-                  placeholder="Jump map to any town, college or tehsil in Himachal..."
+                  placeholder="Search any HP University, College, Coaching, Library or Org..."
                   autocomplete="off"
                 />
-                <button type="button" id="btn-world-search" class="btn btn-secondary btn-sm nowrap-btn">Go to Place</button>
+                <button type="button" id="btn-world-search" class="btn btn-secondary btn-sm nowrap-btn">Find Pin</button>
+                <div id="map-poi-autocomplete" class="poi-ac-list hidden" role="listbox" aria-label="Map institute suggestions"></div>
               </div>
               <div class="map-controls-row">
                 <div class="layer-switch-group" role="group" aria-label="Map layer type">
                   <button type="button" id="btn-layer-street" class="layer-btn active">Map</button>
                   <button type="button" id="btn-layer-satellite" class="layer-btn">Satellite</button>
                 </div>
-                <button type="button" id="btn-recenter-map" class="btn btn-secondary btn-sm nowrap-btn">My Area / HP</button>
+                <button type="button" id="btn-recenter-map" class="btn btn-secondary btn-sm nowrap-btn">Full Himachal</button>
               </div>
+            </div>
+            <div id="poi-category-bar" class="poi-filter-row no-scrollbar" role="group" aria-label="Filter Himachal institutes and organisations">
+              <button type="button" class="poi-filter-pill active" data-poi-cat="all">All HP Institutes <span id="poi-count-all"></span></button>
+              <button type="button" class="poi-filter-pill" data-poi-cat="university"><i class="poi-dot poi-dot-university"></i> Universities</button>
+              <button type="button" class="poi-filter-pill" data-poi-cat="college"><i class="poi-dot poi-dot-college"></i> Colleges &amp; ITIs</button>
+              <button type="button" class="poi-filter-pill" data-poi-cat="coaching"><i class="poi-dot poi-dot-coaching"></i> Coaching</button>
+              <button type="button" class="poi-filter-pill" data-poi-cat="library"><i class="poi-dot poi-dot-library"></i> Libraries</button>
+              <button type="button" class="poi-filter-pill" data-poi-cat="organisation"><i class="poi-dot poi-dot-organisation"></i> Organisations</button>
+              <button type="button" class="poi-filter-pill" data-poi-cat="none">Hide Pins</button>
             </div>
             <div class="map-header">
               <span class="map-legend">
-                <span class="legend-item"><i class="legend-dot legend-pg"></i> Available PG/Room</span>
-                <span class="legend-item"><i class="legend-dot legend-full"></i> Full</span>
-                <span class="legend-item"><i class="legend-dot legend-pin"></i> Your Location</span>
+                <span class="legend-item"><i class="legend-dot legend-pg"></i> PG/Room</span>
+                <span class="legend-item"><i class="legend-dot poi-dot-university"></i> Univ</span>
+                <span class="legend-item"><i class="legend-dot poi-dot-college"></i> College/ITI</span>
+                <span class="legend-item"><i class="legend-dot poi-dot-coaching"></i> Coaching</span>
+                <span class="legend-item"><i class="legend-dot poi-dot-library"></i> Library</span>
+                <span class="legend-item"><i class="legend-dot poi-dot-organisation"></i> Org</span>
+                <span class="legend-item"><i class="legend-dot legend-pin"></i> Selected</span>
               </span>
-              <span class="map-hint">Click anywhere on map to view rooms near that spot</span>
+              <span class="map-hint">Tap any institute, coaching, library or org pin to view PGs nearby</span>
             </div>
             <div id="map" class="leaflet-map-box"></div>
             <div id="map-fallback-banner" class="map-fallback-banner hidden" role="status">

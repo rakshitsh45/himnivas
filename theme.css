@@ -151,7 +151,12 @@ img.brand-badge-square, .brand-logo-img {
 .hero-section {
   background: linear-gradient(180deg, var(--mist-100) 0%, var(--snow) 100%);
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.floating-search-bar {
+  position: relative;
+  z-index: 30;
 }
 
 .hero-skyline {
@@ -248,8 +253,135 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow-warm);
-  overflow: hidden;
+  overflow: visible;
 }
+
+#map-section .leaflet-map-box {
+  height: 360px;
+}
+
+.poi-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+
+.poi-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--slate-900);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.poi-filter-pill:hover {
+  border-color: var(--pine-600);
+}
+
+.poi-filter-pill.active {
+  background: var(--pine-800);
+  color: #ffffff;
+  border-color: var(--pine-800);
+}
+
+.poi-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.poi-dot-university { background: #C25E28; }
+.poi-dot-college { background: #D97706; }
+.poi-dot-coaching { background: #0284C7; }
+.poi-dot-library { background: #7C3AED; }
+.poi-dot-organisation { background: #475569; }
+
+.poi-ac-host {
+  position: relative;
+}
+
+.poi-ac-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 280px;
+  max-height: 290px;
+  overflow-y: auto;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lift);
+  z-index: 1200;
+  text-align: left;
+  padding: 6px;
+}
+
+.poi-ac-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-ui);
+  color: var(--slate-900);
+}
+
+.poi-ac-item:hover {
+  background: var(--mist-100);
+}
+
+.poi-ac-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--slate-900);
+  display: block;
+}
+
+.poi-ac-sub {
+  font-size: 0.75rem;
+  color: var(--slate-600);
+  display: block;
+}
+
+.poi-cat-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.poi-cat-university { background: #FFEDD5; color: #9A3412; }
+.poi-cat-college { background: #FEF3C7; color: #92400E; }
+.poi-cat-coaching { background: #E0F2FE; color: #075985; }
+.poi-cat-library { background: #F3E8FF; color: #6B21A8; }
+.poi-cat-organisation { background: #E2E8F0; color: #334155; }
+.poi-cat-town { background: #E9F5EE; color: #1B4332; }
 
 .leaflet-container {
   background: var(--stone);

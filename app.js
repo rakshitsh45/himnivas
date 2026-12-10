@@ -41,13 +41,33 @@
     { keys: ['manali'], name: 'Manali, Kullu, HP', lat: 32.2432, lng: 77.1892 }
   ];
 
+  function pointInRing(lat, lng, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0];
+      const yi = ring[i][1];
+      const xj = ring[j][0];
+      const yj = ring[j][1];
+      const intersect = (yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-12) + xi;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
   function isInsideHimachal(lat, lng) {
-    return (
-      lat >= HIMACHAL_BOUNDS.minLat &&
-      lat <= HIMACHAL_BOUNDS.maxLat &&
-      lng >= HIMACHAL_BOUNDS.minLng &&
-      lng <= HIMACHAL_BOUNDS.maxLng
-    );
+    if (lat < HIMACHAL_BOUNDS.minLat || lat > HIMACHAL_BOUNDS.maxLat || lng < HIMACHAL_BOUNDS.minLng || lng > HIMACHAL_BOUNDS.maxLng) {
+      return false;
+    }
+    const geo = appState.hpBorderGeoJson;
+    if (geo && geo.coordinates) {
+      if (geo.type === 'Polygon') {
+        return pointInRing(lat, lng, geo.coordinates[0]);
+      }
+      if (geo.type === 'MultiPolygon') {
+        return geo.coordinates.some((poly) => pointInRing(lat, lng, poly[0]));
+      }
+    }
+    return true;
   }
 
   const DataService = {
@@ -448,6 +468,12 @@
     lightbox: { photos: [], title: '', index: 0 },
     mapInstance: null,
     markersLayer: null,
+    poisLayer: null,
+    hpBorderLayer: null,
+    poiCanvasRenderer: null,
+    hpPois: [],
+    hpBorderGeoJson: null,
+    poiCategoryFilter: 'all',
     streetLayer: null,
     satelliteLayer: null,
     activeMapLayer: 'street',
@@ -483,6 +509,7 @@
     };
 
     dom.citySearchInput = document.getElementById('city-search-input');
+    dom.poiAutocomplete = document.getElementById('poi-autocomplete');
     dom.btnCityGo = document.getElementById('btn-city-go');
     dom.btnLiveGps = document.getElementById('btn-live-gps');
     dom.gpsBtnLabel = document.getElementById('gps-btn-label');
@@ -513,7 +540,10 @@
     dom.mapToggleLabel = document.getElementById('map-toggle-label');
     dom.mapSection = document.getElementById('map-section');
     dom.worldSearchInput = document.getElementById('world-search-input');
+    dom.mapPoiAutocomplete = document.getElementById('map-poi-autocomplete');
     dom.btnWorldSearch = document.getElementById('btn-world-search');
+    dom.poiCategoryBar = document.getElementById('poi-category-bar');
+    dom.poiCountAll = document.getElementById('poi-count-all');
     dom.btnLayerStreet = document.getElementById('btn-layer-street');
     dom.btnLayerSatellite = document.getElementById('btn-layer-satellite');
     dom.btnRecenterMap = document.getElementById('btn-recenter-map');
@@ -998,8 +1028,16 @@
   }
 
   /* =========================================================================
-   * 6. HIMACHAL PRADESH LEAFLET MAP
+   * 6. HIMACHAL PRADESH LEAFLET MAP & INSTITUTES LAYER
    * ========================================================================= */
+  const POI_META = {
+    university: { label: 'University', color: '#C25E28', radius: 6.5 },
+    college: { label: 'College / ITI', color: '#D97706', radius: 5.2 },
+    coaching: { label: 'Coaching', color: '#0284C7', radius: 5.8 },
+    library: { label: 'Library', color: '#7C3AED', radius: 5.5 },
+    organisation: { label: 'Organisation', color: '#475569', radius: 4.8 }
+  };
+
   function initMap() {
     if (typeof L === 'undefined') {
       dom.mapBox.innerHTML = `
@@ -1015,6 +1053,8 @@
     const map = L.map(dom.mapBox, {
       zoomControl: true,
       minZoom: 7,
+      maxBounds: [[29.8, 74.8], [33.8, 79.6]],
+      maxBoundsViscosity: 0.7,
       worldCopyJump: false
     }).setView([HIMACHAL_CENTER.lat, HIMACHAL_CENTER.lng], HIMACHAL_CENTER.zoom);
 
@@ -1044,10 +1084,21 @@
     appState.mapInstance = map;
     appState.streetLayer = streetLayer;
     appState.satelliteLayer = satelliteLayer;
+    appState.poiCanvasRenderer = L.canvas({ padding: 0.5 });
+    appState.hpBorderLayer = L.layerGroup().addTo(map);
+    appState.poisLayer = L.layerGroup().addTo(map);
     appState.markersLayer = L.layerGroup().addTo(map);
+
+    map.on('zoomend', () => {
+      renderHpPois();
+    });
 
     map.on('click', (e) => {
       const { lat, lng } = e.latlng;
+      if (!isInsideHimachal(lat, lng)) {
+        showToast('HimNivas serves Himachal Pradesh only — please tap inside Himachal.', 'error');
+        return;
+      }
       appState.referencePoint = {
         type: 'pin',
         name: `Selected Pin (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
@@ -1060,6 +1111,173 @@
       dom.locationStatus.innerHTML = `Showing stays near your dropped pin (<code>${lat.toFixed(4)}, ${lng.toFixed(4)}</code>)`;
       refreshView();
     });
+  }
+
+  function renderHpBorderOnMap() {
+    if (!appState.mapInstance || !appState.hpBorderLayer || !appState.hpBorderGeoJson || typeof L === 'undefined') return;
+    appState.hpBorderLayer.clearLayers();
+    L.geoJSON(appState.hpBorderGeoJson, {
+      style: {
+        color: '#1B4332',
+        weight: 2,
+        opacity: 0.45,
+        dashArray: '6 4',
+        fillColor: '#2D6A4F',
+        fillOpacity: 0.03
+      },
+      interactive: false
+    }).addTo(appState.hpBorderLayer);
+  }
+
+  function renderHpPois() {
+    if (!appState.mapInstance || !appState.poisLayer || typeof L === 'undefined') return;
+    appState.poisLayer.clearLayers();
+    if (appState.poiCategoryFilter === 'none' || !appState.hpPois.length) return;
+
+    const zoom = appState.mapInstance.getZoom() || 8;
+    const zoomScale = zoom >= 12 ? 1.35 : zoom >= 10 ? 1.15 : 0.85;
+    const allListings = DataService.getAllListings();
+
+    appState.hpPois.forEach((poi) => {
+      if (appState.poiCategoryFilter !== 'all' && poi.cat !== appState.poiCategoryFilter) return;
+      const meta = POI_META[poi.cat] || POI_META.organisation;
+      const r = Math.max(3.5, Math.round(meta.radius * zoomScale * 10) / 10);
+
+      const marker = L.circleMarker([poi.lat, poi.lng], {
+        renderer: appState.poiCanvasRenderer,
+        radius: r,
+        fillColor: meta.color,
+        color: '#ffffff',
+        weight: zoom >= 11 ? 1.8 : 1.1,
+        opacity: 0.95,
+        fillOpacity: 0.9
+      });
+
+      marker.on('click', (ev) => {
+        if (ev && ev.originalEvent) L.DomEvent.stopPropagation(ev);
+        const nearbyCount = allListings.filter((item) => haversineKm(poi.lat, poi.lng, item.lat, item.lng) <= 5).length;
+        const nearbyText =
+          nearbyCount > 0
+            ? `${nearbyCount} stay${nearbyCount > 1 ? 's' : ''} listed within 5 km`
+            : 'See nearby & Himachal stays';
+        const popupHtml = `
+          <div style="min-width:195px;font-family:var(--font-ui, sans-serif);">
+            <span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;text-transform:uppercase;background:${meta.color};color:#fff;margin-bottom:4px;">${escapeHtml(meta.label)}</span><br/>
+            <strong style="font-size:13px;color:#14201A;">${escapeHtml(poi.name)}</strong><br/>
+            <span style="font-size:11.5px;color:#4B5B53;">${escapeHtml(poi.place || 'Himachal Pradesh')} · ${escapeHtml(nearbyText)}</span><br/>
+            <button type="button" onclick="window.__selectHpPoi('${escapeHtml(poi.id)}')" style="margin-top:8px;padding:6px 12px;border:none;border-radius:999px;background:#1B4332;color:#fff;cursor:pointer;font-size:12px;font-weight:600;width:100%;">
+              Find PGs &amp; Rooms Near Here
+            </button>
+          </div>
+        `;
+        marker.bindPopup(popupHtml, { maxWidth: 260 }).openPopup();
+      });
+
+      marker.addTo(appState.poisLayer);
+    });
+  }
+
+  function selectHpPoi(poi) {
+    if (!poi) return;
+    appState.referencePoint = {
+      type: 'poi',
+      name: poi.name,
+      lat: poi.lat,
+      lng: poi.lng
+    };
+    dom.citySearchInput.value = poi.name;
+    dom.worldSearchInput.value = poi.name;
+    if (dom.poiAutocomplete) dom.poiAutocomplete.classList.add('hidden');
+    if (dom.mapPoiAutocomplete) dom.mapPoiAutocomplete.classList.add('hidden');
+    dom.btnLiveGps.classList.remove('gps-active');
+    dom.gpsBtnLabel.textContent = 'Detect My Location';
+    dom.locationStatus.classList.remove('is-error');
+    dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(poi.name)}</strong> (${escapeHtml(poi.place || 'HP')})`;
+    if (appState.mapInstance) {
+      appState.mapInstance.closePopup();
+      appState.mapInstance.setView([poi.lat, poi.lng], 14, { animate: true });
+    }
+    refreshView();
+    showToast(`Focused near ${poi.name}`, 'success');
+  }
+
+  window.__selectHpPoi = function (id) {
+    const poi = appState.hpPois.find((p) => p.id === id);
+    if (poi) selectHpPoi(poi);
+  };
+
+  async function loadHpGeoData() {
+    try {
+      const res = await fetch('./hp-institutes.json');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.border) appState.hpBorderGeoJson = data.border;
+      if (Array.isArray(data.pois)) appState.hpPois = data.pois;
+      if (dom.poiCountAll && appState.hpPois.length) {
+        dom.poiCountAll.textContent = `(${appState.hpPois.length})`;
+      }
+      renderHpBorderOnMap();
+      renderHpPois();
+    } catch {
+      // Silent fallback if offline without cache
+    }
+  }
+
+  function findPoiMatches(query, limit = 8) {
+    const q = (query || '').trim().toLowerCase();
+    if (!q || q.length < 2) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored = [];
+
+    appState.hpPois.forEach((p) => {
+      const nameLow = p.name.toLowerCase();
+      const hay = `${nameLow} ${(p.place || '').toLowerCase()} ${p.cat}`;
+      if (!tokens.every((t) => hay.includes(t))) return;
+      let score = 10;
+      if (nameLow.startsWith(q)) score += 30;
+      else if (nameLow.includes(q)) score += 15;
+      if (p.cat === 'university') score += 6;
+      else if (p.cat === 'coaching') score += 5;
+      else if (p.cat === 'library') score += 4;
+      scored.push({ kind: 'poi', score, item: p });
+    });
+
+    HP_HUBS.forEach((h) => {
+      const hay = `${h.name.toLowerCase()} ${h.keys.join(' ')}`;
+      if (!tokens.every((t) => hay.includes(t))) return;
+      scored.push({
+        kind: 'hub',
+        score: h.name.toLowerCase().startsWith(q) ? 35 : 18,
+        item: { name: h.name, cat: 'town', place: 'Himachal Town / Hub', lat: h.lat, lng: h.lng }
+      });
+    });
+
+    scored.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
+    return scored.slice(0, limit).map((s) => s.item);
+  }
+
+  function renderPoiAutocomplete(listEl, matches) {
+    if (!listEl) return;
+    if (!matches.length) {
+      listEl.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+    listEl.innerHTML = matches
+      .map((m, idx) => {
+        const badgeLabel = m.cat === 'town' ? 'HP Town' : (POI_META[m.cat] ? POI_META[m.cat].label : m.cat);
+        return `
+          <button type="button" class="poi-ac-item" data-ac-idx="${idx}" role="option">
+            <span>
+              <span class="poi-ac-title">${escapeHtml(m.name)}</span>
+              <span class="poi-ac-sub">${escapeHtml(m.place || 'Himachal Pradesh')}</span>
+            </span>
+            <span class="poi-cat-badge poi-cat-${escapeHtml(m.cat)}">${escapeHtml(badgeLabel)}</span>
+          </button>
+        `;
+      })
+      .join('');
+    listEl.classList.remove('hidden');
   }
 
   function setMapLayer(mode) {
@@ -1081,13 +1299,20 @@
     if (!q) return null;
     const lower = q.toLowerCase();
 
-    // 1. Check built-in Himachal Pradesh town & campus dictionary first (instant + offline safe)
+    // 1. Check verified Himachal institutes / coaching / libraries / organisations first
+    const poiMatches = findPoiMatches(q, 1);
+    if (poiMatches.length > 0 && poiMatches[0].cat !== 'town') {
+      const hit = poiMatches[0];
+      return { lat: hit.lat, lng: hit.lng, name: hit.name, isPoi: true };
+    }
+
+    // 2. Check built-in Himachal Pradesh town & campus dictionary (instant + offline safe)
     const hubMatch = HP_HUBS.find((h) => h.keys.some((k) => lower.includes(k)));
     if (hubMatch) {
       return { lat: hubMatch.lat, lng: hubMatch.lng, name: hubMatch.name };
     }
 
-    // 2. Query Nominatim scoped explicitly to Himachal Pradesh, India
+    // 3. Query Nominatim scoped explicitly to Himachal Pradesh, India & verify inside exact HP polygon
     const hpQuery = /himachal|hp\b/i.test(q) ? q : `${q}, Himachal Pradesh, India`;
     const res = await fetch(
       `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=in&q=${encodeURIComponent(hpQuery)}`,
@@ -1097,7 +1322,6 @@
     const results = await res.json();
     if (!Array.isArray(results) || results.length === 0) return null;
 
-    // Prefer a match strictly inside Himachal Pradesh bounding box
     const hpHit = results.find((r) => isInsideHimachal(parseFloat(r.lat), parseFloat(r.lon)));
     if (!hpHit) return null;
 
@@ -1165,7 +1389,20 @@
         attribution: '&copy; OpenStreetMap contributors'
       }).addTo(picker);
 
-      picker.on('click', (e) => setOwnerCustomPin(e.latlng.lat, e.latlng.lng));
+      if (appState.hpBorderGeoJson) {
+        L.geoJSON(appState.hpBorderGeoJson, {
+          style: { color: '#1B4332', weight: 2, opacity: 0.45, dashArray: '6 4', fillOpacity: 0.03 },
+          interactive: false
+        }).addTo(picker);
+      }
+
+      picker.on('click', (e) => {
+        if (!isInsideHimachal(e.latlng.lat, e.latlng.lng)) {
+          showToast('Please pin a location inside Himachal Pradesh.', 'error');
+          return;
+        }
+        setOwnerCustomPin(e.latlng.lat, e.latlng.lng);
+      });
       appState.ownerPickerMap = picker;
     }
     setTimeout(() => appState.ownerPickerMap.invalidateSize(), 120);
@@ -1198,14 +1435,25 @@
 
     if (appState.referencePoint.type !== 'none') {
       const { lat, lng, name } = appState.referencePoint;
+      if (appState.filters.radiusKm !== 'all') {
+        L.circle([lat, lng], {
+          radius: Number(appState.filters.radiusKm) * 1000,
+          color: '#1B4332',
+          weight: 1.5,
+          dashArray: '5 5',
+          fillColor: '#10b981',
+          fillOpacity: 0.05,
+          interactive: false
+        }).addTo(appState.markersLayer);
+      }
       const customPin = L.circleMarker([lat, lng], {
-        radius: 9,
+        radius: 10,
         fillColor: '#10b981',
         color: '#ffffff',
         weight: 3,
-        fillOpacity: 0.95
+        fillOpacity: 0.98
       });
-      customPin.bindPopup(`<strong>${escapeHtml(name)}</strong><br/><span>Your location</span>`);
+      customPin.bindPopup(`<strong>${escapeHtml(name)}</strong><br/><span>Selected reference point</span>`);
       customPin.addTo(appState.markersLayer);
     }
 
@@ -1637,18 +1885,68 @@
     });
 
     dom.btnLiveGps.addEventListener('click', () => autoDetectLocation(false));
-    dom.btnCityGo.addEventListener('click', () => searchCityOrPlace(dom.citySearchInput.value, dom.btnCityGo));
+
+    const wirePoiAutocomplete = (inputEl, listEl) => {
+      if (!inputEl || !listEl) return;
+      let currentMatches = [];
+      inputEl.addEventListener('input', () => {
+        currentMatches = findPoiMatches(inputEl.value, 8);
+        renderPoiAutocomplete(listEl, currentMatches);
+      });
+      inputEl.addEventListener('focus', () => {
+        if (inputEl.value.trim().length >= 2) {
+          currentMatches = findPoiMatches(inputEl.value, 8);
+          renderPoiAutocomplete(listEl, currentMatches);
+        }
+      });
+      listEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.poi-ac-item');
+        if (!btn) return;
+        const chosen = currentMatches[parseInt(btn.dataset.acIdx, 10)];
+        if (chosen) selectHpPoi(chosen);
+      });
+      document.addEventListener('click', (e) => {
+        if (!listEl.contains(e.target) && e.target !== inputEl) {
+          listEl.classList.add('hidden');
+        }
+      });
+    };
+
+    wirePoiAutocomplete(dom.citySearchInput, dom.poiAutocomplete);
+    wirePoiAutocomplete(dom.worldSearchInput, dom.mapPoiAutocomplete);
+
+    if (dom.poiCategoryBar) {
+      dom.poiCategoryBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('.poi-filter-pill');
+        if (!btn) return;
+        appState.poiCategoryFilter = btn.dataset.poiCat || 'all';
+        dom.poiCategoryBar.querySelectorAll('.poi-filter-pill').forEach((p) => {
+          p.classList.toggle('active', p === btn);
+        });
+        renderHpPois();
+      });
+    }
+
+    dom.btnCityGo.addEventListener('click', () => {
+      if (dom.poiAutocomplete) dom.poiAutocomplete.classList.add('hidden');
+      searchCityOrPlace(dom.citySearchInput.value, dom.btnCityGo);
+    });
     dom.citySearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (dom.poiAutocomplete) dom.poiAutocomplete.classList.add('hidden');
         searchCityOrPlace(dom.citySearchInput.value, dom.btnCityGo);
       }
     });
 
-    dom.btnWorldSearch.addEventListener('click', () => searchCityOrPlace(dom.worldSearchInput.value, dom.btnWorldSearch));
+    dom.btnWorldSearch.addEventListener('click', () => {
+      if (dom.mapPoiAutocomplete) dom.mapPoiAutocomplete.classList.add('hidden');
+      searchCityOrPlace(dom.worldSearchInput.value, dom.btnWorldSearch);
+    });
     dom.worldSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (dom.mapPoiAutocomplete) dom.mapPoiAutocomplete.classList.add('hidden');
         searchCityOrPlace(dom.worldSearchInput.value, dom.btnWorldSearch);
       }
     });
@@ -1656,9 +1954,7 @@
     dom.btnLayerStreet.addEventListener('click', () => setMapLayer('street'));
     dom.btnLayerSatellite.addEventListener('click', () => setMapLayer('satellite'));
     dom.btnRecenterMap.addEventListener('click', () => {
-      if (appState.referencePoint.type !== 'none' && appState.mapInstance) {
-        appState.mapInstance.setView([appState.referencePoint.lat, appState.referencePoint.lng], 13, { animate: true });
-      } else if (appState.mapInstance) {
+      if (appState.mapInstance) {
         appState.mapInstance.setView([HIMACHAL_CENTER.lat, HIMACHAL_CENTER.lng], HIMACHAL_CENTER.zoom, { animate: true });
       }
     });
@@ -1923,6 +2219,7 @@
   function init() {
     cacheDom();
     initMap();
+    loadHpGeoData();
     bindEvents();
     syncAuthScreen();
     registerServiceWorker();
