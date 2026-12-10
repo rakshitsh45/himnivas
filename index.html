@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#4F46E5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="description" content="RoomSaathi — Verified PGs, 1RKs & Rental Rooms near campus in Paprola & Baijnath, Kangra (HP) and worldwide map search." />
+  <title>RoomSaathi · Student PGs &amp; rooms near your campus</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ==================== ENTRY LOGIN SCREEN ==================== -->
+  <section id="login-screen" class="login-screen" aria-label="Sign in to RoomSaathi">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-badge-square">R</span>
+        <div>
+          <h1 class="brand-name login-brand-title">RoomSaathi</h1>
+          <p class="brand-subtitle">Paprola &amp; Baijnath · Student Housing</p>
+        </div>
+      </div>
+
+      <div class="login-intro">
+        <h2>Sign in with mobile</h2>
+        <p>Find verified PGs, 1RKs, and direct landlord contacts near campus with zero brokerage.</p>
+      </div>
+
+      <form id="login-form" class="login-form" novalidate>
+        <div class="form-field">
+          <label for="login-name" class="field-label">Full Name</label>
+          <input type="text" id="login-name" class="text-input" placeholder="e.g. Rahul Sharma" required maxlength="50" autocomplete="name" />
+        </div>
+
+        <div class="form-field">
+          <label for="login-phone" class="field-label">Mobile Number</label>
+          <div class="phone-input-wrap">
+            <span class="phone-prefix">+91</span>
+            <input type="tel" id="login-phone" class="text-input phone-input" placeholder="9816012345" inputmode="numeric" maxlength="10" required autocomplete="tel-national" />
+          </div>
+        </div>
+
+        <div id="otp-step" class="otp-step hidden">
+          <div class="demo-otp-hint" id="demo-otp-hint" role="status"></div>
+          <div class="form-field">
+            <div class="otp-label-row">
+              <label for="login-otp" class="field-label">4-Digit OTP</label>
+              <button type="button" id="btn-resend-otp" class="btn-link">Resend OTP</button>
+            </div>
+            <input type="text" id="login-otp" class="text-input otp-input" placeholder="0000" inputmode="numeric" maxlength="4" autocomplete="one-time-code" />
+          </div>
+        </div>
+
+        <div id="login-error" class="form-error hidden" role="alert"></div>
+
+        <div class="login-actions">
+          <button type="button" id="btn-send-otp" class="btn btn-primary btn-lg">Send OTP</button>
+          <button type="submit" id="btn-verify-otp" class="btn btn-primary btn-lg hidden">Verify &amp; Continue</button>
+          <button type="button" id="btn-change-phone" class="btn btn-ghost hidden">Edit name or number</button>
+        </div>
+      </form>
+
+      <p class="login-footnote">
+        Local server authentication active · Saved securely on your RoomSaathi server.
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="app-shell" class="hidden">
+    <!-- Sticky Thikana-style Navbar -->
+    <header class="app-header">
+      <div class="header-inner container">
+        <div class="brand-group">
+          <span class="brand-badge-square">R</span>
+          <div>
+            <div class="brand-title-row">
+              <h1 class="brand-name">RoomSaathi</h1>
+              <span class="header-area-tag">Paprola · Baijnath</span>
+            </div>
+            <p class="brand-subtitle" id="header-user-name">Kangra, Himachal Pradesh</p>
+          </div>
+        </div>
+
+        <nav class="main-nav" aria-label="Primary Navigation">
+          <button type="button" class="nav-tab active" data-tab="discover" aria-controls="tab-discover" aria-selected="true">
+            Find a PG
+          </button>
+          <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard" aria-controls="tab-onboard" aria-selected="false">
+            List your property
+          </button>
+          <button type="button" class="nav-tab" data-tab="toolkit" aria-controls="tab-toolkit" aria-selected="false">
+            Founder Toolkit
+          </button>
+        </nav>
+
+        <div class="header-right-actions">
+          <button type="button" id="header-pass-btn" class="pass-pill" aria-label="Contact unlock pass status">
+            <span class="pass-dot"></span>
+            <span id="header-pass-text">1 Free Unlock Left</span>
+          </button>
+          <button type="button" id="btn-logout" class="btn-logout" title="Logout" aria-label="Logout">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Logout</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Sub-Nav -->
+      <div class="mobile-nav container" aria-label="Mobile Navigation">
+        <button type="button" class="nav-tab active" data-tab="discover">Find a PG</button>
+        <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard">List property</button>
+        <button type="button" class="nav-tab" data-tab="toolkit">Toolkit</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ==================== TAB 1: DISCOVER ==================== -->
+      <section id="tab-discover" class="tab-panel active" role="tabpanel">
+        <!-- HERO WITH SOFT INDIGO GRADIENT & FLOATING PILL SEARCH -->
+        <section class="hero-section">
+          <svg class="hero-skyline" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true" fill="currentColor">
+            <rect x="40" y="120" width="110" height="140" rx="6"/><rect x="170" y="70" width="90" height="190" rx="6"/><rect x="280" y="140" width="130" height="120" rx="6"/>
+            <rect x="430" y="40" width="100" height="220" rx="6"/><rect x="550" y="110" width="120" height="150" rx="6"/><rect x="690" y="60" width="90" height="200" rx="6"/>
+            <rect x="800" y="130" width="130" height="130" rx="6"/><rect x="950" y="80" width="100" height="180" rx="6"/><rect x="1070" y="150" width="110" height="110" rx="6"/>
+          </svg>
+
+          <div class="hero-inner container">
+            <span class="hero-pill">
+              <span class="hero-pill-dot"></span>
+              Verified PGs, Off-Maps rooms &amp; upfront heater rules · Paprola &amp; Baijnath
+            </span>
+
+            <h2 class="hero-title">
+              A room that feels like home,<br class="hide-sm" /> a walk from campus.
+            </h2>
+            <p class="hero-subtitle">
+              Search in English or Hinglish, check real photos, sub-meter electricity &amp; winter heater terms before you visit.
+            </p>
+
+            <!-- Floating Pill Search Bar -->
+            <form class="floating-search-bar" onsubmit="return false" aria-label="Search rooms and landmarks">
+              <div class="fsb-segment fsb-search">
+                <label for="smart-search-input" class="fsb-label">Search need or Hinglish</label>
+                <div class="fsb-input-wrap">
+                  <input
+                    type="search"
+                    id="smart-search-input"
+                    class="fsb-input"
+                    placeholder='e.g. 5000 ke andar boys pg geyser aur khana'
+                    autocomplete="off"
+                  />
+                  <button type="button" id="btn-clear-search" class="btn-icon-clear hidden" aria-label="Clear search">&times;</button>
+                </div>
+              </div>
+
+              <div class="fsb-segment fsb-hub">
+                <label for="hub-select" class="fsb-label">Landmark / Campus</label>
+                <select id="hub-select" class="fsb-select"></select>
+              </div>
+
+              <div class="fsb-segment fsb-budget">
+                <div class="fsb-budget-top">
+                  <label for="filter-max-rent" class="fsb-label">Budget</label>
+                  <span class="fsb-budget-val">Up to <strong id="max-rent-display">₹12,000</strong>/mo</span>
+                </div>
+                <input
+                  type="range"
+                  id="filter-max-rent"
+                  class="range-slider"
+                  min="3000"
+                  max="12000"
+                  step="500"
+                  value="12000"
+                />
+              </div>
+
+              <button type="button" id="btn-smart-search" class="fsb-submit-btn" aria-label="Search">
+                <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <span class="fsb-submit-text">Search</span>
+              </button>
+            </form>
+
+            <!-- Location status & GPS trigger + quick Hinglish chips -->
+            <div class="hero-meta-row">
+              <button type="button" id="btn-live-gps" class="btn-gps-inline">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8" stroke-opacity="0.4"/></svg>
+                <span id="gps-btn-label">Use Live GPS</span>
+              </button>
+              <span id="location-status" class="location-status" aria-live="polite">
+                Walking distances from <strong>RGGPGAC Ayurvedic College Gate, Paprola</strong>
+              </span>
+            </div>
+
+            <div class="quick-queries" aria-label="Sample searches">
+              <span class="quick-label">Try:</span>
+              <button type="button" class="chip-query" data-query="5000 ke andar boys pg geyser aur khana">
+                5000 ke andar boys pg geyser aur khana
+              </button>
+              <button type="button" class="chip-query" data-query="girls single room near ayurvedic college">
+                girls single room near ayurvedic college
+              </button>
+              <button type="button" class="chip-query" data-query="1rk baijnath wifi">
+                1rk baijnath wifi
+              </button>
+              <button type="button" class="chip-query" data-query="1bhk temple road under 9500">
+                1bhk temple road under 9500
+              </button>
+            </div>
+
+            <div id="parsed-intent-bar" class="parsed-intent-bar hidden" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- HORIZONTAL FILTER PILLS (Overlapping Hero like Thikana) -->
+        <section class="container filter-pills-shell" aria-label="Quick filters">
+          <div class="filter-pills-scroller no-scrollbar">
+            <div id="filter-gender" class="pill-inline-group" role="group" aria-label="Gender filter">
+              <button type="button" class="filter-pill active" data-value="all">All Genders</button>
+              <button type="button" class="filter-pill" data-value="Boys">Boys PG</button>
+              <button type="button" class="filter-pill" data-value="Girls">Girls PG</button>
+              <button type="button" class="filter-pill" data-value="Co-ed / Any">Co-ed</button>
+            </div>
+
+            <div id="filter-room-type" class="pill-inline-group" role="group" aria-label="Room Type filter">
+              <button type="button" class="filter-pill active" data-value="all">All Types</button>
+              <button type="button" class="filter-pill" data-value="Shared PG">Shared PG</button>
+              <button type="button" class="filter-pill" data-value="Single Room">Single Room</button>
+              <button type="button" class="filter-pill" data-value="1RK">1RK</button>
+              <button type="button" class="filter-pill" data-value="1BHK">1BHK</button>
+            </div>
+
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-geyser" />
+              <span>Geyser</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-mess" />
+              <span>Mess / Food</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-wifi" />
+              <span>Wi-Fi</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-available" />
+              <span>Available Beds</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-verified" />
+              <span>Verified Today</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-offmaps" />
+              <span>Off-Maps Only</span>
+            </label>
+
+            <button type="button" id="btn-reset-filters" class="btn-reset-pill">Reset all</button>
+          </div>
+        </section>
+
+        <!-- RESULTS TOOLBAR & INTERACTIVE WORLD MAP -->
+        <div class="container main-content-stack">
+          <div class="results-toolbar">
+            <div class="results-meta">
+              <h2 id="results-count" class="results-title">Featured near campus</h2>
+              <p id="results-subtitle" class="results-subtitle">Hand-checked transparency: rent, deposit, electricity &amp; heater rules.</p>
+            </div>
+            <div class="view-switcher">
+              <button type="button" id="btn-toggle-map" class="btn btn-secondary btn-sm">
+                <span id="map-toggle-label">Hide Map</span>
+              </button>
+            </div>
+          </div>
+
+          <section id="map-section" class="card map-card" aria-label="Interactive World Map">
+            <div class="world-map-toolbar">
+              <div class="world-search-row">
+                <input
+                  type="search"
+                  id="world-search-input"
+                  class="text-input world-search-input"
+                  placeholder="Search any city or place worldwide (e.g. Palampur, Dharamshala, Delhi)..."
+                  autocomplete="off"
+                />
+                <button type="button" id="btn-world-search" class="btn btn-secondary btn-sm nowrap-btn">Go to Place</button>
+              </div>
+              <div class="map-controls-row">
+                <div class="layer-switch-group" role="group" aria-label="Map layer type">
+                  <button type="button" id="btn-layer-street" class="layer-btn active">Map</button>
+                  <button type="button" id="btn-layer-satellite" class="layer-btn">Satellite</button>
+                </div>
+                <button type="button" id="btn-recenter-map" class="btn btn-secondary btn-sm nowrap-btn">Reset to Stays</button>
+              </div>
+            </div>
+            <div class="map-header">
+              <span class="map-legend">
+                <span class="legend-item"><i class="legend-dot legend-hub"></i> Landmark Hub</span>
+                <span class="legend-item"><i class="legend-dot legend-pg"></i> Available PG/Room</span>
+                <span class="legend-item"><i class="legend-dot legend-full"></i> Full</span>
+                <span class="legend-item"><i class="legend-dot legend-pin"></i> Custom Pin</span>
+              </span>
+              <span class="map-hint">Zoom/pan anywhere worldwide · Click map to drop distance pin</span>
+            </div>
+            <div id="map" class="leaflet-map-box"></div>
+            <div id="map-fallback-banner" class="map-fallback-banner hidden" role="status">
+              <strong>Offline Map Mode:</strong> Map tiles couldn't load without internet, but distances, walking times, and room details below still work.
+            </div>
+          </section>
+
+          <!-- LISTINGS GRID -->
+          <section id="listings-grid" class="listings-grid" aria-label="PG and Room Listings"></section>
+
+          <!-- Empty State -->
+          <div id="empty-state" class="card empty-state hidden">
+            <h3>No matching rooms found</h3>
+            <p>Try raising your budget slider, clearing a filter, or simplifying your search.</p>
+            <button type="button" id="btn-empty-reset" class="btn btn-primary">Show All Listings</button>
+          </div>
+
+          <!-- DARK SLATE OWNER BANNER (Thikana Signature) -->
+          <section class="owner-cta-banner" aria-label="List your property">
+            <div class="owner-cta-glow" aria-hidden="true"></div>
+            <div class="owner-cta-copy">
+              <h2>Got a spare room or a PG? Fill it with students.</h2>
+              <p>Create a listing in 60 seconds with room photos and house rules. Students near your property contact you directly with zero commission.</p>
+              <div class="owner-cta-actions">
+                <button type="button" id="btn-banner-list" class="btn-amber-pill">List for free</button>
+                <span class="owner-cta-time">Takes under 60 seconds</span>
+              </div>
+            </div>
+            <ul class="owner-cta-steps">
+              <li><span>01</span> Add room photos, rent &amp; heater rules</li>
+              <li><span>02</span> Get the Verified Vacant Today stamp</li>
+              <li><span>03</span> Receive direct WhatsApp &amp; phone calls</li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: OWNER ONBOARDING ==================== -->
+      <section id="tab-onboard" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
+        <div class="card section-intro-card">
+          <span class="tag-pill tag-indigo">Free Owner Listing</span>
+          <h2>Add your PG, Room or 1RK in 60 seconds</h2>
+          <p>Upload room photos, state your electricity and winter heater rules clearly, and connect directly with students at zero brokerage.</p>
+        </div>
+
+        <form id="owner-form" class="card owner-form" novalidate>
+          <div class="form-grid">
+            <div class="form-field form-field-full">
+              <label for="owner-pg-name" class="field-label">PG / Property Name *</label>
+              <input type="text" id="owner-pg-name" class="text-input" placeholder="e.g. Dhauladhar View Boys PG" required maxlength="80" />
+            </div>
+
+            <div class="form-field form-field-full">
+              <label for="owner-photos" class="field-label">
+                Room &amp; Building Photos <span class="label-hint">(Optional, up to 4 photos — builds 3x more trust)</span>
+              </label>
+              <label for="owner-photos" class="photo-upload-dropzone">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                <div>
+                  <strong>Tap to select room photos from phone or gallery</strong>
+                  <span>Auto-compressed in browser (JPG/PNG/WebP, max 4 images)</span>
+                </div>
+                <input type="file" id="owner-photos" class="sr-only-input" accept="image/*" multiple />
+              </label>
+              <div id="owner-photo-previews" class="photo-preview-grid hidden" aria-live="polite"></div>
+            </div>
+
+            <div class="form-field">
+              <label for="owner-landmark" class="field-label">Location / Nearest Landmark *</label>
+              <select id="owner-landmark" class="select-input" required></select>
+            </div>
+
+            <div class="form-field" id="owner-distance-wrap">
+              <label for="owner-distance" class="field-label">Distance from Landmark (km) *</label>
+              <input type="number" id="owner-distance" class="text-input" min="0.05" max="10" step="0.05" value="0.3" required />
+            </div>
+
+            <div id="owner-custom-location-box" class="form-field form-field-full custom-location-box hidden">
+              <div class="custom-loc-header">
+                <div class="form-field" style="flex:1;margin:0;">
+                  <label for="owner-custom-area" class="field-label">City / Area Name *</label>
+                  <input type="text" id="owner-custom-area" class="text-input" placeholder="e.g. Palampur, Dharamshala, Chandigarh" maxlength="60" />
+                </div>
+                <button type="button" id="btn-owner-gps" class="btn btn-secondary btn-sm" style="align-self:flex-end;">Use My GPS</button>
+              </div>
+              <p class="field-help" id="owner-pin-status">Click anywhere on the world map below to drop your property's exact pin:</p>
+              <div id="owner-picker-map" class="owner-picker-map"></div>
+            </div>
+
+            <div class="form-field">
+              <label for="owner-gender" class="field-label">Allowed For *</label>
+              <select id="owner-gender" class="select-input" required>
+                <option value="Boys">Boys</option>
+                <option value="Girls">Girls</option>
+                <option value="Co-ed / Any">Co-ed / Any</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="owner-room-type" class="field-label">Room Type *</label>
+              <select id="owner-room-type" class="select-input" required>
+                <option value="Shared PG">Shared PG</option>
+                <option value="Single Room">Single Room</option>
+                <option value="1RK">1RK</option>
+                <option value="1BHK">1BHK</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="owner-rent" class="field-label">Monthly Rent (₹) *</label>
+              <input type="number" id="owner-rent" class="text-input" min="1500" max="25000" step="100" placeholder="e.g. 4500" required />
+            </div>
+
+            <div class="form-field">
+              <label for="owner-deposit" class="field-label">Security Deposit (₹) *</label>
+              <input type="number" id="owner-deposit" class="text-input" min="0" max="50000" step="500" placeholder="e.g. 3000" required />
+            </div>
+
+            <div class="form-field">
+              <label for="owner-beds" class="field-label">Vacant Beds / Units *</label>
+              <input type="number" id="owner-beds" class="text-input" min="0" max="30" step="1" value="2" required />
+            </div>
+
+            <div class="form-field">
+              <label for="owner-electricity" class="field-label">Electricity Terms *</label>
+              <input type="text" id="owner-electricity" class="text-input" placeholder="e.g. Sub-meter ₹7/unit" value="Sub-meter ₹7/unit" required maxlength="60" />
+            </div>
+
+            <div class="form-field form-field-full">
+              <label for="owner-gate-rule" class="field-label">Gate Timing &amp; Winter Heater Rule *</label>
+              <input type="text" id="owner-gate-rule" class="text-input" placeholder="e.g. 9:30 PM Gate · Room heater allowed (₹400/mo)" value="10:00 PM Gate · Room heater allowed" required maxlength="90" />
+            </div>
+
+            <div class="form-field form-field-full">
+              <span class="field-label">Amenities</span>
+              <div class="toggle-grid">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="owner-geyser" checked />
+                  <span>Geyser (Hot Water)</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="owner-mess" />
+                  <span>Mess / Food</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="owner-wifi" checked />
+                  <span>Wi-Fi</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="owner-heater" />
+                  <span>Heater Allowed</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="owner-name" class="field-label">Owner / Caretaker Name *</label>
+              <input type="text" id="owner-name" class="text-input" placeholder="e.g. Rajesh Katoch" required maxlength="50" />
+            </div>
+
+            <div class="form-field">
+              <label for="owner-phone" class="field-label">10-Digit WhatsApp Number *</label>
+              <input type="tel" id="owner-phone" class="text-input" placeholder="e.g. 9816012345" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required />
+              <small class="field-help">Saved directly to your RoomSaathi server database.</small>
+            </div>
+
+            <div class="form-field form-field-full">
+              <span class="field-label">Listing Visibility</span>
+              <div class="toggle-grid">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="owner-offmaps" checked />
+                  <span>Not on Google Maps (Off-Maps Exclusive)</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="owner-featured" />
+                  <span>Featured Top Slot (₹299/mo Plan)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="owner-form-error" class="form-error hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-lg">Publish Listing Now</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ==================== TAB 3: FOUNDER TOOLKIT ==================== -->
+      <section id="tab-toolkit" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
+        <div class="card section-intro-card">
+          <span class="tag-pill tag-indigo">Founder Operations</span>
+          <h2>Paprola–Baijnath Ground Launch Toolkit</h2>
+          <p>Switch monetization mode, copy owner outreach scripts, and plug in Supabase + Razorpay when you go live.</p>
+        </div>
+
+        <section class="card toolkit-section" aria-label="Launch Mode Switcher">
+          <div class="toolkit-section-head">
+            <div>
+              <h3>Launch Mode: Free Growth vs ₹49 Pass</h3>
+              <p class="muted-text">
+                Run <strong>Free Launch Mode</strong> during Day 1–60 to capture campus WhatsApp virality, then enable <strong>₹49 Pass Mode</strong> during admission peaks.
+              </p>
+            </div>
+            <span id="launch-mode-badge" class="tag-pill tag-indigo">₹49 Pass Mode Active</span>
+          </div>
+          <div class="launch-mode-options" role="group" aria-label="Select Launch Mode">
+            <button type="button" id="btn-mode-free" class="mode-option-btn">
+              <strong>Free Launch Mode (Day 1–60)</strong>
+              <span>All owner numbers and WhatsApp links stay unlocked free for every student.</span>
+            </button>
+            <button type="button" id="btn-mode-pass" class="mode-option-btn active">
+              <strong>₹49 Student Pass Mode</strong>
+              <span>1 Free Verified Unlock, then ₹49 7-day pass with No-Show Refund Promise.</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="card toolkit-section">
+          <div class="toolkit-section-head">
+            <div>
+              <h3>1. Hinglish WhatsApp Outreach Pitch (PG Owners)</h3>
+              <p class="muted-text">Send to landlords found on Google Maps or while walking Paprola Bazaar, RGGPGAC Gate &amp; Baijnath Temple Road.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm copy-pitch-btn" data-target="pitch-primary">Copy Pitch</button>
+          </div>
+          <pre id="pitch-primary" class="pitch-box">Namaste Uncle/Sir,
+
+Main *RoomSaathi* se bol raha hoon — humne *Paprola &amp; Baijnath* ke college students (RGGPGAC Ayurvedic College aur Govt Degree College) ke liye ek local PG &amp; Room finder shuru kiya hai.
+
+Naye admission aur counseling ke time students ko gate ke paas PG dhundhne mein kaafi dikkat hoti hai, aur wo brokers ko commission dete hain.
+
+Hum aapka PG/Room *100% FREE* mein list kar rahe hain:
+- Direct student call/WhatsApp aapke number par (0% brokerage)
+- Rent, electricity aur mess rules pehle se clear — sirf genuine students call karenge
+- Sirf 60 second mein photos ke saath list ho jata hai
+
+Kya aapke paas abhi koi bed ya room khali hai? Aap bas apna Rent, Deposit aur 2-3 room photos bhej dijiye, main aaj hi live kar deta hoon! Ya aap khud yahan add kar sakte hain: [App Link]</pre>
+        </section>
+
+        <section class="card toolkit-section">
+          <div class="toolkit-section-head">
+            <div>
+              <h3>2. Quick Follow-up / Vacancy Verification Script</h3>
+              <p class="muted-text">Use every Friday or before counseling week to keep the "Verified Vacant Today" stamp accurate.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm copy-pitch-btn" data-target="pitch-followup">Copy Script</button>
+          </div>
+          <pre id="pitch-followup" class="pitch-box">Namaste Sir! Kal humne Paprola/Baijnath PG list update ki hai. Abhi 15+ students RGGPGAC Gate ke 500m ke andar geyser + mess wala room dhundh rahe hain. Aapke yahan kitne beds vacant hain aaj? Bata dijiye taaki hum "Verified Vacant Today" badge update kar sakein.</pre>
+        </section>
+
+        <section class="card toolkit-section">
+          <h3>3. Freemium + Featured Owner Monetization</h3>
+          <div class="monetization-grid">
+            <div class="mono-card">
+              <span class="mono-tag">Trust Hook</span>
+              <h4>1 Free Contact Unlock</h4>
+              <p>Rent, deposit, sub-meter &amp; heater transparency is always free. First contact unlock is free with zero friction.</p>
+            </div>
+            <div class="mono-card mono-highlight">
+              <span class="mono-tag">Student Revenue</span>
+              <h4>₹49 Verified Student Pass (7 Days)</h4>
+              <p>Unlimited verified owner contacts + Off-Maps private rooms + No-Show Refund guarantee. Beats ₹2,000+ broker fees.</p>
+            </div>
+            <div class="mono-card">
+              <span class="mono-tag">Owner B2B</span>
+              <h4>₹299/mo Featured Top Slot</h4>
+              <p>Basic owner listings stay free. PGs pay ₹299/mo for top placement &amp; "Featured" tag during admission spikes.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card toolkit-section">
+          <h3>4. Plugging in Supabase + Razorpay</h3>
+          <p class="muted-text">
+            <code>app.js</code> keeps storage isolated in <code>DataService</code>. Swap <code>localStorage</code> for Supabase + Razorpay in 3 steps:
+          </p>
+          <ul class="roadmap-list">
+            <li><strong>Supabase Tables &amp; Storage:</strong> Create <code>listings</code>, <code>student_passes</code>, and a <code>room-photos</code> bucket for compressed owner uploads.</li>
+            <li><strong>Protected Contact RPC:</strong> Use Postgres RPC <code>unlock_owner_contact(listing_id)</code> checking <code>free_unlocks_used &lt; 1</code> or <code>pass_expires_at &gt; now()</code>.</li>
+            <li><strong>Razorpay ₹49 Checkout:</strong> Replace <code>activateDemoPass()</code> with Razorpay Order + webhook updating <code>pass_expires_at</code>.</li>
+          </ul>
+
+          <div class="toolkit-reset-row">
+            <button type="button" id="btn-reset-demo-state" class="btn btn-outline-danger btn-sm">
+              Reset Pass &amp; Submitted Listings
+            </button>
+            <span class="muted-text">Clears submitted listings, uploaded photos, and pass state (keeps login session).</span>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <!-- CLEAN FOOTER (Thikana Layout) -->
+    <footer class="app-footer">
+      <div class="container footer-grid">
+        <div>
+          <div class="footer-brand">
+            <span class="brand-badge-square">R</span>
+            <span class="brand-name">RoomSaathi</span>
+          </div>
+          <p class="footer-desc">Verified student housing, made simple. Built for Paprola &amp; Baijnath campuses and searchable anywhere.</p>
+          <div class="footer-trust-pills">
+            <span>Verified listings</span>
+            <span>Zero brokerage</span>
+            <span>Transparent costs</span>
+          </div>
+        </div>
+        <div>
+          <h4>For students</h4>
+          <ul>
+            <li><button type="button" class="footer-link-btn" data-nav="discover">Find a PG</button></li>
+            <li><button type="button" class="footer-link-btn" data-quick-filter="Girls">Girls PG</button></li>
+            <li><button type="button" class="footer-link-btn" data-quick-filter="Boys">Boys PG</button></li>
+          </ul>
+        </div>
+        <div>
+          <h4>For owners</h4>
+          <ul>
+            <li><button type="button" class="footer-link-btn" data-nav="onboard">List your property</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav="toolkit">Launch toolkit</button></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Coverage</h4>
+          <ul>
+            <li>RGGPGAC Gate, Paprola</li>
+            <li>Paprola Main Bazaar</li>
+            <li>Baijnath Bus Stand &amp; College</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">© 2026 RoomSaathi · Paprola &amp; Baijnath MVP</div>
+    </footer>
+  </div>
+
+  <!-- ==================== ₹49 STUDENT VERIFIED PASS MODAL ==================== -->
+  <div id="pass-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pass-modal-title">
+    <div class="modal-card">
+      <button type="button" id="btn-close-modal" class="modal-close" aria-label="Close modal">&times;</button>
+      <div class="modal-badge">Student Verified Pass · 7-Day Access</div>
+      <h2 id="pass-modal-title">Unlock All Verified Owner Contacts</h2>
+      <p id="pass-modal-subtitle" class="modal-subtitle">
+        You've used your <strong>1 Free Contact Unlock</strong>. Get 7-day unlimited direct access to all PG &amp; room owners.
+      </p>
+
+      <div class="pass-price-box">
+        <div>
+          <span class="price-amount">₹49</span>
+          <span class="price-duration">/ 7 Days</span>
+        </div>
+        <span class="price-compare">Saves ₹2,000+ brokerage</span>
+      </div>
+
+      <ul class="pass-benefits">
+        <li>Unlimited owner WhatsApp &amp; direct phone numbers (including Off-Maps rooms)</li>
+        <li>Zero brokerage — talk directly to landlords</li>
+        <li><strong>No-Show Refund Promise:</strong> Instant ₹49 UPI refund if a verified PG turns out full</li>
+      </ul>
+
+      <div class="demo-upi-box">
+        <div class="upi-row">
+          <span>Pass Plan:</span>
+          <strong>Instant UPI Activation (₹49)</strong>
+        </div>
+        <p class="upi-note">Activates your 7-day unlimited contact pass immediately on your RoomSaathi server.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-pay-pass" class="btn btn-primary btn-lg">
+          Activate ₹49 Student Pass (7 Days)
+        </button>
+        <button type="button" id="btn-cancel-modal" class="btn btn-secondary">Maybe Later</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PHOTO LIGHTBOX MODAL ==================== -->
+  <div id="photo-lightbox" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Room photo viewer">
+    <div class="lightbox-card">
+      <button type="button" id="btn-close-lightbox" class="lightbox-close" aria-label="Close photo viewer">&times;</button>
+      <img id="lightbox-img" src="" alt="Room photo" class="lightbox-img" />
+      <div class="lightbox-footer">
+        <span id="lightbox-caption" class="lightbox-caption"></span>
+        <div class="lightbox-nav">
+          <button type="button" id="btn-lightbox-prev" class="btn btn-secondary btn-sm">Prev</button>
+          <button type="button" id="btn-lightbox-next" class="btn btn-secondary btn-sm">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./app.js"></script>
+</body>
+</html>
