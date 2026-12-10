@@ -1,13 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5"/>
-      <stop offset="100%" stop-color="#4338CA"/>
-    </linearGradient>
-  </defs>
-  <rect width="192" height="192" rx="44" fill="url(#bg)"/>
-  <path d="M22 148 L68 92 L94 120 L126 78 L170 148 Z" fill="#FFFFFF" opacity="0.16"/>
-  <path d="M96 38 L46 80 L60 80 L60 136 L132 136 L132 80 L146 80 Z" fill="#FFFFFF"/>
-  <rect x="82" y="98" width="28" height="38" rx="4" fill="#F59E0B"/>
-  <circle cx="96" cy="72" r="9" fill="#4F46E5"/>
+  <rect width="192" height="192" rx="44" fill="#173B2A"/>
+  <path d="M22 142 L68 72 L100 122 L114 56 L170 142 Z" fill="#275B41"/>
+  <path d="M96 76 L34 128 L52 128 L52 158 L140 158 L140 128 L158 128 Z" fill="#FEF3C7"/>
+  <path d="M96 72 L28 124 L37 134 L96 86 L155 134 L164 124 Z" fill="#C25E28"/>
+  <rect x="83" y="122" width="26" height="36" rx="4" fill="#C25E28"/>
+  <circle cx="96" cy="105" r="7" fill="#D97706"/>
 </svg>

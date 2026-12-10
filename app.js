@@ -1182,7 +1182,7 @@
       } else {
         appState.ownerPickerMarker = L.circleMarker([lat, lng], {
           radius: 9,
-          fillColor: '#4f46e5',
+          fillColor: '#1B4332',
           color: '#ffffff',
           weight: 2,
           fillOpacity: 0.95
@@ -1212,7 +1212,7 @@
     items.forEach((item) => {
       const marker = L.circleMarker([item.lat, item.lng], {
         radius: 9,
-        fillColor: item.vacantBeds > 0 ? '#4f46e5' : '#94a3b8',
+        fillColor: item.vacantBeds > 0 ? '#1B4332' : '#94a3b8',
         color: '#ffffff',
         weight: 2,
         opacity: 1,
@@ -1224,8 +1224,8 @@
         <div style="min-width:170px;font-family:sans-serif;">
           <strong>${escapeHtml(item.title)}</strong><br/>
           <span>${formatINR(item.rent)}/mo · ${escapeHtml(item.gender)} · ${escapeHtml(item.roomType)}</span><br/>
-          <span style="color:#4f46e5;font-weight:600;">${escapeHtml(distLabel)}</span><br/>
-          <button type="button" onclick="window.__focusListingCard('${escapeHtml(item.id)}')" style="margin-top:6px;padding:4px 10px;border:none;border-radius:999px;background:#4f46e5;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">
+          <span style="color:#2D6A4F;font-weight:600;">${escapeHtml(distLabel)}</span><br/>
+          <button type="button" onclick="window.__focusListingCard('${escapeHtml(item.id)}')" style="margin-top:6px;padding:4px 10px;border:none;border-radius:999px;background:#1B4332;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">
             View Card Details
           </button>
         </div>

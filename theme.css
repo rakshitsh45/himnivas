@@ -1,0 +1,378 @@
+/* HimNivas — "Modern Pahadi Warmth & Deodar Slate"
+   Theme-only layer. Load AFTER styles.css:
+   <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="theme.css">
+   Touches colour, type, borders, shadows only — no layout, no JS hooks. */
+
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  --pine-900: #132A21;
+  --pine-800: #1B4332;
+  --pine-600: #2D6A4F;
+  --mist-50: #ECFDF5;
+  --mist-100: #E9F5EE;
+  --amber-600: #D97706;
+  --amber-700: #B45309;
+  --terracotta: #C25E28;
+  --apricot-50: #FFFBEB;
+  --apricot-100: #FEF3C7;
+  --snow: #FAFBF9;
+  --white: #FFFFFF;
+  --stone: #F3F5F2;
+  --line: #E2E7DF;
+  --slate-900: #14201A;
+  --slate-600: #4B5B53;
+  --shadow-warm: 0 1px 2px rgba(60, 40, 20, .06), 0 6px 18px rgba(60, 40, 20, .07);
+  --shadow-lift: 0 2px 4px rgba(60, 40, 20, .08), 0 14px 30px rgba(60, 40, 20, .12);
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Kullu/Kinnauri woven strip */
+  --weave: repeating-linear-gradient(90deg,
+    var(--pine-800) 0 12px, var(--cream, #FEF3C7) 12px 16px,
+    var(--terracotta) 16px 28px, var(--cream, #FEF3C7) 28px 32px);
+
+  /* Align base styles.css tokens with Pahadi palette */
+  --brand: #1B4332;
+  --brand-dark: #132A21;
+  --brand-soft: #E9F5EE;
+  --brand-border: #B7E4C7;
+  --text: #14201A;
+  --text-muted: #4B5B53;
+  --bg: #FAFBF9;
+  --card: #F3F5F2;
+  --border-strong: #E2E7DF;
+}
+
+html, body {
+  background: var(--snow);
+  color: var(--slate-900);
+  font-family: var(--font-ui);
+}
+
+h1, h2, h3, .hero-section h1, .brand-name, .login-card h1 {
+  font-family: var(--font-display);
+  color: var(--pine-800);
+  letter-spacing: -.01em;
+}
+
+p, small, .muted, .listing-meta {
+  color: var(--slate-600);
+}
+
+a {
+  color: var(--pine-600);
+}
+
+:focus-visible {
+  outline: 3px solid var(--amber-600);
+  outline-offset: 2px;
+}
+
+/* Woven border strips */
+.app-header {
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+
+.app-header::before, .login-card::before, .app-footer::before {
+  content: "";
+  display: block;
+  height: 4px;
+  background: var(--weave);
+  width: 100%;
+}
+
+.login-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.login-card::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.app-footer {
+  background: var(--stone);
+  color: var(--slate-600);
+  border-top: 1px solid var(--line);
+}
+
+/* Login */
+#login-screen {
+  background: linear-gradient(180deg, var(--mist-50), var(--snow));
+}
+
+.login-card, .floating-search-bar, .pg-card {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-warm);
+}
+
+/* Brand badge */
+.brand-badge-square {
+  background: var(--pine-800);
+  color: var(--apricot-100);
+  border-radius: 10px;
+}
+
+.header-area-tag, .tag-indigo, .pg-chip-indigo {
+  background: var(--mist-100);
+  color: var(--pine-800);
+  border-color: #B7E4C7;
+}
+
+.free-student-pill {
+  background: var(--apricot-50);
+  color: var(--amber-700);
+  border-color: #F5D58A;
+}
+
+.nav-tab.active, .nav-tab[aria-selected="true"] {
+  background: var(--pine-800);
+  color: #ffffff;
+  border-color: var(--pine-800);
+}
+
+/* Hero */
+.hero-section {
+  background: linear-gradient(180deg, var(--mist-100) 0%, var(--snow) 100%);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-skyline {
+  color: var(--pine-600);
+  opacity: .22;
+  pointer-events: none;
+}
+
+.hero-pill {
+  background: var(--white);
+  border-color: var(--line);
+  color: var(--pine-800);
+}
+
+.hero-pill-dot {
+  background: var(--pine-600);
+}
+
+/* Search + filters */
+.floating-search-bar input {
+  font-family: var(--font-ui);
+  color: var(--slate-900);
+}
+
+.floating-search-bar input::placeholder {
+  color: var(--slate-600);
+}
+
+.floating-search-bar:focus-within {
+  border-color: var(--pine-600);
+  box-shadow: 0 0 0 3px rgba(45, 106, 79, .22), var(--shadow-warm);
+}
+
+.fsb-submit-btn {
+  background: var(--pine-800);
+  color: #ffffff;
+}
+
+.fsb-submit-btn:hover {
+  background: var(--pine-600);
+}
+
+.filter-pills-shell .filter-pill,
+.filter-pills-shell .toggle-chip {
+  background: var(--white);
+  border: 1px solid var(--line);
+  color: var(--slate-900);
+  border-radius: 999px;
+  font-family: var(--font-ui);
+}
+
+.filter-pills-shell .filter-pill.active,
+.filter-pills-shell .filter-pill[aria-pressed="true"],
+.filter-pills-shell .filter-pill[aria-selected="true"],
+.filter-pills-shell .toggle-chip:has(input:checked) {
+  background: var(--pine-800);
+  border-color: var(--pine-800);
+  color: #fff;
+}
+
+.filter-pills-shell .toggle-chip input:checked + span {
+  background: var(--pine-800);
+  border-color: var(--pine-800);
+  color: #fff;
+}
+
+/* Buttons */
+button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"] {
+  background: var(--pine-800);
+  color: #fff;
+  border-color: var(--pine-800);
+}
+
+.btn-primary:hover {
+  background: var(--pine-600);
+}
+
+.btn-amber-pill {
+  background: #F59E0B;
+  color: var(--slate-900);
+  font-weight: 700;
+  border-radius: 999px;
+  border: 0;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, .35);
+}
+
+.btn-amber-pill:hover {
+  background: #FBBF24;
+}
+
+/* Map */
+#map-section {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-warm);
+  overflow: hidden;
+}
+
+.leaflet-container {
+  background: var(--stone);
+  font-family: var(--font-ui);
+}
+
+.leaflet-bar a {
+  background: var(--white);
+  color: var(--pine-800);
+  border-color: var(--line);
+}
+
+.leaflet-bar a:hover {
+  background: var(--mist-50);
+}
+
+.leaflet-control-layers, .leaflet-popup-content-wrapper {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-warm);
+  color: var(--slate-900);
+}
+
+#map-section .legend-dot.pg,
+#map-section .legend-dot.legend-pg {
+  background: var(--pine-600);
+}
+
+#map-section .legend-dot.hostel {
+  background: var(--terracotta);
+}
+
+#map-section .legend-dot.rental {
+  background: var(--amber-600);
+}
+
+/* Listing cards */
+.pg-card {
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+
+.pg-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+  border-color: #CBD5C8;
+}
+
+.pg-card.is-featured {
+  border-color: var(--amber-600);
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, .25), var(--shadow-warm);
+}
+
+.pg-card .price, .pg-card .rent, .pg-card .pg-rent {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  color: var(--pine-800);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-featured, .pg-card .featured-badge, .photo-tag-featured {
+  background: var(--apricot-100);
+  color: var(--amber-700);
+  border: 1px solid #F5D58A;
+}
+
+/* Owner CTA */
+.owner-cta-banner {
+  background: linear-gradient(135deg, var(--pine-900), #1E3F31);
+  color: #F3F5F2;
+  border-radius: 20px;
+}
+
+.owner-cta-banner h2, .owner-cta-banner h3 {
+  color: var(--apricot-100);
+}
+
+.owner-cta-banner p {
+  color: #D6E4DB;
+}
+
+/* Onboarding */
+#tab-onboard input, #tab-onboard select, #tab-onboard textarea {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--slate-900);
+  font-family: var(--font-ui);
+}
+
+#tab-onboard input:focus, #tab-onboard select:focus, #tab-onboard textarea:focus {
+  border-color: var(--pine-600);
+  box-shadow: 0 0 0 3px rgba(45, 106, 79, .22);
+  outline: none;
+}
+
+#tab-onboard .dropzone,
+#tab-onboard .photo-upload-dropzone,
+#tab-onboard [class*="drop"] {
+  background: var(--apricot-50);
+  border: 2px dashed var(--terracotta);
+  border-radius: 14px;
+  color: var(--slate-600);
+}
+
+/* Lightbox + toasts */
+#photo-lightbox {
+  background: rgba(19, 42, 33, .92);
+}
+
+.toast-container .toast {
+  background: var(--pine-900);
+  color: #fff;
+  border-left: 4px solid var(--amber-600);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lift);
+  font-family: var(--font-ui);
+}
+
+@media (max-width: 600px) {
+  .app-header::before, .login-card::before, .app-footer::before {
+    height: 3px;
+  }
+  .pg-card:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-card {
+    transition: none;
+  }
+  .pg-card:hover {
+    transform: none;
+  }
+}

@@ -1,12 +1,14 @@
-const CACHE_NAME = 'himnivas-v1';
+const CACHE_NAME = 'himnivas-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './theme.css',
   './config.js',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './icon.png'
 ];
 
 self.addEventListener('install', (event) => {
