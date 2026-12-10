@@ -1,4 +1,4 @@
-const CACHE_NAME = 'himnivas-v2';
+const CACHE_NAME = 'himnivas-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',
