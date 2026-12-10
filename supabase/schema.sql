@@ -1,5 +1,5 @@
 -- ============================================================================
--- HimThikana Production Backend Schema (Supabase PostgreSQL + Storage + RPC)
+-- HimNivas Production Backend Schema (Supabase PostgreSQL + Storage + RPC)
 -- Applied to Supabase project: titllsdfzctwseikfcnl (ap-south-1)
 -- ============================================================================
 

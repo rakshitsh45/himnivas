@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#4F46E5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="description" content="HimThikana — Himachal Pradesh Student PGs, Hostels, 1RKs &amp; Rental Rooms across Shimla, Dharamshala, Kangra, Mandi, Hamirpur, Solan, Kullu &amp; Baddi. 100% free for students." />
-  <title>HimThikana · Student PGs &amp; rooms in Himachal Pradesh</title>
+  <meta name="description" content="HimNivas — Himachal Pradesh Student PGs, Hostels, 1RKs & Rental Rooms. 100% free for students across Shimla, Kangra, Hamirpur, Solan, Mandi & more." />
+  <title>HimNivas · Student PGs &amp; rooms in Himachal Pradesh</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -22,19 +22,19 @@
 </head>
 <body>
   <!-- ==================== ENTRY LOGIN SCREEN ==================== -->
-  <section id="login-screen" class="login-screen" aria-label="Sign in to HimThikana">
+  <section id="login-screen" class="login-screen" aria-label="Sign in to HimNivas">
     <div class="login-card">
       <div class="login-brand">
         <span class="brand-badge-square">H</span>
         <div>
-          <h1 class="brand-name login-brand-title">HimThikana</h1>
-          <p class="brand-subtitle">Himachal Student Housing</p>
+          <h1 class="brand-name login-brand-title">HimNivas</h1>
+          <p class="brand-subtitle">Himachal Pradesh Student Housing</p>
         </div>
       </div>
 
       <div class="login-intro">
-        <h2>Apna Himachal thikana dhoondhein</h2>
-        <p>100% free for students across Himachal Pradesh. Direct landlord calls, geyser/heater rules &amp; real room photos.</p>
+        <h2>Sign in with mobile</h2>
+        <p>100% free for Himachal students. Browse verified PGs, rooms, and direct landlord contacts near your campus.</p>
       </div>
 
       <form id="login-form" class="login-form" novalidate>
@@ -85,7 +85,7 @@
           <span class="brand-badge-square">H</span>
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-name">HimThikana</h1>
+              <h1 class="brand-name">HimNivas</h1>
               <span class="header-area-tag">Himachal</span>
             </div>
             <p class="brand-subtitle" id="header-user-name">Student Housing</p>
@@ -124,22 +124,47 @@
       <section id="tab-discover" class="tab-panel active" role="tabpanel">
         <section class="hero-section">
           <svg class="hero-skyline" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true" fill="currentColor">
-            <path d="M0 260 L0 185 L125 95 L230 165 L355 68 L480 155 L615 48 L755 150 L885 78 L1015 158 L1130 92 L1200 145 L1200 260 Z" opacity="0.55"/>
-            <path d="M0 260 L0 210 L95 148 L210 205 L335 125 L465 198 L590 112 L720 195 L860 128 L995 198 L1115 142 L1200 190 L1200 260 Z"/>
+            <rect x="40" y="120" width="110" height="140" rx="6"/><rect x="170" y="70" width="90" height="190" rx="6"/><rect x="280" y="140" width="130" height="120" rx="6"/>
+            <rect x="430" y="40" width="100" height="220" rx="6"/><rect x="550" y="110" width="120" height="150" rx="6"/><rect x="690" y="60" width="90" height="200" rx="6"/>
+            <rect x="800" y="130" width="130" height="130" rx="6"/><rect x="950" y="80" width="100" height="180" rx="6"/><rect x="1070" y="150" width="110" height="110" rx="6"/>
           </svg>
 
           <div class="hero-inner container">
             <span class="hero-pill">
               <span class="hero-pill-dot"></span>
-              Himachal&apos;s Own PG &amp; Room Platform · 100% Free for Students
+              100% Free for Students · Direct Landlord Contacts in Himachal Pradesh
             </span>
 
             <h2 class="hero-title">
-              Pahadon mein apna kamra,<br class="hide-sm" /> bina dalali ke seedha owner se.
+              A warm room that feels like home,<br class="hide-sm" /> near your Himachal campus.
             </h2>
             <p class="hero-subtitle">
-              Built exclusively for Himachal Pradesh — Shimla, Dharamshala, Kangra, Hamirpur, Mandi, Solan, Kullu &amp; Baddi. Check geyser, room heater rules &amp; electricity rates upfront.
+              Auto-discovers PGs &amp; rooms near your location across Shimla, Kangra, Hamirpur, Solan, Mandi, Palampur &amp; all HP districts. Check geyser, heater rules &amp; real photos before you visit.
             </p>
+
+            <datalist id="hp-towns-list">
+              <option value="Shimla"></option>
+              <option value="Summer Hill, Shimla"></option>
+              <option value="Hamirpur"></option>
+              <option value="NIT Hamirpur"></option>
+              <option value="Solan"></option>
+              <option value="Waknaghat, Solan"></option>
+              <option value="Baddi"></option>
+              <option value="Dharamshala"></option>
+              <option value="Kangra"></option>
+              <option value="Palampur"></option>
+              <option value="Paprola"></option>
+              <option value="Baijnath"></option>
+              <option value="Mandi"></option>
+              <option value="IIT Mandi, Kamand"></option>
+              <option value="Sundernagar"></option>
+              <option value="Una"></option>
+              <option value="Bilaspur"></option>
+              <option value="Chamba"></option>
+              <option value="Nahan"></option>
+              <option value="Kullu"></option>
+              <option value="Manali"></option>
+            </datalist>
 
             <!-- Floating Pill Search Bar -->
             <form class="floating-search-bar" onsubmit="return false" aria-label="Search rooms and Himachal town">
@@ -150,7 +175,7 @@
                     type="search"
                     id="smart-search-input"
                     class="fsb-input"
-                    placeholder='e.g. 5000 ke andar boys pg geyser aur heater'
+                    placeholder='e.g. 5000 ke andar boys pg geyser aur khana'
                     autocomplete="off"
                   />
                   <button type="button" id="btn-clear-search" class="btn-icon-clear hidden" aria-label="Clear search">&times;</button>
@@ -158,13 +183,14 @@
               </div>
 
               <div class="fsb-segment fsb-hub">
-                <label for="city-search-input" class="fsb-label">Himachal Town / Campus</label>
+                <label for="city-search-input" class="fsb-label">Your HP Town / Campus</label>
                 <div class="fsb-loc-row">
                   <input
                     type="search"
                     id="city-search-input"
                     class="fsb-input"
-                    placeholder="e.g. Shimla, Hamirpur, Mandi, Solan"
+                    list="hp-towns-list"
+                    placeholder="e.g. Shimla, Hamirpur, Solan, Kangra"
                     autocomplete="off"
                   />
                   <button type="button" id="btn-city-go" class="btn-inline-go">Set</button>
@@ -199,33 +225,20 @@
                 <span id="gps-btn-label">Detect My Location</span>
               </button>
               <span id="location-status" class="location-status" aria-live="polite">
-                Detecting your Himachal location or pick a town below
+                Detecting your location or pick your Himachal town / campus above
               </span>
-            </div>
-
-            <div class="quick-queries" aria-label="Himachal student towns">
-              <span class="quick-label">HP Hubs:</span>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Shimla" data-lat="31.1048" data-lng="77.1734">Shimla</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Dharamshala" data-lat="32.2190" data-lng="76.3234">Dharamshala</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Hamirpur" data-lat="31.6862" data-lng="76.5213">Hamirpur</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Mandi" data-lat="31.7088" data-lng="76.9320">Mandi</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Solan" data-lat="30.9045" data-lng="77.0967">Solan</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Kangra" data-lat="32.0998" data-lng="76.2691">Kangra</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Palampur" data-lat="32.1109" data-lng="76.5363">Palampur</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Kullu" data-lat="31.9579" data-lng="77.1095">Kullu</button>
-              <button type="button" class="chip-query chip-hp-hub" data-hub="Baddi" data-lat="30.9578" data-lng="76.7914">Baddi</button>
             </div>
 
             <div class="quick-queries" aria-label="Sample searches">
               <span class="quick-label">Try:</span>
-              <button type="button" class="chip-query" data-query="5000 ke andar boys pg geyser aur heater">
-                5000 ke andar boys pg geyser aur heater
+              <button type="button" class="chip-query" data-query="5000 ke andar boys pg geyser aur khana">
+                5000 ke andar boys pg geyser aur khana
               </button>
-              <button type="button" class="chip-query" data-query="girls single room wifi">
-                girls single room wifi
+              <button type="button" class="chip-query" data-query="girls single room wifi heater">
+                girls single room wifi heater
               </button>
-              <button type="button" class="chip-query" data-query="1rk under 7500">
-                1rk under 7500
+              <button type="button" class="chip-query" data-query="1rk under 7000">
+                1rk under 7000
               </button>
             </div>
 
@@ -239,6 +252,7 @@
             <div id="filter-radius" class="pill-inline-group" role="group" aria-label="Distance radius filter">
               <button type="button" class="filter-pill" data-value="10">Within 10 km</button>
               <button type="button" class="filter-pill active" data-value="25">Within 25 km</button>
+              <button type="button" class="filter-pill" data-value="50">Within 50 km</button>
               <button type="button" class="filter-pill" data-value="all">All Himachal</button>
             </div>
 
@@ -260,10 +274,6 @@
             <label class="toggle-chip">
               <input type="checkbox" id="toggle-geyser" />
               <span>Geyser</span>
-            </label>
-            <label class="toggle-chip">
-              <input type="checkbox" id="toggle-heater" />
-              <span>Heater OK</span>
             </label>
             <label class="toggle-chip">
               <input type="checkbox" id="toggle-mess" />
@@ -311,7 +321,8 @@
                   type="search"
                   id="world-search-input"
                   class="text-input world-search-input"
-                  placeholder="Jump map to any town, college or bazaar in Himachal..."
+                  list="hp-towns-list"
+                  placeholder="Jump map to any town, college or tehsil in Himachal..."
                   autocomplete="off"
                 />
                 <button type="button" id="btn-world-search" class="btn btn-secondary btn-sm nowrap-btn">Go to Place</button>
@@ -341,11 +352,11 @@
           <section id="listings-grid" class="listings-grid" aria-label="PG and Room Listings"></section>
 
           <div id="empty-state" class="card empty-state hidden">
-            <h3>No PGs or rooms listed in this area yet</h3>
-            <p>Be the first landlord in your Himachal town to list for free, or expand your radius to All Himachal.</p>
+            <h3>No PGs or rooms listed in this Himachal area yet</h3>
+            <p>Be the first landlord in your town to list for free, or expand your radius to All Himachal.</p>
             <div class="empty-actions">
               <button type="button" id="btn-empty-reset" class="btn btn-primary">List Your Property (Free)</button>
-              <button type="button" id="btn-empty-all-hp" class="btn btn-secondary hidden">Browse All Himachal</button>
+              <button type="button" id="btn-empty-all-india" class="btn btn-secondary hidden">Browse All Himachal</button>
             </div>
           </div>
 
@@ -353,15 +364,15 @@
           <section class="owner-cta-banner" aria-label="Owner Listing and Subscription">
             <div class="owner-cta-glow" aria-hidden="true"></div>
             <div class="owner-cta-copy">
-              <h2>Own a PG or room anywhere in Himachal Pradesh?</h2>
-              <p>Always 100% free for students. List your property for free or upgrade to our <strong>₹299/mo Owner Featured Plan</strong> to rank at the top in your district.</p>
+              <h2>Own a PG or rental room anywhere in Himachal Pradesh?</h2>
+              <p>Always 100% free for students. List your property for free or upgrade to our <strong>₹299/mo Owner Featured Plan</strong> to rank at the top in your HP town.</p>
               <div class="owner-cta-actions">
                 <button type="button" id="btn-banner-list" class="btn-amber-pill">List property free</button>
                 <span class="owner-cta-time">Featured owner plan: ₹299/mo</span>
               </div>
             </div>
             <ul class="owner-cta-steps">
-              <li><span>01</span> Pin your exact town/village &amp; upload room photos</li>
+              <li><span>01</span> Pin your Himachal town &amp; upload room photos</li>
               <li><span>02</span> Students find you free with zero brokerage</li>
               <li><span>03</span> Upgrade to ₹299/mo Featured Plan anytime</li>
             </ul>
@@ -372,16 +383,16 @@
       <!-- ==================== TAB 2: OWNER ONBOARDING ==================== -->
       <section id="tab-onboard" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
         <div class="card section-intro-card">
-          <span class="tag-pill tag-indigo">HimThikana Owner Portal · Free Basic + ₹299/mo Featured Plan</span>
+          <span class="tag-pill tag-indigo">Owner Portal · Free Basic + ₹299/mo Featured Plan</span>
           <h2>List your PG, Room or 1RK in Himachal Pradesh</h2>
-          <p>Students browse and call you 100% free of cost. Pin your town or village on the Himachal map, upload room photos, and optionally choose the ₹299/mo Featured Plan.</p>
+          <p>Students browse and call you 100% free of cost. Pin your town or village on the Himachal map, upload room photos, and optionally choose the ₹299/mo Owner Featured Subscription.</p>
         </div>
 
         <form id="owner-form" class="card owner-form" novalidate>
           <div class="form-grid">
             <div class="form-field form-field-full">
               <label for="owner-pg-name" class="field-label">PG / Property Name *</label>
-              <input type="text" id="owner-pg-name" class="text-input" placeholder="e.g. Dhauladhar Boys PG / Pineview Rooms" required maxlength="80" />
+              <input type="text" id="owner-pg-name" class="text-input" placeholder="e.g. Dhauladhar Boys PG / Pineview Residency" required maxlength="80" />
             </div>
 
             <div class="form-field form-field-full">
@@ -402,13 +413,13 @@
             <div class="form-field form-field-full custom-location-box">
               <div class="custom-loc-header">
                 <div class="form-field" style="flex:1;margin:0;min-width:200px;">
-                  <label for="owner-city" class="field-label">Himachal Town, Locality &amp; Nearby College *</label>
-                  <input type="text" id="owner-city" class="text-input" placeholder="e.g. Sanjauli, Shimla / Anu, NIT Hamirpur" required maxlength="80" />
+                  <label for="owner-city" class="field-label">Your Himachal Town, Locality &amp; Nearby College *</label>
+                  <input type="text" id="owner-city" class="text-input" list="hp-towns-list" placeholder="e.g. Summer Hill, Shimla / Anu, Hamirpur / Palampur" required maxlength="80" />
                 </div>
                 <button type="button" id="btn-owner-geocode" class="btn btn-secondary btn-sm">Find on Map</button>
                 <button type="button" id="btn-owner-gps" class="btn btn-secondary btn-sm">Use My GPS</button>
               </div>
-              <p class="field-help" id="owner-pin-status">Search your city above, tap Use My GPS, or click directly on the map below to pin your exact property location:</p>
+              <p class="field-help" id="owner-pin-status">Search your Himachal town above, tap Use My GPS, or click directly on the map below to pin your exact property location:</p>
               <div id="owner-picker-map" class="owner-picker-map"></div>
             </div>
 
@@ -447,8 +458,8 @@
             </div>
 
             <div class="form-field">
-              <label for="owner-electricity" class="field-label">Electricity Terms *</label>
-              <input type="text" id="owner-electricity" class="text-input" placeholder="e.g. Sub-meter ₹8/unit or Included" value="Sub-meter actuals" required maxlength="60" />
+              <label for="owner-electricity" class="field-label">Electricity &amp; Heater Terms *</label>
+              <input type="text" id="owner-electricity" class="text-input" placeholder="e.g. Sub-meter ₹7/unit or Included" value="Sub-meter ₹7/unit" required maxlength="60" />
             </div>
 
             <div class="form-field form-field-full">
@@ -457,7 +468,7 @@
             </div>
 
             <div class="form-field form-field-full">
-              <span class="field-label">Himachal Winter &amp; Study Amenities</span>
+              <span class="field-label">Himachal Amenities</span>
               <div class="toggle-grid">
                 <label class="toggle-chip">
                   <input type="checkbox" id="owner-geyser" checked />
@@ -465,7 +476,7 @@
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" id="owner-mess" />
-                  <span>Mess / Home Food</span>
+                  <span>Mess / Food</span>
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" id="owner-wifi" checked />
@@ -473,7 +484,7 @@
                 </label>
                 <label class="toggle-chip">
                   <input type="checkbox" id="owner-heater" checked />
-                  <span>Room Heater Allowed</span>
+                  <span>Heater Allowed</span>
                 </label>
               </div>
             </div>
@@ -513,19 +524,19 @@
       </section>
     </main>
 
-    <!-- CLEAN HIMACHAL FOOTER -->
+    <!-- CLEAN HIMACHAL PRADESH FOOTER -->
     <footer class="app-footer">
       <div class="container footer-grid">
         <div>
           <div class="footer-brand">
             <span class="brand-badge-square">H</span>
-            <span class="brand-name">HimThikana</span>
+            <span class="brand-name">HimNivas</span>
           </div>
-          <p class="footer-desc">Himachal Pradesh&apos;s own student housing platform. 100% free for students, direct landlord calls, and winter-ready rules.</p>
+          <p class="footer-desc">Himachal Pradesh student housing discovery. 100% free for students, direct landlord calls, and transparent winter rules.</p>
           <div class="footer-trust-pills">
             <span>Free for students</span>
             <span>Zero brokerage</span>
-            <span>Himachal-first</span>
+            <span>Himachal only</span>
           </div>
         </div>
         <div>
@@ -546,13 +557,13 @@
         <div>
           <h4>Himachal Coverage</h4>
           <ul>
-            <li>Shimla, Solan &amp; Baddi</li>
-            <li>Kangra, Dharamshala &amp; Palampur</li>
-            <li>Hamirpur, Mandi, Kullu &amp; Una</li>
+            <li>Shimla, Solan, Baddi &amp; Nahan</li>
+            <li>Kangra, Dharamshala, Palampur &amp; Baijnath</li>
+            <li>Hamirpur, Mandi, Kullu, Una &amp; Bilaspur</li>
           </ul>
         </div>
       </div>
-      <div class="footer-bottom">© 2026 HimThikana · Himachal Pradesh Student Rentals</div>
+      <div class="footer-bottom">© 2026 HimNivas · Himachal Pradesh Student Rentals</div>
     </footer>
   </div>
 

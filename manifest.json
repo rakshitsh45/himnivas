@@ -1,7 +1,7 @@
 {
-  "name": "HimThikana — Himachal Student PGs & Rooms",
-  "short_name": "HimThikana",
-  "description": "Himachal Pradesh's dedicated PG, Hostel, 1RK & Room Rent Discovery. 100% free for students, direct owner contacts, geyser/heater details & real room photos.",
+  "name": "HimNivas — Himachal Pradesh Student PGs & Rooms",
+  "short_name": "HimNivas",
+  "description": "Himachal Pradesh PG, 1RK & Room Rent Discovery. 100% free for students, direct owner contacts, real room photos & transparent winter/heater rules.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#FFFFFF",

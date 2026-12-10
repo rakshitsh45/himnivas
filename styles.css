@@ -2263,9 +2263,3 @@ input[type='range'] {
     grid-template-columns: repeat(4, 1fr);
   }
 }
-
-.chip-hp-hub.is-active-hub {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: #ffffff;
-}
