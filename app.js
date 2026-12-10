@@ -163,7 +163,7 @@
           const user = this.getAuthUser();
           const phone = user ? user.phone : 'guest';
           const [listRes, stateRes] = await Promise.all([
-            fetch(`${cloud.url}/rest/v1/public_listings?select=*&order=created_at.desc`, {
+            fetch(`${cloud.url}/rest/v1/listings?select=*&order=created_at.desc`, {
               headers: this.supabaseHeaders()
             }),
             fetch(`${cloud.url}/rest/v1/rpc/get_student_state`, {
@@ -241,32 +241,32 @@
           uploadedUrls.push(await this.uploadPhotoToSupabase(listing.photos[i], listing.id, i));
         }
         const payload = {
-          id: listing.id,
-          title: listing.title,
-          area: listing.area,
-          nearest_landmark_id: listing.nearestLandmarkId,
-          lat: listing.lat,
-          lng: listing.lng,
-          gender: listing.gender,
-          room_type: listing.roomType,
-          rent: listing.rent,
-          deposit: listing.deposit,
-          vacant_beds: listing.vacantBeds,
-          electricity: listing.electricity,
-          gate_rule: listing.gateRule,
-          amenities: listing.amenities,
-          owner_name: listing.ownerName,
-          owner_phone: listing.ownerPhone,
-          photos: uploadedUrls,
-          is_off_maps: listing.isOffMaps,
-          is_featured: listing.isFeatured,
-          verified_vacant_today: listing.verifiedVacantToday,
-          last_verified_text: listing.lastVerifiedText,
-          note: listing.note
+          p_id: listing.id,
+          p_title: listing.title,
+          p_area: listing.area,
+          p_nearest_landmark_id: listing.nearestLandmarkId,
+          p_lat: listing.lat,
+          p_lng: listing.lng,
+          p_gender: listing.gender,
+          p_room_type: listing.roomType,
+          p_rent: listing.rent,
+          p_deposit: listing.deposit,
+          p_vacant_beds: listing.vacantBeds,
+          p_electricity: listing.electricity,
+          p_gate_rule: listing.gateRule,
+          p_amenities: listing.amenities,
+          p_owner_name: listing.ownerName,
+          p_owner_phone: listing.ownerPhone,
+          p_photos: uploadedUrls,
+          p_is_off_maps: listing.isOffMaps,
+          p_is_featured: listing.isFeatured,
+          p_verified_vacant_today: listing.verifiedVacantToday,
+          p_last_verified_text: listing.lastVerifiedText,
+          p_note: listing.note
         };
-        const res = await fetch(`${cloud.url}/rest/v1/listings`, {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/create_listing_with_contact`, {
           method: 'POST',
-          headers: this.supabaseHeaders({ Prefer: 'return=representation' }),
+          headers: this.supabaseHeaders(),
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('Cloud listing save failed');
@@ -459,6 +459,14 @@
     loginUser({ name, phone }) {
       const user = { name: name.trim(), phone: phone.trim(), verifiedAt: Date.now() };
       localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(user));
+      const cloud = this.getCloudConfig();
+      if (cloud.configured) {
+        fetch(`${cloud.url}/rest/v1/rpc/register_student_login`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({ p_name: user.name, p_phone: user.phone })
+        }).catch(() => {});
+      }
       return user;
     },
 

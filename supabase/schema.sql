@@ -1,9 +1,15 @@
 -- ============================================================================
 -- RoomSaathi Production Backend Schema (Supabase PostgreSQL + Storage + RPC)
--- Run this entire script once in Supabase -> SQL Editor -> New Query -> Run.
+-- Applied to Supabase project: titllsdfzctwseikfcnl (ap-south-1)
 -- ============================================================================
 
--- 1. Listings Table (stores owner-submitted PGs, 1RKs, 1BHKs & photos)
+create table if not exists public.users (
+  phone text primary key,
+  full_name text not null,
+  last_login_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.listings (
   id text primary key,
   title text not null,
@@ -19,18 +25,24 @@ create table if not exists public.listings (
   electricity text not null,
   gate_rule text not null,
   amenities jsonb not null default '{"geyser":true,"mess":false,"wifi":true,"heaterAllowed":true}'::jsonb,
-  owner_name text not null,
-  owner_phone text not null,
   photos text[] not null default '{}',
   is_off_maps boolean not null default true,
   is_featured boolean not null default false,
   verified_vacant_today boolean not null default true,
   last_verified_text text not null default 'Verified Live',
-  note text default '',
+  note text not null default '',
   created_at timestamptz not null default now()
 );
 
--- 2. Student Passes Table (tracks 1 free unlock & 7-day ₹49 pass per mobile number)
+create index if not exists idx_listings_created_at on public.listings (created_at desc);
+
+create table if not exists public.listing_contacts (
+  listing_id text primary key references public.listings(id) on delete cascade,
+  owner_name text not null,
+  owner_phone text not null,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.student_passes (
   phone text primary key,
   student_name text,
@@ -42,65 +54,113 @@ create table if not exists public.student_passes (
   updated_at timestamptz not null default now()
 );
 
--- 3. Enable Row Level Security
+alter table public.users enable row level security;
 alter table public.listings enable row level security;
+alter table public.listing_contacts enable row level security;
 alter table public.student_passes enable row level security;
 
--- Public read access for listings via safe view (protects owner_phone when locked)
-create or replace view public.public_listings as
-select
-  id,
-  title,
-  area,
-  nearest_landmark_id,
-  lat,
-  lng,
-  gender,
-  room_type,
-  rent,
-  deposit,
-  vacant_beds,
-  electricity,
-  gate_rule,
-  amenities,
-  photos,
-  is_off_maps,
-  is_featured,
-  verified_vacant_today,
-  last_verified_text,
-  note,
-  created_at
-from public.listings;
-
--- Allow anyone to view public_listings & insert new owner listings
-grant select on public.public_listings to anon, authenticated;
-
-drop policy if exists "Allow public insert listings" on public.listings;
-create policy "Allow public insert listings"
-  on public.listings for insert
+create policy "Public read listings"
+  on public.listings for select
   to anon, authenticated
-  with check (true);
+  using (true);
 
-drop policy if exists "Allow public delete own listing" on public.listings;
-create policy "Allow public delete own listing"
+create policy "Public delete listings"
   on public.listings for delete
   to anon, authenticated
   using (true);
 
--- 4. Server-Side Contact Unlock RPC (enforces 1 free unlock or active 7-day pass)
+create or replace function public.register_student_login(p_name text, p_phone text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  insert into public.users (phone, full_name, last_login_at)
+  values (p_phone, trim(p_name), now())
+  on conflict (phone) do update
+    set full_name = excluded.full_name,
+        last_login_at = now();
+
+  insert into public.student_passes (phone, student_name)
+  values (p_phone, trim(p_name))
+  on conflict (phone) do update
+    set student_name = excluded.student_name;
+
+  return jsonb_build_object('ok', true, 'phone', p_phone, 'name', trim(p_name));
+end;
+$$;
+
+grant execute on function public.register_student_login(text, text) to anon, authenticated;
+
+create or replace function public.create_listing_with_contact(
+  p_id text,
+  p_title text,
+  p_area text,
+  p_nearest_landmark_id text,
+  p_lat double precision,
+  p_lng double precision,
+  p_gender text,
+  p_room_type text,
+  p_rent integer,
+  p_deposit integer,
+  p_vacant_beds integer,
+  p_electricity text,
+  p_gate_rule text,
+  p_amenities jsonb,
+  p_owner_name text,
+  p_owner_phone text,
+  p_photos text[],
+  p_is_off_maps boolean,
+  p_is_featured boolean,
+  p_verified_vacant_today boolean,
+  p_last_verified_text text,
+  p_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  insert into public.listings (
+    id, title, area, nearest_landmark_id, lat, lng, gender, room_type,
+    rent, deposit, vacant_beds, electricity, gate_rule, amenities,
+    photos, is_off_maps, is_featured, verified_vacant_today, last_verified_text, note
+  ) values (
+    p_id, p_title, p_area, p_nearest_landmark_id, p_lat, p_lng, p_gender, p_room_type,
+    p_rent, p_deposit, p_vacant_beds, p_electricity, p_gate_rule, coalesce(p_amenities, '{}'::jsonb),
+    coalesce(p_photos, '{}'::text[]), coalesce(p_is_off_maps, true), coalesce(p_is_featured, false),
+    coalesce(p_verified_vacant_today, true), coalesce(p_last_verified_text, 'Verified Live'), coalesce(p_note, '')
+  );
+
+  insert into public.listing_contacts (listing_id, owner_name, owner_phone)
+  values (p_id, p_owner_name, p_owner_phone);
+
+  return jsonb_build_object('ok', true, 'id', p_id);
+end;
+$$;
+
+grant execute on function public.create_listing_with_contact(
+  text, text, text, text, double precision, double precision, text, text,
+  integer, integer, integer, text, text, jsonb, text, text, text[],
+  boolean, boolean, boolean, text, text
+) to anon, authenticated;
+
 create or replace function public.unlock_owner_contact(p_listing_id text, p_phone text)
 returns jsonb
 language plpgsql
 security definer
+set search_path = public, pg_temp
 as $$
 declare
   v_pass public.student_passes%rowtype;
-  v_listing public.listings%rowtype;
+  v_contact public.listing_contacts%rowtype;
   v_pass_valid boolean := false;
 begin
-  select * into v_listing from public.listings where id = p_listing_id;
+  select * into v_contact from public.listing_contacts where listing_id = p_listing_id;
   if not found then
-    return jsonb_build_object('granted', false, 'error', 'Listing not found');
+    return jsonb_build_object('granted', false, 'error', 'Listing contact not found');
   end if;
 
   insert into public.student_passes (phone)
@@ -120,13 +180,13 @@ begin
     return jsonb_build_object(
       'granted', true,
       'mode', 'already_unlocked',
-      'ownerName', v_listing.owner_name,
-      'ownerPhone', v_listing.owner_phone,
+      'ownerName', v_contact.owner_name,
+      'ownerPhone', v_contact.owner_phone,
       'passState', jsonb_build_object(
         'freeUnlocksUsed', v_pass.free_unlocks_used,
-        'unlockedIds', v_pass.unlocked_ids,
+        'unlockedIds', to_jsonb(v_pass.unlocked_ids),
         'passActive', v_pass_valid,
-        'passExpiresAt', extract(epoch from v_pass.pass_expires_at) * 1000
+        'passExpiresAt', case when v_pass_valid then extract(epoch from v_pass.pass_expires_at) * 1000 else null end
       )
     );
   end if;
@@ -143,11 +203,11 @@ begin
     return jsonb_build_object(
       'granted', true,
       'mode', 'free_unlock',
-      'ownerName', v_listing.owner_name,
-      'ownerPhone', v_listing.owner_phone,
+      'ownerName', v_contact.owner_name,
+      'ownerPhone', v_contact.owner_phone,
       'passState', jsonb_build_object(
         'freeUnlocksUsed', v_pass.free_unlocks_used,
-        'unlockedIds', v_pass.unlocked_ids,
+        'unlockedIds', to_jsonb(v_pass.unlocked_ids),
         'passActive', false,
         'passExpiresAt', null
       )
@@ -159,7 +219,7 @@ begin
     'mode', 'requires_pass',
     'passState', jsonb_build_object(
       'freeUnlocksUsed', v_pass.free_unlocks_used,
-      'unlockedIds', v_pass.unlocked_ids,
+      'unlockedIds', to_jsonb(v_pass.unlocked_ids),
       'passActive', false,
       'passExpiresAt', null
     )
@@ -169,11 +229,11 @@ $$;
 
 grant execute on function public.unlock_owner_contact(text, text) to anon, authenticated;
 
--- 5. Read Pass State & Unlocked Contacts for a Student
 create or replace function public.get_student_state(p_phone text)
 returns jsonb
 language plpgsql
 security definer
+set search_path = public, pg_temp
 as $$
 declare
   v_pass public.student_passes%rowtype;
@@ -191,16 +251,16 @@ begin
     );
   end if;
 
-  if v_pass.pass_active and v_pass.pass_expires_at > now() then
+  if v_pass.pass_active and v_pass.pass_expires_at is not null and v_pass.pass_expires_at > now() then
     v_pass_valid := true;
-    select coalesce(jsonb_object_agg(id, jsonb_build_object('ownerName', owner_name, 'ownerPhone', owner_phone)), '{}'::jsonb)
+    select coalesce(jsonb_object_agg(listing_id, jsonb_build_object('ownerName', owner_name, 'ownerPhone', owner_phone)), '{}'::jsonb)
     into v_contacts
-    from public.listings;
+    from public.listing_contacts;
   else
-    select coalesce(jsonb_object_agg(id, jsonb_build_object('ownerName', owner_name, 'ownerPhone', owner_phone)), '{}'::jsonb)
+    select coalesce(jsonb_object_agg(listing_id, jsonb_build_object('ownerName', owner_name, 'ownerPhone', owner_phone)), '{}'::jsonb)
     into v_contacts
-    from public.listings
-    where id = any(v_pass.unlocked_ids);
+    from public.listing_contacts
+    where listing_id = any(v_pass.unlocked_ids);
   end if;
 
   return jsonb_build_object(
@@ -215,11 +275,11 @@ $$;
 
 grant execute on function public.get_student_state(text) to anon, authenticated;
 
--- 6. Activate 7-Day Student Pass RPC
 create or replace function public.activate_student_pass(p_phone text, p_payment_id text default 'upi_direct')
 returns jsonb
 language plpgsql
 security definer
+set search_path = public, pg_temp
 as $$
 declare
   v_exp timestamptz := now() + interval '7 days';
@@ -245,19 +305,22 @@ $$;
 
 grant execute on function public.activate_student_pass(text, text) to anon, authenticated;
 
--- 7. Storage Bucket for Room Photos
 insert into storage.buckets (id, name, public)
 values ('room-photos', 'room-photos', true)
 on conflict (id) do nothing;
 
-drop policy if exists "Public read room photos" on storage.objects;
 create policy "Public read room photos"
   on storage.objects for select
   to anon, authenticated
   using (bucket_id = 'room-photos');
 
-drop policy if exists "Public upload room photos" on storage.objects;
 create policy "Public upload room photos"
   on storage.objects for insert
   to anon, authenticated
+  with check (bucket_id = 'room-photos');
+
+create policy "Public update room photos"
+  on storage.objects for update
+  to anon, authenticated
+  using (bucket_id = 'room-photos')
   with check (bucket_id = 'room-photos');
