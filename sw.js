@@ -1,4 +1,4 @@
-const CACHE_NAME = 'roomsaathi-mvp-v13';
+const CACHE_NAME = 'roomsaathi-mvp-v14';
 const STATIC_ASSETS = [
   './',
   './index.html',

@@ -1,68 +1,25 @@
 /**
- * RoomSaathi — Paprola & Baijnath (Kangra, HP) PG & Room Rent Discovery MVP
- * Zero-build Vanilla JS architecture with a clean DataService boundary
- * designed to plug directly into Supabase (Auth/DB/RPC) + Razorpay later.
+ * RoomSaathi — Pan-India Student PG & Room Rent Discovery
+ * 100% free for students · Owner-supported Featured Subscriptions
+ * Backed by Supabase (PostgreSQL + Storage + Secure RPCs) with local fallback.
  */
 
 (() => {
   'use strict';
 
   /* =========================================================================
-   * 1. LANDMARKS & DEMO SAMPLE DATA (Paprola - Baijnath Corridor)
-   * ========================================================================= */
-  const LANDMARKS = [
-    {
-      id: 'rggpgac',
-      name: 'RGGPGAC Ayurvedic College Gate, Paprola',
-      shortName: 'RGGPGAC Ayurvedic Gate',
-      area: 'Paprola',
-      lat: 32.049,
-      lng: 76.625
-    },
-    {
-      id: 'paprola-bazaar',
-      name: 'Paprola Main Bazaar',
-      shortName: 'Paprola Main Bazaar',
-      area: 'Paprola',
-      lat: 32.052,
-      lng: 76.629
-    },
-    {
-      id: 'baijnath-stand',
-      name: 'Baijnath Bus Stand / Temple Road',
-      shortName: 'Baijnath Bus Stand',
-      area: 'Baijnath',
-      lat: 32.051,
-      lng: 76.644
-    },
-    {
-      id: 'sant-ram',
-      name: 'Pandit Sant Ram Govt Degree College, Baijnath',
-      shortName: 'Sant Ram Govt College',
-      area: 'Baijnath',
-      lat: 32.055,
-      lng: 76.650
-    }
-  ];
-
-  // Clean production slate: zero preloaded sample listings or users.
-  const DEMO_LISTINGS = [];
-
-  /* =========================================================================
-   * 2. DATA SERVICE (localStorage Persistence — Supabase/Razorpay Ready)
+   * 1. STORAGE KEYS & DATA SERVICE (Supabase Cloud + Local Fallback)
    * ========================================================================= */
   const STORAGE_KEYS = {
-    USER_LISTINGS: 'roomsaathi_user_listings_v1',
-    PASS_STATE: 'roomsaathi_pass_state_v1',
-    LAUNCH_MODE: 'roomsaathi_launch_mode_v1',
-    AUTH_USER: 'roomsaathi_auth_user_v1'
+    USER_LISTINGS: 'roomsaathi_user_listings_v2',
+    AUTH_USER: 'roomsaathi_auth_user_v1',
+    FAVORITES: 'roomsaathi_favorites_v1'
   };
 
-  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  const INDIA_CENTER = { lat: 22.5, lng: 78.9, zoom: 5 };
 
   const DataService = {
     serverAvailable: false,
-    unlockedContacts: {},
 
     getCloudConfig() {
       const cfg = window.ROOMSAATHI_CONFIG || {};
@@ -70,7 +27,7 @@
       const key = (cfg.supabaseAnonKey || '').trim();
       const bucket = (cfg.storageBucket || 'room-photos').trim();
       const configured = Boolean(url && key && url.startsWith('https://'));
-      return { configured, url, key, bucket, launchMode: cfg.launchMode || 'pass' };
+      return { configured, url, key, bucket };
     },
 
     supabaseHeaders(extra = {}) {
@@ -87,13 +44,11 @@
       return {
         id: row.id,
         title: row.title,
-        isDemo: false,
         isOffMaps: Boolean(row.is_off_maps),
         isFeatured: Boolean(row.is_featured),
         verifiedVacantToday: Boolean(row.verified_vacant_today),
         lastVerifiedText: row.last_verified_text || 'Verified Live',
         area: row.area,
-        nearestLandmarkId: row.nearest_landmark_id,
         lat: Number(row.lat),
         lng: Number(row.lng),
         gender: row.gender,
@@ -104,8 +59,9 @@
         electricity: row.electricity,
         gateRule: row.gate_rule,
         amenities: row.amenities || { geyser: true, mess: false, wifi: true, heaterAllowed: true },
-        ownerName: row.owner_name || '',
+        ownerName: row.owner_name || 'Property Owner',
         ownerPhone: row.owner_phone || '',
+        createdByPhone: row.created_by_phone || row.owner_phone || '',
         photos: Array.isArray(row.photos) ? row.photos : [],
         note: row.note || ''
       };
@@ -160,35 +116,13 @@
       const cloud = this.getCloudConfig();
       if (cloud.configured) {
         try {
-          const user = this.getAuthUser();
-          const phone = user ? user.phone : 'guest';
-          const [listRes, stateRes] = await Promise.all([
-            fetch(`${cloud.url}/rest/v1/listings?select=*&order=created_at.desc`, {
-              headers: this.supabaseHeaders()
-            }),
-            fetch(`${cloud.url}/rest/v1/rpc/get_student_state`, {
-              method: 'POST',
-              headers: this.supabaseHeaders(),
-              body: JSON.stringify({ p_phone: phone })
-            })
-          ]);
+          const listRes = await fetch(`${cloud.url}/rest/v1/listings?select=*&order=created_at.desc`, {
+            headers: this.supabaseHeaders()
+          });
           if (listRes.ok) {
             const rows = await listRes.json();
             const mapped = Array.isArray(rows) ? rows.map((r) => this.mapRowFromSupabase(r)) : [];
             localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(mapped));
-          }
-          if (stateRes.ok) {
-            const st = await stateRes.json();
-            this.unlockedContacts = st.contacts || {};
-            localStorage.setItem(
-              STORAGE_KEYS.PASS_STATE,
-              JSON.stringify({
-                freeUnlocksUsed: st.freeUnlocksUsed || 0,
-                unlockedIds: Array.isArray(st.unlockedIds) ? st.unlockedIds : [],
-                passActive: Boolean(st.passActive),
-                passExpiresAt: st.passExpiresAt || null
-              })
-            );
           }
           return true;
         } catch {
@@ -198,19 +132,11 @@
 
       if (!(await this.probeServer())) return false;
       try {
-        const user = this.getAuthUser();
-        const phone = user ? user.phone : 'guest';
-        const res = await fetch(`/api/state?phone=${encodeURIComponent(phone)}`);
+        const res = await fetch('/api/state');
         if (!res.ok) return false;
         const data = await res.json();
         if (Array.isArray(data.userListings)) {
           localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(data.userListings));
-        }
-        if (data.launchMode) {
-          localStorage.setItem(STORAGE_KEYS.LAUNCH_MODE, data.launchMode);
-        }
-        if (data.passState) {
-          localStorage.setItem(STORAGE_KEYS.PASS_STATE, JSON.stringify(data.passState));
         }
         return true;
       } catch {
@@ -218,7 +144,7 @@
       }
     },
 
-    getUserListings() {
+    getAllListings() {
       try {
         const raw = localStorage.getItem(STORAGE_KEYS.USER_LISTINGS);
         const parsed = raw ? JSON.parse(raw) : [];
@@ -226,10 +152,6 @@
       } catch {
         return [];
       }
-    },
-
-    getAllListings() {
-      return [...this.getUserListings(), ...DEMO_LISTINGS];
     },
 
     async addListing(listing) {
@@ -244,7 +166,7 @@
           p_id: listing.id,
           p_title: listing.title,
           p_area: listing.area,
-          p_nearest_landmark_id: listing.nearestLandmarkId,
+          p_nearest_landmark_id: 'custom',
           p_lat: listing.lat,
           p_lng: listing.lng,
           p_gender: listing.gender,
@@ -262,7 +184,8 @@
           p_is_featured: listing.isFeatured,
           p_verified_vacant_today: listing.verifiedVacantToday,
           p_last_verified_text: listing.lastVerifiedText,
-          p_note: listing.note
+          p_note: listing.note,
+          p_created_by_phone: listing.createdByPhone || listing.ownerPhone
         };
         const res = await fetch(`${cloud.url}/rest/v1/rpc/create_listing_with_contact`, {
           method: 'POST',
@@ -271,10 +194,6 @@
         });
         if (!res.ok) throw new Error('Cloud listing save failed');
         saved = { ...listing, photos: uploadedUrls };
-        this.unlockedContacts[listing.id] = {
-          ownerName: listing.ownerName,
-          ownerPhone: listing.ownerPhone
-        };
       } else if (this.serverAvailable) {
         try {
           const res = await fetch('/api/listings', {
@@ -282,168 +201,57 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(listing)
           });
-          if (res.ok) {
-            saved = await res.json();
-          }
+          if (res.ok) saved = await res.json();
         } catch {
-          // Local fallback below
+          // Local fallback
         }
       }
-      const current = this.getUserListings();
+
+      const current = this.getAllListings();
       const updated = [saved, ...current];
       localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
       return saved;
     },
 
-    removeUserListing(id) {
-      const current = this.getUserListings();
-      const updated = current.filter((item) => item.id !== id);
-      localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
+    async removeUserListing(id) {
+      const user = this.getAuthUser();
+      const callerPhone = user ? user.phone : '';
       const cloud = this.getCloudConfig();
+
       if (cloud.configured) {
-        fetch(`${cloud.url}/rest/v1/listings?id=eq.${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-          headers: this.supabaseHeaders()
-        }).catch(() => {});
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/delete_listing_by_owner`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({ p_id: id, p_phone: callerPhone })
+        });
+        if (res.ok) {
+          const out = await res.json();
+          if (!out.deleted) {
+            return { deleted: false, error: out.error || 'Only the owner can remove this listing.' };
+          }
+        }
       } else if (this.serverAvailable) {
         fetch(`/api/listings?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
       }
+
+      const current = this.getAllListings();
+      const updated = current.filter((item) => item.id !== id);
+      localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
+      return { deleted: true };
     },
 
-    getUnlockedContact(item) {
-      const cached = this.unlockedContacts[item.id];
-      if (cached && cached.ownerPhone) return cached;
-      return {
-        ownerName: item.ownerName || 'Verified Owner',
-        ownerPhone: item.ownerPhone || ''
-      };
-    },
-
-    getPassState() {
-      const defaults = {
-        freeUnlocksUsed: 0,
-        unlockedIds: [],
-        passActive: false,
-        passExpiresAt: null
-      };
+    getFavorites() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEYS.PASS_STATE);
-        if (!raw) return defaults;
-        const parsed = JSON.parse(raw);
-        const state = { ...defaults, ...parsed };
-        if (state.passActive && state.passExpiresAt && Date.now() > state.passExpiresAt) {
-          state.passActive = false;
-          state.passExpiresAt = null;
-          this.savePassState(state);
-        }
-        return state;
+        const raw = localStorage.getItem(STORAGE_KEYS.FAVORITES);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
       } catch {
-        return defaults;
+        return [];
       }
     },
 
-    savePassState(passState) {
-      localStorage.setItem(STORAGE_KEYS.PASS_STATE, JSON.stringify(passState));
-      if (this.serverAvailable) {
-        const user = this.getAuthUser();
-        const phone = user ? user.phone : 'guest';
-        fetch('/api/pass', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone, passState })
-        }).catch(() => {});
-      }
-    },
-
-    isListingUnlocked(listingId) {
-      const pass = this.getPassState();
-      return pass.passActive || pass.unlockedIds.includes(listingId);
-    },
-
-    /**
-     * Mimics a Supabase RPC (`unlock_owner_contact(listing_id)`):
-     * Grants 1 free unlock, then triggers the ₹49 7-day pass paywall.
-     */
-    async attemptUnlock(listingId) {
-      const cloud = this.getCloudConfig();
-      if (cloud.configured) {
-        const user = this.getAuthUser();
-        const phone = user ? user.phone : 'guest';
-        const res = await fetch(`${cloud.url}/rest/v1/rpc/unlock_owner_contact`, {
-          method: 'POST',
-          headers: this.supabaseHeaders(),
-          body: JSON.stringify({ p_listing_id: listingId, p_phone: phone })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.passState) {
-            localStorage.setItem(STORAGE_KEYS.PASS_STATE, JSON.stringify(data.passState));
-          }
-          if (data.granted && data.ownerPhone) {
-            this.unlockedContacts[listingId] = {
-              ownerName: data.ownerName,
-              ownerPhone: data.ownerPhone
-            };
-          }
-          return data;
-        }
-      }
-
-      const pass = this.getPassState();
-      if (pass.passActive || pass.unlockedIds.includes(listingId)) {
-        return { granted: true, mode: 'already_unlocked', pass };
-      }
-      if (pass.freeUnlocksUsed < 1) {
-        pass.freeUnlocksUsed += 1;
-        pass.unlockedIds.push(listingId);
-        this.savePassState(pass);
-        return { granted: true, mode: 'free_unlock', pass };
-      }
-      return { granted: false, mode: 'requires_pass', pass };
-    },
-
-    async activateDemoPass() {
-      const cloud = this.getCloudConfig();
-      if (cloud.configured) {
-        const user = this.getAuthUser();
-        const phone = user ? user.phone : 'guest';
-        const res = await fetch(`${cloud.url}/rest/v1/rpc/activate_student_pass`, {
-          method: 'POST',
-          headers: this.supabaseHeaders(),
-          body: JSON.stringify({ p_phone: phone, p_payment_id: `upi_${Date.now()}` })
-        });
-        if (res.ok) {
-          const passState = await res.json();
-          localStorage.setItem(STORAGE_KEYS.PASS_STATE, JSON.stringify(passState));
-          await this.syncFromServer();
-          return passState;
-        }
-      }
-
-      const pass = this.getPassState();
-      pass.passActive = true;
-      pass.passExpiresAt = Date.now() + SEVEN_DAYS_MS;
-      this.savePassState(pass);
-      return pass;
-    },
-
-    getLaunchMode() {
-      const cloud = this.getCloudConfig();
-      if (cloud.launchMode === 'free') return 'free';
-      const saved = localStorage.getItem(STORAGE_KEYS.LAUNCH_MODE);
-      return saved === 'free' ? 'free' : 'pass';
-    },
-
-    setLaunchMode(mode) {
-      const normalized = mode === 'free' ? 'free' : 'pass';
-      localStorage.setItem(STORAGE_KEYS.LAUNCH_MODE, normalized);
-      if (this.serverAvailable) {
-        fetch('/api/launch-mode', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mode: normalized })
-        }).catch(() => {});
-      }
+    saveFavorites(favs) {
+      localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(favs));
     },
 
     getAuthUser() {
@@ -476,7 +284,7 @@
   };
 
   /* =========================================================================
-   * 3. GEO HELPERS & AI HINGLISH SMART SEARCH PARSER
+   * 2. GEO HELPERS & PAN-INDIA HINGLISH QUERY PARSER
    * ========================================================================= */
   function haversineKm(lat1, lng1, lat2, lng2) {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -490,8 +298,8 @@
   }
 
   function formatWalkingMinutes(km) {
-    // Avg walking speed in hilly towns ~4.5 km/h (~13.3 min/km)
-    const mins = Math.max(1, Math.round(km * 13.3));
+    if (km > 5) return `${Math.max(5, Math.round(km * 2.5))} min drive`;
+    const mins = Math.max(1, Math.round(km * 13));
     return `${mins} min walk`;
   }
 
@@ -499,10 +307,6 @@
     return '₹' + Number(amount || 0).toLocaleString('en-IN');
   }
 
-  /**
-   * Client-side Hinglish + English natural query parser.
-   * Extracts budget, gender, roomType, landmark/area, and amenities.
-   */
   function parseHinglishQuery(raw) {
     const text = (raw || '').trim().toLowerCase();
     if (!text) return null;
@@ -513,28 +317,23 @@
       gender: null,
       roomType: null,
       pgHint: false,
-      landmarkId: null,
-      area: null,
-      amenities: []
+      amenities: [],
+      textTerms: []
     };
 
-    // 1. Budget extraction ("5000 ke andar", "5k", "under 9000", "4500 tak")
     const kMatch = text.match(/(\d+(?:\.\d+)?)\s*k\b/);
     if (kMatch) {
       const val = Math.round(parseFloat(kMatch[1]) * 1000);
-      if (val >= 1500 && val <= 25000) intent.maxBudget = val;
+      if (val >= 1500 && val <= 50000) intent.maxBudget = val;
     }
     if (!intent.maxBudget) {
       const numMatches = text.match(/\b\d{4,5}\b/g);
       if (numMatches) {
         const candidate = parseInt(numMatches[0], 10);
-        if (candidate >= 1500 && candidate <= 25000) {
-          intent.maxBudget = candidate;
-        }
+        if (candidate >= 1500 && candidate <= 50000) intent.maxBudget = candidate;
       }
     }
 
-    // 2. Gender extraction
     if (/\b(girls|girl|ladki|ladkiyon|female|women|ladies)\b/.test(text)) {
       intent.gender = 'Girls';
     } else if (/\b(boys|boy|ladko|ladka|male|men|gents)\b/.test(text)) {
@@ -543,7 +342,6 @@
       intent.gender = 'Co-ed / Any';
     }
 
-    // 3. Room Type extraction
     if (/\b1\s*bhk\b|\bbhk\b|\bflat\b/.test(text)) {
       intent.roomType = '1BHK';
     } else if (/\b1\s*rk\b|\brk\b|\bstudio\b/.test(text)) {
@@ -556,26 +354,6 @@
       intent.pgHint = true;
     }
 
-    // 4. Landmark & Area extraction
-    if (/\b(ayurvedic|ayurveda|rggpgac)\b/.test(text)) {
-      intent.landmarkId = 'rggpgac';
-      intent.area = 'Paprola';
-    } else if (/\b(main\s*bazaar|paprola\s*bazaar|bazaar|bazar)\b/.test(text)) {
-      intent.landmarkId = 'paprola-bazaar';
-      intent.area = 'Paprola';
-    } else if (/\b(temple\s*road|bus\s*stand|mandir)\b/.test(text)) {
-      intent.landmarkId = 'baijnath-stand';
-      intent.area = 'Baijnath';
-    } else if (/\b(sant\s*ram|degree\s*college|govt\s*college)\b/.test(text)) {
-      intent.landmarkId = 'sant-ram';
-      intent.area = 'Baijnath';
-    } else if (/\bpaprola\b/.test(text)) {
-      intent.area = 'Paprola';
-    } else if (/\bbaijnath\b/.test(text)) {
-      intent.area = 'Baijnath';
-    }
-
-    // 5. Amenities extraction (Hinglish + English)
     if (/\b(geyser|garam\s*pani|hot\s*water|warm\s*water)\b/.test(text)) {
       intent.amenities.push('geyser');
     }
@@ -585,29 +363,41 @@
     if (/\b(wifi|wi-fi|internet|net|broadband)\b/.test(text)) {
       intent.amenities.push('wifi');
     }
-    if (/\b(heater|sardi|winter)\b/.test(text)) {
+    if (/\b(heater|sardi|winter|ac|cooler)\b/.test(text)) {
       intent.amenities.push('heaterAllowed');
     }
+
+    // Extract leftover location/property words not consumed by structured stop-words
+    const stopWords = new Set([
+      'ke', 'andar', 'tak', 'mein', 'me', 'under', 'below', 'max', 'near', 'paas',
+      'aur', 'and', 'with', 'wala', 'wali', 'chahiye', 'room', 'rooms', 'pg', 'hostel',
+      'boys', 'boy', 'girls', 'girl', 'ladko', 'ladkiyon', 'coed', 'single', 'shared',
+      'sharing', '1rk', 'rk', '1bhk', 'bhk', 'flat', 'geyser', 'garam', 'pani', 'hot',
+      'water', 'mess', 'khana', 'food', 'tiffin', 'wifi', 'internet', 'heater', 'ac'
+    ]);
+    const words = text.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+    intent.textTerms = words.filter((w) => !/^\d+k?$/.test(w) && !stopWords.has(w) && w.length >= 3);
 
     return intent;
   }
 
   /* =========================================================================
-   * 4. APPLICATION STATE & DOM REFERENCES
+   * 3. APPLICATION STATE & DOM REFERENCES
    * ========================================================================= */
   const appState = {
     activeTab: 'discover',
     referencePoint: {
-      type: 'hub',
-      hubId: LANDMARKS[0].id,
-      name: LANDMARKS[0].name,
-      lat: LANDMARKS[0].lat,
-      lng: LANDMARKS[0].lng
+      type: 'none', // 'none' | 'gps' | 'search' | 'pin'
+      name: 'India',
+      lat: INDIA_CENTER.lat,
+      lng: INDIA_CENTER.lng
     },
+    autoLocateAttempted: false,
     filters: {
+      radiusKm: 25,
       gender: 'all',
       roomType: 'all',
-      maxRent: 12000,
+      maxRent: 25000,
       geyser: false,
       mess: false,
       wifi: false,
@@ -619,18 +409,16 @@
     parsedIntent: null,
     showMap: true,
     highlightedId: null,
-    pendingUnlockId: null,
     pendingOtp: null,
     pendingLoginDraft: null,
     ownerDraftPhotos: [],
-    favorites: [],
+    favorites: DataService.getFavorites(),
     lightbox: { photos: [], title: '', index: 0 },
     mapInstance: null,
     markersLayer: null,
     streetLayer: null,
     satelliteLayer: null,
     activeMapLayer: 'street',
-    mapHasFittedOnce: false,
     ownerPickerMap: null,
     ownerPickerMarker: null,
     ownerCustomCoords: null,
@@ -640,7 +428,6 @@
   const dom = {};
 
   function cacheDom() {
-    // Login & App Shell
     dom.loginScreen = document.getElementById('login-screen');
     dom.appShell = document.getElementById('app-shell');
     dom.loginForm = document.getElementById('login-form');
@@ -657,28 +444,25 @@
     dom.headerUserName = document.getElementById('header-user-name');
     dom.btnLogout = document.getElementById('btn-logout');
 
-    dom.headerPassBtn = document.getElementById('header-pass-btn');
-    dom.headerPassText = document.getElementById('header-pass-text');
     dom.navTabs = document.querySelectorAll('.nav-tab');
     dom.tabPanels = {
       discover: document.getElementById('tab-discover'),
       onboard: document.getElementById('tab-onboard')
     };
 
-    // Arrival & Location
-    dom.hubSelect = document.getElementById('hub-select');
+    dom.citySearchInput = document.getElementById('city-search-input');
+    dom.btnCityGo = document.getElementById('btn-city-go');
     dom.btnLiveGps = document.getElementById('btn-live-gps');
     dom.gpsBtnLabel = document.getElementById('gps-btn-label');
     dom.locationStatus = document.getElementById('location-status');
 
-    // Smart Search
     dom.smartSearchInput = document.getElementById('smart-search-input');
     dom.btnSmartSearch = document.getElementById('btn-smart-search');
     dom.btnClearSearch = document.getElementById('btn-clear-search');
     dom.quickQueryChips = document.querySelectorAll('.chip-query');
     dom.parsedIntentBar = document.getElementById('parsed-intent-bar');
 
-    // Filters
+    dom.radiusFilterGroup = document.getElementById('filter-radius');
     dom.genderFilterGroup = document.getElementById('filter-gender');
     dom.roomTypeFilterGroup = document.getElementById('filter-room-type');
     dom.maxRentSlider = document.getElementById('filter-max-rent');
@@ -691,8 +475,8 @@
     dom.toggleOffMaps = document.getElementById('toggle-offmaps');
     dom.btnResetFilters = document.getElementById('btn-reset-filters');
     dom.btnEmptyReset = document.getElementById('btn-empty-reset');
+    dom.btnEmptyAllIndia = document.getElementById('btn-empty-all-india');
 
-    // Map & Listings
     dom.btnToggleMap = document.getElementById('btn-toggle-map');
     dom.mapToggleLabel = document.getElementById('map-toggle-label');
     dom.mapSection = document.getElementById('map-section');
@@ -706,43 +490,14 @@
     dom.resultsCount = document.getElementById('results-count');
     dom.resultsSubtitle = document.getElementById('results-subtitle');
     dom.listingsGrid = document.getElementById('listings-grid');
+    dom.emptyState = document.getElementById('empty-state');
     dom.btnBannerList = document.getElementById('btn-banner-list');
     dom.footerNavBtns = document.querySelectorAll('[data-nav]');
     dom.footerQuickFilterBtns = document.querySelectorAll('[data-quick-filter]');
-    dom.emptyState = document.getElementById('empty-state');
 
-    // Dark Slate Owner Banner & Footer Links
-    if (dom.btnBannerList) {
-      dom.btnBannerList.addEventListener('click', () => {
-        switchTab('onboard');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    }
-    dom.footerNavBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        switchTab(btn.dataset.nav);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    });
-    dom.footerQuickFilterBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const g = btn.dataset.quickFilter;
-        switchTab('discover');
-        dom.genderFilterGroup.querySelectorAll('.filter-pill').forEach((p) => {
-          p.classList.toggle('active', p.dataset.value === g);
-        });
-        appState.filters.gender = g;
-        refreshView();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    });
-
-    // Owner Form
     dom.ownerForm = document.getElementById('owner-form');
-    dom.ownerLandmark = document.getElementById('owner-landmark');
-    dom.ownerDistanceWrap = document.getElementById('owner-distance-wrap');
-    dom.ownerCustomLocationBox = document.getElementById('owner-custom-location-box');
-    dom.ownerCustomArea = document.getElementById('owner-custom-area');
+    dom.ownerCity = document.getElementById('owner-city');
+    dom.btnOwnerGeocode = document.getElementById('btn-owner-geocode');
     dom.btnOwnerGps = document.getElementById('btn-owner-gps');
     dom.ownerPinStatus = document.getElementById('owner-pin-status');
     dom.ownerPickerMap = document.getElementById('owner-picker-map');
@@ -750,34 +505,32 @@
     dom.ownerPhotoPreviews = document.getElementById('owner-photo-previews');
     dom.ownerFormError = document.getElementById('owner-form-error');
 
-    // Lightbox
     dom.photoLightbox = document.getElementById('photo-lightbox');
     dom.lightboxImg = document.getElementById('lightbox-img');
     dom.lightboxCaption = document.getElementById('lightbox-caption');
     dom.btnCloseLightbox = document.getElementById('btn-close-lightbox');
     dom.btnLightboxPrev = document.getElementById('btn-lightbox-prev');
     dom.btnLightboxNext = document.getElementById('btn-lightbox-next');
-
-    // Modal
-    dom.passModal = document.getElementById('pass-modal');
-    dom.passModalSubtitle = document.getElementById('pass-modal-subtitle');
-    dom.btnCloseModal = document.getElementById('btn-close-modal');
-    dom.btnCancelModal = document.getElementById('btn-cancel-modal');
-    dom.btnPayPass = document.getElementById('btn-pay-pass');
     dom.toastContainer = document.getElementById('toast-container');
   }
 
   /* =========================================================================
-   * 5. UI HELPERS (Toasts, Tabs, Pass Badge, Modal)
+   * 4. UI HELPERS
    * ========================================================================= */
   function showToast(message, variant = 'default') {
     const toast = document.createElement('div');
     toast.className = `toast ${variant === 'success' ? 'toast-success' : variant === 'error' ? 'toast-error' : ''}`;
     toast.textContent = message;
     dom.toastContainer.appendChild(toast);
-    setTimeout(() => {
-      toast.remove();
-    }, 3400);
+    setTimeout(() => toast.remove(), 3400);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function switchTab(tabName) {
@@ -795,125 +548,76 @@
     if (tabName === 'discover' && appState.mapInstance && appState.showMap) {
       setTimeout(() => appState.mapInstance.invalidateSize(), 120);
     }
-    if (tabName === 'onboard' && appState.ownerPickerMap) {
-      setTimeout(() => appState.ownerPickerMap.invalidateSize(), 120);
+    if (tabName === 'onboard') {
+      initOwnerPickerMap();
     }
-  }
-
-  function updatePassHeaderUI() {
-    const launchMode = DataService.getLaunchMode();
-    const pass = DataService.getPassState();
-
-    if (launchMode === 'free') {
-      dom.headerPassBtn.classList.add('pass-active');
-      dom.headerPassText.textContent = 'Free Launch Mode';
-      return;
-    }
-
-    if (pass.passActive) {
-      const daysLeft = Math.max(1, Math.ceil((pass.passExpiresAt - Date.now()) / (24 * 60 * 60 * 1000)));
-      dom.headerPassBtn.classList.add('pass-active');
-      dom.headerPassText.textContent = `Pass Active (${daysLeft}d)`;
-    } else if (pass.freeUnlocksUsed < 1) {
-      dom.headerPassBtn.classList.remove('pass-active');
-      dom.headerPassText.textContent = '1 Free Unlock Left';
-    } else {
-      dom.headerPassBtn.classList.remove('pass-active');
-      dom.headerPassText.textContent = 'Get ₹49 Pass';
-    }
-  }
-
-  function openPassModal(customSubtitle) {
-    if (customSubtitle) {
-      dom.passModalSubtitle.innerHTML = customSubtitle;
-    } else {
-      const pass = DataService.getPassState();
-      dom.passModalSubtitle.innerHTML =
-        pass.freeUnlocksUsed >= 1
-          ? 'You’ve used your <strong>1 Free Verified Contact Unlock</strong>. Get 7-day unlimited direct access to all PG &amp; room owners in Paprola &amp; Baijnath.'
-          : 'Unlock unlimited verified PG &amp; room owner WhatsApp contacts across Paprola &amp; Baijnath for 7 full days.';
-    }
-    dom.passModal.classList.remove('hidden');
-  }
-
-  function closePassModal() {
-    dom.passModal.classList.add('hidden');
-    appState.pendingUnlockId = null;
   }
 
   /* =========================================================================
-   * 6. FILTERING, SMART RANKING & RENDERING
+   * 5. FILTERING, RANKING & RENDERING
    * ========================================================================= */
-  function populateLandmarkSelects() {
-    const optionsHtml = LANDMARKS.map(
-      (hub) => `<option value="${hub.id}">${hub.name}</option>`
-    ).join('');
-    dom.hubSelect.innerHTML = optionsHtml;
-    dom.ownerLandmark.innerHTML =
-      optionsHtml + `<option value="custom">Other City / Drop Pin Anywhere on World Map</option>`;
-    dom.hubSelect.value = appState.referencePoint.hubId;
-  }
-
   function getComputedListings() {
     const all = DataService.getAllListings();
+    const hasLocation = appState.referencePoint.type !== 'none';
     const { lat: refLat, lng: refLng } = appState.referencePoint;
     const f = appState.filters;
     const intent = appState.parsedIntent;
 
     const enriched = all.map((item) => {
-      const distKm = haversineKm(refLat, refLng, item.lat, item.lng);
-      const walkLabel = formatWalkingMinutes(distKm);
+      const distKm = hasLocation ? haversineKm(refLat, refLng, item.lat, item.lng) : null;
+      const walkLabel = distKm !== null ? formatWalkingMinutes(distKm) : item.area;
       const matchReasons = [];
       let score = 0;
 
-      // Smart search scoring
       if (intent) {
         if (intent.maxBudget !== null && item.rent <= intent.maxBudget) {
           score += 30;
-          matchReasons.push(`✓ Within ${formatINR(intent.maxBudget)}`);
+          matchReasons.push(`Within ${formatINR(intent.maxBudget)}`);
         }
         if (intent.gender && (item.gender === intent.gender || item.gender === 'Co-ed / Any')) {
           score += 25;
-          matchReasons.push(`✓ ${item.gender}`);
+          matchReasons.push(item.gender);
         }
         if (intent.roomType && item.roomType === intent.roomType) {
           score += 25;
-          matchReasons.push(`✓ ${item.roomType}`);
+          matchReasons.push(item.roomType);
         } else if (intent.pgHint && (item.roomType === 'Shared PG' || item.roomType === 'Single Room')) {
           score += 12;
-          matchReasons.push(`✓ PG Stay`);
-        }
-        if (intent.landmarkId && item.nearestLandmarkId === intent.landmarkId) {
-          score += 22;
-          const hub = LANDMARKS.find((h) => h.id === intent.landmarkId);
-          matchReasons.push(`✓ Near ${hub ? hub.shortName : 'Landmark'}`);
-        } else if (intent.area && item.area === intent.area) {
-          score += 15;
-          matchReasons.push(`✓ ${intent.area}`);
+          matchReasons.push('PG Stay');
         }
         intent.amenities.forEach((am) => {
           if (item.amenities[am]) {
             score += 15;
-            const labels = {
-              geyser: 'Geyser',
-              mess: 'Mess/Food',
-              wifi: 'Wi-Fi',
-              heaterAllowed: 'Heater OK'
-            };
-            matchReasons.push(`✓ ${labels[am]}`);
+            const labels = { geyser: 'Geyser', mess: 'Mess/Food', wifi: 'Wi-Fi', heaterAllowed: 'Heater/AC OK' };
+            matchReasons.push(labels[am]);
           }
         });
+        if (intent.textTerms.length > 0) {
+          const hay = `${item.title} ${item.area} ${item.note}`.toLowerCase();
+          intent.textTerms.forEach((term) => {
+            if (hay.includes(term)) {
+              score += 20;
+              matchReasons.push(term);
+            }
+          });
+        }
       }
 
-      // Proximity bonus (closer = higher)
-      score += Math.max(0, 15 - distKm * 4);
+      if (distKm !== null) {
+        score += Math.max(0, 15 - distKm * 1.5);
+      }
+      if (item.isFeatured) score += 20;
       if (item.vacantBeds > 0) score += 5;
 
       return { ...item, distKm, walkLabel, score, matchReasons };
     });
 
-    // Apply hard UI filters + smart intent constraints
     const filtered = enriched.filter((item) => {
+      // Only show stays within chosen radius of the user's own location when a location is active
+      if (hasLocation && f.radiusKm !== 'all' && item.distKm > Number(f.radiusKm)) {
+        return false;
+      }
+
       if (f.gender !== 'all' && item.gender !== f.gender) return false;
       if (f.roomType !== 'all' && item.roomType !== f.roomType) return false;
       if (item.rent > f.maxRent) return false;
@@ -924,43 +628,35 @@
       if (f.verifiedOnly && !item.verifiedVacantToday) return false;
       if (f.offMapsOnly && !item.isOffMaps) return false;
 
-      // Smart search constraints when active
       if (intent) {
         if (intent.maxBudget !== null && item.rent > intent.maxBudget) return false;
         if (intent.gender && item.gender !== intent.gender && item.gender !== 'Co-ed / Any') return false;
         if (intent.roomType && item.roomType !== intent.roomType) return false;
         if (intent.pgHint && item.roomType !== 'Shared PG' && item.roomType !== 'Single Room') return false;
-        if (intent.area && item.area !== intent.area) return false;
         for (const am of intent.amenities) {
           if (!item.amenities[am]) return false;
         }
-        // Fallback keyword match if parser didn't extract structured tokens
-        const hasStructuredToken =
-          intent.maxBudget !== null ||
-          intent.gender !== null ||
-          intent.roomType !== null ||
-          intent.pgHint ||
-          intent.area !== null ||
-          intent.amenities.length > 0;
-
-        if (!hasStructuredToken) {
-          const hay = `${item.title} ${item.area} ${item.roomType} ${item.note} ${item.electricity} ${item.gateRule}`.toLowerCase();
-          if (!hay.includes(intent.raw.toLowerCase())) return false;
+        if (intent.textTerms.length > 0) {
+          const hay = `${item.title} ${item.area} ${item.roomType} ${item.note}`.toLowerCase();
+          const anyMatched = intent.textTerms.some((t) => hay.includes(t));
+          if (!anyMatched) return false;
         }
       }
 
       return true;
     });
 
-    // Sort: if smart query active, sort by score desc then distance asc; otherwise featured + distance asc
     filtered.sort((a, b) => {
+      if (Boolean(b.isFeatured) !== Boolean(a.isFeatured)) {
+        return b.isFeatured ? 1 : -1;
+      }
       if (intent && Math.abs(b.score - a.score) > 0.5) {
         return b.score - a.score;
       }
-      if (!intent && Boolean(b.isFeatured) !== Boolean(a.isFeatured)) {
-        return b.isFeatured ? 1 : -1;
+      if (a.distKm !== null && b.distKm !== null) {
+        return a.distKm - b.distKm;
       }
-      return a.distKm - b.distKm;
+      return 0;
     });
 
     return filtered;
@@ -976,44 +672,27 @@
 
     const chips = [];
     if (intent.maxBudget !== null) chips.push(`Budget ≤ ${formatINR(intent.maxBudget)}`);
-    if (intent.gender) chips.push(`Gender: ${intent.gender}`);
+    if (intent.gender) chips.push(`For: ${intent.gender}`);
     if (intent.roomType) chips.push(`Type: ${intent.roomType}`);
-    else if (intent.pgHint) chips.push(`Type: PG Stay`);
-    if (intent.landmarkId) {
-      const hub = LANDMARKS.find((h) => h.id === intent.landmarkId);
-      if (hub) chips.push(`Near: ${hub.shortName}`);
-    } else if (intent.area) {
-      chips.push(`Area: ${intent.area}`);
-    }
-    const amenityLabels = { geyser: 'Geyser', mess: 'Mess / Food', wifi: 'Wi-Fi', heaterAllowed: 'Heater Allowed' };
+    else if (intent.pgHint) chips.push('Type: PG Stay');
+    const amenityLabels = { geyser: 'Geyser', mess: 'Mess / Food', wifi: 'Wi-Fi', heaterAllowed: 'Heater / AC OK' };
     intent.amenities.forEach((a) => chips.push(amenityLabels[a]));
+    intent.textTerms.forEach((t) => chips.push(t));
 
-    if (chips.length === 0) {
-      chips.push(`Keyword: "${intent.raw}"`);
-    }
+    if (chips.length === 0) chips.push(`Keyword: "${intent.raw}"`);
 
     dom.parsedIntentBar.innerHTML = `
       <strong>Smart Match (${resultCount}):</strong>
       ${chips.map((c) => `<span class="intent-chip">${escapeHtml(c)}</span>`).join('')}
-      <button type="button" class="btn-link" id="btn-inline-clear-query">Clear query</button>
+      <button type="button" class="btn-link" id="btn-inline-clear-query">Clear</button>
     `;
     dom.parsedIntentBar.classList.remove('hidden');
 
     const inlineClear = document.getElementById('btn-inline-clear-query');
-    if (inlineClear) {
-      inlineClear.addEventListener('click', clearSmartSearch);
-    }
+    if (inlineClear) inlineClear.addEventListener('click', clearSmartSearch);
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function createDemoRoomVisual(item) {
+  function createPlaceholderRoomVisual(item) {
     const palettes = {
       'Shared PG': { bg1: '#C7D2FE', bg2: '#BAE6FD', icon: '#4338CA' },
       'Single Room': { bg1: '#FECDD3', bg2: '#FDE68A', icon: '#BE123C' },
@@ -1039,10 +718,8 @@
   }
 
   function getListingPhotos(item) {
-    if (Array.isArray(item.photos) && item.photos.length > 0) {
-      return item.photos;
-    }
-    return [createDemoRoomVisual(item)];
+    if (Array.isArray(item.photos) && item.photos.length > 0) return item.photos;
+    return [createPlaceholderRoomVisual(item)];
   }
 
   function compressImageFile(file) {
@@ -1109,11 +786,11 @@
   }
 
   function renderListings(items) {
-    dom.resultsCount.textContent = `${items.length} Stay${items.length === 1 ? '' : 's'} near campus`;
-    dom.resultsSubtitle.textContent =
-      appState.referencePoint.type === 'gps'
-        ? 'Sorted from your Live GPS location · All hidden costs shown upfront'
-        : `Sorted from ${appState.referencePoint.name} · Prices & rules checked upfront`;
+    const hasLocation = appState.referencePoint.type !== 'none';
+    dom.resultsCount.textContent = `${items.length} Stay${items.length === 1 ? '' : 's'} ${hasLocation ? 'near you' : 'across India'}`;
+    dom.resultsSubtitle.textContent = hasLocation
+      ? `Sorted from ${appState.referencePoint.name} · 100% free direct owner contact`
+      : '100% free for students · Direct landlord calls & transparent rules';
 
     if (items.length === 0) {
       dom.listingsGrid.innerHTML = '';
@@ -1122,26 +799,27 @@
       const descEl = dom.emptyState.querySelector('p');
       if (totalCount === 0) {
         if (titleEl) titleEl.textContent = 'No PGs or rooms listed yet';
-        if (descEl) descEl.textContent = 'Starting fresh with zero preloaded listings. Be the first landlord or PG owner to add a room for free.';
+        if (descEl) descEl.textContent = 'Be the first landlord in your city to list a room for free.';
         dom.btnEmptyReset.textContent = 'List Your Property (Free)';
         dom.btnEmptyReset.dataset.mode = 'onboard';
+        dom.btnEmptyAllIndia.classList.add('hidden');
       } else {
-        if (titleEl) titleEl.textContent = 'No matching rooms found';
-        if (descEl) descEl.textContent = 'Try raising your budget slider, clearing a filter, or simplifying your search.';
-        dom.btnEmptyReset.textContent = 'Show All Listings';
+        if (titleEl) titleEl.textContent = 'No rooms found within this area or filter';
+        if (descEl) descEl.textContent = 'Try expanding your radius to All India, raising your budget, or listing a room here.';
+        dom.btnEmptyReset.textContent = 'Reset Filters';
         dom.btnEmptyReset.dataset.mode = 'reset';
+        dom.btnEmptyAllIndia.classList.toggle('hidden', appState.filters.radiusKm === 'all');
       }
       dom.emptyState.classList.remove('hidden');
       return;
     }
 
     dom.emptyState.classList.add('hidden');
-    const pass = DataService.getPassState();
-    const launchMode = DataService.getLaunchMode();
+    const authUser = DataService.getAuthUser();
+    const viewerPhone = authUser ? authUser.phone : '';
 
     dom.listingsGrid.innerHTML = items
       .map((item) => {
-        const isUnlocked = launchMode === 'free' || pass.passActive || pass.unlockedIds.includes(item.id);
         const isFav = appState.favorites.includes(item.id);
         const photos = getListingPhotos(item);
         const hasRealPhotos = Array.isArray(item.photos) && item.photos.length > 0;
@@ -1156,9 +834,7 @@
 
         const sourceTag = item.isFeatured
           ? `<span class="photo-tag photo-tag-featured">Featured</span>`
-          : item.isDemo
-          ? `<span class="photo-tag">Sample</span>`
-          : `<span class="photo-tag">Owner Listed</span>`;
+          : '';
 
         const photoCountLabel = hasRealPhotos
           ? `${photos.length} photo${photos.length > 1 ? 's' : ''} · View`
@@ -1172,52 +848,32 @@
                 .join('')}</div>`
             : '';
 
-        const verifiedStampHtml = item.verifiedVacantToday
-          ? `<div class="verified-stamp-row"><span>Verified Vacant Today</span><span>${escapeHtml(item.lastVerifiedText || 'Verified Today')}</span></div>`
-          : `<div class="verified-stamp-row is-stale"><span>${escapeHtml(item.lastVerifiedText || 'Waitlist Only')}</span><span>Call to check</span></div>`;
+        const distText =
+          item.distKm !== null ? `${item.distKm.toFixed(1)} km · ${item.walkLabel}` : item.area;
 
-        const landmarkObj = LANDMARKS.find((h) => h.id === item.nearestLandmarkId);
-        const landmarkShort = landmarkObj ? landmarkObj.shortName : item.area;
+        const verifiedStampHtml = item.verifiedVacantToday
+          ? `<div class="verified-stamp-row"><span>Verified Vacant Today</span><span>${escapeHtml(item.lastVerifiedText || 'Verified Live')}</span></div>`
+          : `<div class="verified-stamp-row is-stale"><span>${escapeHtml(item.lastVerifiedText || 'Waitlist Only')}</span><span>Call to check</span></div>`;
 
         const matchChipsHtml = item.matchReasons.length
           ? `<div class="match-reasons">${item.matchReasons
-              .map((r) => `<span class="match-tag">${escapeHtml(r.replace(/^✓\s*/, ''))}</span>`)
+              .map((r) => `<span class="match-tag">${escapeHtml(r)}</span>`)
               .join('')}</div>`
           : '';
 
-        const unlockButtonLabel =
-          pass.freeUnlocksUsed < 1
-            ? 'View Owner Contact (1 Free Left)'
-            : 'Unlock Owner Contact (₹49 Pass)';
-
-        const contactInfo = DataService.getUnlockedContact(item);
-        const formattedPhone = contactInfo.ownerPhone
-          ? `+91 ${contactInfo.ownerPhone.slice(0, 5)} ${contactInfo.ownerPhone.slice(5)}`
-          : 'Unlocked';
+        const cleanPhone = (item.ownerPhone || '').replace(/\D/g, '');
+        const formattedPhone = cleanPhone.length === 10 ? `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : cleanPhone;
         const waText = encodeURIComponent(
-          `Namaste ${contactInfo.ownerName.split(' ')[0]}, I found "${item.title}" on RoomSaathi (${formatINR(item.rent)}/mo). Is a bed/room available?`
+          `Namaste ${item.ownerName.split(' ')[0]}, I found "${item.title}" in ${item.area} on RoomSaathi (${formatINR(item.rent)}/mo). Is a bed/room available?`
         );
 
-        const contactSectionHtml = isUnlocked
-          ? `
-            <div class="contact-revealed-box">
-              <div class="contact-owner-info">
-                <strong>${escapeHtml(contactInfo.ownerName)}</strong>
-                <span class="contact-phone-text">${escapeHtml(formattedPhone)}</span>
-              </div>
-              <div class="contact-actions">
-                <a href="tel:+91${escapeHtml(contactInfo.ownerPhone)}" class="btn btn-secondary btn-sm">Call</a>
-                <a href="https://wa.me/91${escapeHtml(contactInfo.ownerPhone)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">WhatsApp</a>
-              </div>
-            </div>`
-          : `
-            <button type="button" class="btn btn-primary btn-unlock-contact" data-id="${escapeHtml(item.id)}">
-              ${unlockButtonLabel}
-            </button>`;
+        const canDelete =
+          Boolean(viewerPhone) &&
+          (viewerPhone === item.createdByPhone || viewerPhone === cleanPhone);
 
-        const deleteBtnHtml = !item.isDemo
-          ? `<button type="button" class="btn-link btn-remove-listing" data-id="${escapeHtml(item.id)}" style="color:#dc2626;">Remove listing</button>`
-          : `<span>${escapeHtml(item.area)} · Near ${escapeHtml(landmarkShort)}</span>`;
+        const deleteBtnHtml = canDelete
+          ? `<button type="button" class="btn-link btn-remove-listing" data-id="${escapeHtml(item.id)}" style="color:#dc2626;">Remove my listing</button>`
+          : `<span>${escapeHtml(item.area)}</span>`;
 
         return `
           <article class="pg-card ${item.isFeatured ? 'is-featured' : ''} ${appState.highlightedId === item.id ? 'is-highlighted' : ''}" id="card-${escapeHtml(item.id)}">
@@ -1238,7 +894,7 @@
               <div class="pg-card-top">
                 <div>
                   <h3 class="pg-title">${escapeHtml(item.title)}</h3>
-                  <p class="pg-location-sub">${escapeHtml(item.area)} · ${item.distKm.toFixed(2)} km (~${escapeHtml(item.walkLabel)})</p>
+                  <p class="pg-location-sub">${escapeHtml(distText)}</p>
                 </div>
                 ${bedsBadge}
               </div>
@@ -1262,7 +918,7 @@
                   <span class="cost-val">${escapeHtml(item.electricity)}</span>
                 </div>
                 <div class="cost-item cost-item-full">
-                  <span class="cost-label">Gate &amp; Heater Rule</span>
+                  <span class="cost-label">Gate &amp; Appliance Rule</span>
                   <span class="cost-val">${escapeHtml(item.gateRule)}</span>
                 </div>
               </div>
@@ -1278,7 +934,7 @@
                   ${item.amenities.wifi ? 'Wi-Fi' : 'No Wi-Fi'}
                 </span>
                 <span class="amenity-tag ${item.amenities.heaterAllowed ? 'is-included' : ''}">
-                  ${item.amenities.heaterAllowed ? 'Heater OK' : 'No Coil'}
+                  ${item.amenities.heaterAllowed ? 'Heater/AC OK' : 'No Heater'}
                 </span>
               </div>
 
@@ -1287,7 +943,16 @@
               </div>
 
               <div class="pg-card-footer">
-                ${contactSectionHtml}
+                <div class="contact-revealed-box">
+                  <div class="contact-owner-info">
+                    <strong>${escapeHtml(item.ownerName)}</strong>
+                    <span class="contact-phone-text">${escapeHtml(formattedPhone)}</span>
+                  </div>
+                  <div class="contact-actions">
+                    <a href="tel:+91${escapeHtml(cleanPhone)}" class="btn btn-secondary btn-sm">Call</a>
+                    <a href="https://wa.me/91${escapeHtml(cleanPhone)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">WhatsApp</a>
+                  </div>
+                </div>
                 <div class="card-extra-actions">
                   ${deleteBtnHtml}
                   <button type="button" class="btn-link btn-focus-map" data-id="${escapeHtml(item.id)}">Show on map</button>
@@ -1301,14 +966,14 @@
   }
 
   /* =========================================================================
-   * 7. LEAFLET MAP WITH GRACEFUL OFFLINE FALLBACK
+   * 6. PAN-INDIA & WORLD LEAFLET MAP
    * ========================================================================= */
   function initMap() {
     if (typeof L === 'undefined') {
       dom.mapBox.innerHTML = `
         <div class="map-offline-box">
-          <strong>Offline Map Fallback</strong>
-          <p>Leaflet map library could not load (offline or CDN blocked). All Haversine distances, walking times, and PG cards work normally below.</p>
+          <strong>Offline Map Mode</strong>
+          <p>Map tiles could not load offline. Distances and room cards below still work normally.</p>
         </div>
       `;
       dom.mapFallbackBanner.classList.remove('hidden');
@@ -1319,7 +984,7 @@
       zoomControl: true,
       minZoom: 2,
       worldCopyJump: true
-    }).setView([32.0515, 76.637], 14);
+    }).setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_CENTER.zoom);
 
     const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -1349,21 +1014,19 @@
     appState.satelliteLayer = satelliteLayer;
     appState.markersLayer = L.layerGroup().addTo(map);
 
-    // Allow clicking anywhere on the world map to drop a distance reference pin
     map.on('click', (e) => {
       const { lat, lng } = e.latlng;
       appState.referencePoint = {
         type: 'pin',
-        hubId: null,
-        name: `Map Pin (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
+        name: `Selected Pin (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
         lat,
         lng
       };
       dom.btnLiveGps.classList.remove('gps-active');
-      dom.gpsBtnLabel.textContent = 'Use Live GPS';
+      dom.gpsBtnLabel.textContent = 'Detect My Location';
       dom.locationStatus.classList.remove('is-error');
-      dom.locationStatus.innerHTML = `Custom map pin set (<code>${lat.toFixed(4)}, ${lng.toFixed(4)}</code>) — distances updated.`;
-      refreshView(false);
+      dom.locationStatus.innerHTML = `Showing stays near your dropped pin (<code>${lat.toFixed(4)}, ${lng.toFixed(4)}</code>)`;
+      refreshView();
     });
   }
 
@@ -1371,101 +1034,110 @@
     if (!appState.mapInstance || !appState.streetLayer || !appState.satelliteLayer) return;
     appState.activeMapLayer = mode;
     if (mode === 'satellite') {
-      if (appState.mapInstance.hasLayer(appState.streetLayer)) {
-        appState.mapInstance.removeLayer(appState.streetLayer);
-      }
-      if (!appState.mapInstance.hasLayer(appState.satelliteLayer)) {
-        appState.satelliteLayer.addTo(appState.mapInstance);
-      }
+      if (appState.mapInstance.hasLayer(appState.streetLayer)) appState.mapInstance.removeLayer(appState.streetLayer);
+      if (!appState.mapInstance.hasLayer(appState.satelliteLayer)) appState.satelliteLayer.addTo(appState.mapInstance);
     } else {
-      if (appState.mapInstance.hasLayer(appState.satelliteLayer)) {
-        appState.mapInstance.removeLayer(appState.satelliteLayer);
-      }
-      if (!appState.mapInstance.hasLayer(appState.streetLayer)) {
-        appState.streetLayer.addTo(appState.mapInstance);
-      }
+      if (appState.mapInstance.hasLayer(appState.satelliteLayer)) appState.mapInstance.removeLayer(appState.satelliteLayer);
+      if (!appState.mapInstance.hasLayer(appState.streetLayer)) appState.streetLayer.addTo(appState.mapInstance);
     }
     dom.btnLayerStreet.classList.toggle('active', mode === 'street');
     dom.btnLayerSatellite.classList.toggle('active', mode === 'satellite');
   }
 
-  async function searchWorldPlace(query) {
+  async function geocodePlace(query, preferIndia = true) {
     const q = (query || '').trim();
-    if (!q) {
-      showToast('Enter any city, town, or landmark to search on the map.', 'error');
-      return;
-    }
-    if (!appState.mapInstance) {
-      showToast('Map is unavailable offline.', 'error');
-      return;
-    }
-
-    dom.btnWorldSearch.disabled = true;
-    dom.btnWorldSearch.textContent = 'Searching...';
-    try {
-      const res = await fetch(
+    if (!q) return null;
+    const countryParam = preferIndia ? '&countrycodes=in' : '';
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1${countryParam}&q=${encodeURIComponent(q)}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!res.ok) throw new Error('Geocoder unavailable');
+    let results = await res.json();
+    if ((!results || results.length === 0) && preferIndia) {
+      // Retry globally if not found with India filter
+      const globalRes = await fetch(
         `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
         { headers: { Accept: 'application/json' } }
       );
-      if (!res.ok) throw new Error('Geocoder error');
-      const results = await res.json();
-      if (!results || results.length === 0) {
-        showToast(`Could not find "${q}" on the world map.`, 'error');
+      if (globalRes.ok) results = await globalRes.json();
+    }
+    if (!results || results.length === 0) return null;
+    const place = results[0];
+    return {
+      lat: parseFloat(place.lat),
+      lng: parseFloat(place.lon),
+      name: place.display_name.split(',').slice(0, 2).join(', ')
+    };
+  }
+
+  async function searchCityOrPlace(query, sourceBtn = null) {
+    const q = (query || '').trim();
+    if (!q) {
+      showToast('Enter your city, college, or area name.', 'error');
+      return;
+    }
+    const prevLabel = sourceBtn ? sourceBtn.textContent : '';
+    if (sourceBtn) {
+      sourceBtn.disabled = true;
+      sourceBtn.textContent = '...';
+    }
+    try {
+      const hit = await geocodePlace(q, true);
+      if (!hit) {
+        showToast(`Could not find "${q}". Try adding city or state name.`, 'error');
         return;
       }
-      const place = results[0];
-      const lat = parseFloat(place.lat);
-      const lng = parseFloat(place.lon);
-      const shortTitle = place.display_name.split(',').slice(0, 2).join(', ');
-
-      appState.referencePoint = {
-        type: 'search',
-        hubId: null,
-        name: shortTitle,
-        lat,
-        lng
-      };
+      appState.referencePoint = { type: 'search', name: hit.name, lat: hit.lat, lng: hit.lng };
+      dom.citySearchInput.value = hit.name;
+      dom.worldSearchInput.value = hit.name;
       dom.btnLiveGps.classList.remove('gps-active');
-      dom.gpsBtnLabel.textContent = 'Use Live GPS';
+      dom.gpsBtnLabel.textContent = 'Detect My Location';
       dom.locationStatus.classList.remove('is-error');
-      dom.locationStatus.innerHTML = `Map centered on <strong>${escapeHtml(shortTitle)}</strong> (<code>${lat.toFixed(4)}, ${lng.toFixed(4)}</code>)`;
-      appState.mapInstance.setView([lat, lng], 13, { animate: true });
-      refreshView(false);
-      showToast(`Moved map to ${shortTitle}`, 'success');
+      dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(hit.name)}</strong>`;
+      if (appState.mapInstance) {
+        appState.mapInstance.setView([hit.lat, hit.lng], 13, { animate: true });
+      }
+      refreshView();
+      showToast(`Location set to ${hit.name}`, 'success');
     } catch {
-      showToast('Could not search world places right now (check internet connection).', 'error');
+      showToast('Could not search location (check internet connection).', 'error');
     } finally {
-      dom.btnWorldSearch.disabled = false;
-      dom.btnWorldSearch.textContent = 'Go to Place';
+      if (sourceBtn) {
+        sourceBtn.disabled = false;
+        sourceBtn.textContent = prevLabel;
+      }
     }
   }
 
   function initOwnerPickerMap() {
     if (typeof L === 'undefined' || !dom.ownerPickerMap) return;
     if (!appState.ownerPickerMap) {
+      const startLat = appState.referencePoint.type !== 'none' ? appState.referencePoint.lat : INDIA_CENTER.lat;
+      const startLng = appState.referencePoint.type !== 'none' ? appState.referencePoint.lng : INDIA_CENTER.lng;
+      const startZoom = appState.referencePoint.type !== 'none' ? 12 : INDIA_CENTER.zoom;
+
       const picker = L.map(dom.ownerPickerMap, {
         zoomControl: true,
         minZoom: 2,
         worldCopyJump: true
-      }).setView([32.0515, 76.637], 11);
+      }).setView([startLat, startLng], startZoom);
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors'
       }).addTo(picker);
 
-      picker.on('click', (e) => {
-        setOwnerCustomPin(e.latlng.lat, e.latlng.lng);
-      });
+      picker.on('click', (e) => setOwnerCustomPin(e.latlng.lat, e.latlng.lng));
       appState.ownerPickerMap = picker;
     }
-    setTimeout(() => appState.ownerPickerMap.invalidateSize(), 100);
+    setTimeout(() => appState.ownerPickerMap.invalidateSize(), 120);
   }
 
   function setOwnerCustomPin(lat, lng) {
     appState.ownerCustomCoords = { lat, lng };
     if (dom.ownerPinStatus) {
-      dom.ownerPinStatus.innerHTML = `Selected pin: <code>${lat.toFixed(4)}, ${lng.toFixed(4)}</code> (click anywhere to move)`;
+      dom.ownerPinStatus.innerHTML = `Pinned location: <code>${lat.toFixed(4)}, ${lng.toFixed(4)}</code> (click map anytime to adjust)`;
     }
     if (appState.ownerPickerMap && typeof L !== 'undefined') {
       if (appState.ownerPickerMarker) {
@@ -1473,39 +1145,21 @@
       } else {
         appState.ownerPickerMarker = L.circleMarker([lat, lng], {
           radius: 9,
-          fillColor: '#145347',
+          fillColor: '#4f46e5',
           color: '#ffffff',
           weight: 2,
           fillOpacity: 0.95
         }).addTo(appState.ownerPickerMap);
       }
-      appState.ownerPickerMap.setView([lat, lng], Math.max(appState.ownerPickerMap.getZoom(), 12));
+      appState.ownerPickerMap.setView([lat, lng], Math.max(appState.ownerPickerMap.getZoom(), 13));
     }
   }
 
-  function renderMapMarkers(items, shouldFitBounds = false) {
+  function renderMapMarkers(items) {
     if (!appState.mapInstance || !appState.markersLayer || typeof L === 'undefined') return;
     appState.markersLayer.clearLayers();
 
-    const boundsPoints = [];
-
-    // 1. Landmark Hub Pins
-    LANDMARKS.forEach((hub) => {
-      const marker = L.circleMarker([hub.lat, hub.lng], {
-        radius: 8,
-        fillColor: '#f59e0b',
-        color: '#ffffff',
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 0.95
-      });
-      marker.bindPopup(`<strong>${escapeHtml(hub.name)}</strong><br/><span>Reference Landmark</span>`);
-      marker.addTo(appState.markersLayer);
-      boundsPoints.push([hub.lat, hub.lng]);
-    });
-
-    // 2. Custom / GPS / World Search Pin (if active)
-    if (appState.referencePoint.type !== 'hub') {
+    if (appState.referencePoint.type !== 'none') {
       const { lat, lng, name } = appState.referencePoint;
       const customPin = L.circleMarker([lat, lng], {
         radius: 9,
@@ -1514,11 +1168,10 @@
         weight: 3,
         fillOpacity: 0.95
       });
-      customPin.bindPopup(`<strong>${escapeHtml(name)}</strong><br/><span>Distance Reference Point</span>`);
+      customPin.bindPopup(`<strong>${escapeHtml(name)}</strong><br/><span>Your location</span>`);
       customPin.addTo(appState.markersLayer);
     }
 
-    // 3. PG / Room Pins
     items.forEach((item) => {
       const marker = L.circleMarker([item.lat, item.lng], {
         radius: 9,
@@ -1529,11 +1182,12 @@
         fillOpacity: 0.95
       });
 
+      const distLabel = item.distKm !== null ? `${item.distKm.toFixed(1)} km (${item.walkLabel})` : item.area;
       const popupHtml = `
         <div style="min-width:170px;font-family:sans-serif;">
           <strong>${escapeHtml(item.title)}</strong><br/>
           <span>${formatINR(item.rent)}/mo · ${escapeHtml(item.gender)} · ${escapeHtml(item.roomType)}</span><br/>
-          <span style="color:#4f46e5;font-weight:600;">${item.distKm.toFixed(2)} km (${escapeHtml(item.walkLabel)})</span><br/>
+          <span style="color:#4f46e5;font-weight:600;">${escapeHtml(distLabel)}</span><br/>
           <button type="button" onclick="window.__focusListingCard('${escapeHtml(item.id)}')" style="margin-top:6px;padding:4px 10px;border:none;border-radius:999px;background:#4f46e5;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">
             View Card Details
           </button>
@@ -1541,37 +1195,75 @@
       `;
       marker.bindPopup(popupHtml);
       marker.addTo(appState.markersLayer);
-      boundsPoints.push([item.lat, item.lng]);
     });
-
-    if ((shouldFitBounds || !appState.mapHasFittedOnce) && boundsPoints.length > 0) {
-      appState.mapHasFittedOnce = true;
-      appState.mapInstance.fitBounds(boundsPoints, { padding: [26, 26], maxZoom: 15 });
-    }
   }
 
   window.__focusListingCard = function (id) {
     appState.highlightedId = id;
     refreshView();
     const el = document.getElementById(`card-${id}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   /* =========================================================================
-   * 8. MAIN REFRESH PIPELINE
+   * 7. MAIN REFRESH & AUTO-LOCATION
    * ========================================================================= */
-  function refreshView(fitMapBounds = false) {
+  function refreshView() {
     const computed = getComputedListings();
     renderParsedIntentBanner(computed.length);
     renderListings(computed);
-    renderMapMarkers(computed, fitMapBounds);
-    updatePassHeaderUI();
+    renderMapMarkers(computed);
+  }
+
+  function autoDetectLocation(silent = true) {
+    if (!navigator.geolocation) {
+      if (!silent) showToast('GPS is unavailable in this browser. Search your city above.', 'error');
+      return;
+    }
+    if (!silent) {
+      dom.gpsBtnLabel.textContent = 'Locating...';
+      dom.btnLiveGps.disabled = true;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        appState.referencePoint = {
+          type: 'gps',
+          name: 'Your Live Location',
+          lat: latitude,
+          lng: longitude
+        };
+        dom.btnLiveGps.disabled = false;
+        dom.gpsBtnLabel.textContent = 'GPS Active';
+        dom.btnLiveGps.classList.add('gps-active');
+        dom.locationStatus.classList.remove('is-error');
+        dom.locationStatus.innerHTML = `Showing rooms near your live GPS (<code>${latitude.toFixed(4)}, ${longitude.toFixed(4)}</code>)`;
+        if (appState.mapInstance) {
+          appState.mapInstance.setView([latitude, longitude], 13, { animate: true });
+        }
+        refreshView();
+        if (!silent) showToast('Showing rooms near your live location!', 'success');
+      },
+      (err) => {
+        dom.btnLiveGps.disabled = false;
+        dom.gpsBtnLabel.textContent = 'Detect My Location';
+        dom.btnLiveGps.classList.remove('gps-active');
+        if (!silent) {
+          const reason = err.code === 1 ? 'Location permission denied.' : 'Could not detect GPS.';
+          dom.locationStatus.textContent = `${reason} Search your city/college above or tap map.`;
+          dom.locationStatus.classList.add('is-error');
+          showToast(`${reason} Enter your city above.`, 'error');
+        } else if (appState.referencePoint.type === 'none') {
+          dom.locationStatus.textContent = 'Enter your city / college above or tap Detect My Location to see nearby stays';
+        }
+      },
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
+    );
   }
 
   /* =========================================================================
-   * 9. EVENT HANDLERS (Filters, Smart Search, GPS, Unlock, Owner Form)
+   * 8. SEARCH, FILTERS, OWNER SUBMIT & AUTH FLOWS
    * ========================================================================= */
   function clearSmartSearch() {
     appState.smartQueryRaw = '';
@@ -1587,31 +1279,23 @@
     dom.smartSearchInput.value = trimmed;
     dom.btnClearSearch.classList.toggle('hidden', !trimmed);
     appState.parsedIntent = parseHinglishQuery(trimmed);
+    refreshView();
+  }
 
-    // If smart query specifies a landmark, also align reference hub (unless GPS is active)
-    if (appState.parsedIntent && appState.parsedIntent.landmarkId && appState.referencePoint.type === 'hub') {
-      const hub = LANDMARKS.find((h) => h.id === appState.parsedIntent.landmarkId);
-      if (hub) {
-        appState.referencePoint = {
-          type: 'hub',
-          hubId: hub.id,
-          name: hub.name,
-          lat: hub.lat,
-          lng: hub.lng
-        };
-        dom.hubSelect.value = hub.id;
-        dom.locationStatus.innerHTML = `Showing walking distance from <strong>${escapeHtml(hub.name)}</strong>`;
-      }
-    }
-
+  function setRadiusFilter(val) {
+    appState.filters.radiusKm = val === 'all' ? 'all' : Number(val);
+    dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.value === String(val));
+    });
     refreshView();
   }
 
   function resetAllFilters() {
     appState.filters = {
+      radiusKm: appState.referencePoint.type !== 'none' ? 25 : 'all',
       gender: 'all',
       roomType: 'all',
-      maxRent: 12000,
+      maxRent: 25000,
       geyser: false,
       mess: false,
       wifi: false,
@@ -1620,14 +1304,17 @@
       offMapsOnly: false
     };
 
+    dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.value === String(appState.filters.radiusKm));
+    });
     dom.genderFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.value === 'all');
     });
     dom.roomTypeFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.value === 'all');
     });
-    dom.maxRentSlider.value = '12000';
-    dom.maxRentDisplay.textContent = formatINR(12000);
+    dom.maxRentSlider.value = '25000';
+    dom.maxRentDisplay.textContent = formatINR(25000);
     dom.toggleGeyser.checked = false;
     dom.toggleMess.checked = false;
     dom.toggleWifi.checked = false;
@@ -1638,65 +1325,12 @@
     clearSmartSearch();
   }
 
-  function handleLiveGps() {
-    if (!navigator.geolocation) {
-      dom.locationStatus.textContent = 'Geolocation is not supported by this browser. Using selected landmark instead.';
-      dom.locationStatus.classList.add('is-error');
-      showToast('GPS unavailable — using landmark distance.', 'error');
-      return;
-    }
-
-    dom.gpsBtnLabel.textContent = 'Locating...';
-    dom.btnLiveGps.disabled = true;
-    dom.locationStatus.classList.remove('is-error');
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        appState.referencePoint = {
-          type: 'gps',
-          hubId: null,
-          name: 'Your Live GPS Location',
-          lat: latitude,
-          lng: longitude
-        };
-        dom.btnLiveGps.disabled = false;
-        dom.gpsBtnLabel.textContent = 'GPS Active';
-        dom.btnLiveGps.classList.add('gps-active');
-        dom.locationStatus.innerHTML = `Live GPS active (<code>${latitude.toFixed(4)}, ${longitude.toFixed(4)}</code>) — distances updated.`;
-        showToast('Live GPS active! Listings sorted by proximity.', 'success');
-        if (appState.mapInstance) {
-          appState.mapInstance.setView([latitude, longitude], 14, { animate: true });
-        }
-        refreshView(false);
-      },
-      (err) => {
-        dom.btnLiveGps.disabled = false;
-        dom.gpsBtnLabel.textContent = 'Use Live GPS';
-        dom.btnLiveGps.classList.remove('gps-active');
-        const reason =
-          err.code === 1
-            ? 'GPS permission denied.'
-            : err.code === 3
-            ? 'GPS request timed out.'
-            : 'Location signal unavailable.';
-        dom.locationStatus.textContent = `${reason} Fallback active: measuring from ${appState.referencePoint.name}.`;
-        dom.locationStatus.classList.add('is-error');
-        showToast(`${reason} Using selected hub instead.`, 'error');
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
-    );
-  }
-
   async function handleOwnerSubmit(e) {
     e.preventDefault();
     dom.ownerFormError.classList.add('hidden');
 
     const title = document.getElementById('owner-pg-name').value.trim();
-    const landmarkId = dom.ownerLandmark.value;
-    const isCustomLoc = landmarkId === 'custom';
-    const customArea = dom.ownerCustomArea ? dom.ownerCustomArea.value.trim() : '';
-    const distanceKm = parseFloat(document.getElementById('owner-distance').value);
+    const areaCity = dom.ownerCity.value.trim();
     const gender = document.getElementById('owner-gender').value;
     const roomType = document.getElementById('owner-room-type').value;
     const rent = parseInt(document.getElementById('owner-rent').value, 10);
@@ -1713,52 +1347,46 @@
     };
 
     if (title.length < 3) return showErr('Please enter a valid PG or property name.');
-    if (isCustomLoc && customArea.length < 2) return showErr('Please enter your City / Area name.');
-    if (isCustomLoc && !appState.ownerCustomCoords) return showErr('Please click on the map (or tap Use My GPS) to drop your property pin.');
-    if (!isCustomLoc && (Number.isNaN(distanceKm) || distanceKm <= 0)) return showErr('Please enter a valid distance in km (e.g., 0.3).');
-    if (Number.isNaN(rent) || rent < 1000) return showErr('Please enter a realistic monthly rent (minimum ₹1,000).');
+    if (areaCity.length < 2) return showErr('Please enter your City / Locality / Nearby College.');
+    if (Number.isNaN(rent) || rent < 1000) return showErr('Please enter a valid monthly rent (minimum ₹1,000).');
     if (Number.isNaN(deposit) || deposit < 0) return showErr('Please enter a valid security deposit (0 or higher).');
     if (Number.isNaN(vacantBeds) || vacantBeds < 0) return showErr('Please enter valid vacant beds count.');
-    if (!electricity) return showErr('Please specify electricity terms (e.g., Sub-meter ₹7/unit).');
-    if (!gateRule) return showErr('Please specify gate timing & heater rule.');
+    if (!electricity) return showErr('Please specify electricity terms.');
+    if (!gateRule) return showErr('Please specify gate timing & appliance rule.');
     if (ownerName.length < 2) return showErr('Please enter the owner or caretaker name.');
     if (!/^\d{10}$/.test(ownerPhone)) return showErr('Please enter a valid 10-digit WhatsApp mobile number.');
 
-    let areaName;
-    let finalLandmarkId;
-    let finalLat;
-    let finalLng;
-    let refHub = null;
+    // If owner entered city name but didn't manually click map, try auto-geocoding city before saving
+    if (!appState.ownerCustomCoords) {
+      try {
+        const hit = await geocodePlace(areaCity, true);
+        if (hit) setOwnerCustomPin(hit.lat, hit.lng);
+      } catch {
+        // Ignore geocode network failure
+      }
+    }
 
-    if (isCustomLoc) {
-      areaName = customArea;
-      finalLandmarkId = 'custom';
-      finalLat = Number(appState.ownerCustomCoords.lat.toFixed(5));
-      finalLng = Number(appState.ownerCustomCoords.lng.toFixed(5));
-    } else {
-      const hub = LANDMARKS.find((h) => h.id === landmarkId) || LANDMARKS[0];
-      refHub = hub;
-      areaName = hub.area;
-      finalLandmarkId = hub.id;
-      const angle = ((title.length * 47) % 360) * (Math.PI / 180);
-      const latOffset = (distanceKm * Math.cos(angle)) / 111;
-      const lngOffset = (distanceKm * Math.sin(angle)) / (111 * Math.cos((hub.lat * Math.PI) / 180));
-      finalLat = Number((hub.lat + latOffset).toFixed(5));
-      finalLng = Number((hub.lng + lngOffset).toFixed(5));
+    if (!appState.ownerCustomCoords) {
+      return showErr('Please click "Find on Map", "Use My GPS", or tap on the map to pin your property location.');
+    }
+
+    const authUser = DataService.getAuthUser();
+    const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Publishing...';
     }
 
     const newListing = {
       id: `owner-${Date.now()}`,
       title,
-      isDemo: false,
       isOffMaps: document.getElementById('owner-offmaps').checked,
       isFeatured: document.getElementById('owner-featured').checked,
       verifiedVacantToday: vacantBeds > 0,
       lastVerifiedText: vacantBeds > 0 ? 'Verified Just Now · Live' : 'Waitlist Only · Just Listed',
-      area: areaName,
-      nearestLandmarkId: finalLandmarkId,
-      lat: finalLat,
-      lng: finalLng,
+      area: areaCity,
+      lat: Number(appState.ownerCustomCoords.lat.toFixed(5)),
+      lng: Number(appState.ownerCustomCoords.lng.toFixed(5)),
       gender,
       roomType,
       rent,
@@ -1774,52 +1402,55 @@
       },
       ownerName,
       ownerPhone,
+      createdByPhone: authUser ? authUser.phone : ownerPhone,
       photos: [...appState.ownerDraftPhotos],
-      note: isCustomLoc ? `Owner self-listed in ${areaName}.` : `Owner self-listed near ${refHub.shortName}.`
+      note: ''
     };
 
     try {
       await DataService.addListing(newListing);
     } catch {
-      return showErr('Could not save listing — please remove 1–2 photos or older listings and try again.');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Publish Listing Now';
+      }
+      return showErr('Could not save listing — please check your internet connection and try again.');
     }
+
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Publish Listing Now';
+    }
+
+    const savedLat = newListing.lat;
+    const savedLng = newListing.lng;
+    const savedArea = newListing.area;
 
     dom.ownerForm.reset();
     appState.ownerDraftPhotos = [];
     appState.ownerCustomCoords = null;
     renderOwnerPhotoPreviews();
-    dom.ownerCustomLocationBox.classList.add('hidden');
-    dom.ownerDistanceWrap.classList.remove('hidden');
-    // Restore sensible defaults after reset
-    document.getElementById('owner-distance').value = '0.3';
     document.getElementById('owner-beds').value = '2';
-    document.getElementById('owner-electricity').value = 'Sub-meter ₹7/unit';
-    document.getElementById('owner-gate-rule').value = '10:00 PM Gate · Room heater allowed';
+    document.getElementById('owner-electricity').value = 'Sub-meter actuals';
+    document.getElementById('owner-gate-rule').value = '10:00 PM Gate · Room heater/cooler allowed';
     document.getElementById('owner-geyser').checked = true;
     document.getElementById('owner-wifi').checked = true;
     document.getElementById('owner-offmaps').checked = true;
     document.getElementById('owner-featured').checked = false;
 
-    // Center discover map on the newly added listing
-    appState.referencePoint = isCustomLoc
-      ? { type: 'pin', hubId: null, name: areaName, lat: finalLat, lng: finalLng }
-      : { type: 'hub', hubId: refHub.id, name: refHub.name, lat: refHub.lat, lng: refHub.lng };
-    if (!isCustomLoc) dom.hubSelect.value = refHub.id;
-    dom.btnLiveGps.classList.remove('gps-active');
-    dom.gpsBtnLabel.textContent = 'Use Live GPS';
+    appState.referencePoint = { type: 'pin', name: savedArea, lat: savedLat, lng: savedLng };
+    dom.citySearchInput.value = savedArea;
     dom.locationStatus.classList.remove('is-error');
-    dom.locationStatus.innerHTML = isCustomLoc
-      ? `Showing distance from <strong>${escapeHtml(areaName)}</strong>`
-      : `Showing walking distance from <strong>${escapeHtml(refHub.name)}</strong>`;
+    dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(savedArea)}</strong>`;
 
     resetAllFilters();
     appState.highlightedId = newListing.id;
     switchTab('discover');
-    refreshView(false);
+    refreshView();
     if (appState.mapInstance) {
-      appState.mapInstance.setView([finalLat, finalLng], 14, { animate: true });
+      appState.mapInstance.setView([savedLat, savedLng], 13, { animate: true });
     }
-    showToast(`"${newListing.title}" is now live on list & map!`, 'success');
+    showToast(`"${newListing.title}" is now live!`, 'success');
 
     setTimeout(() => {
       const card = document.getElementById(`card-${newListing.id}`);
@@ -1845,17 +1476,13 @@
     dom.loginError.classList.remove('hidden');
   }
 
-  async function sendDemoOtp() {
+  async function sendOtpFlow() {
     dom.loginError.classList.add('hidden');
     const name = dom.loginName.value.trim();
     const phone = dom.loginPhone.value.replace(/\D/g, '');
 
-    if (name.length < 2) {
-      return showLoginError('Please enter your name (at least 2 characters).');
-    }
-    if (!/^\d{10}$/.test(phone)) {
-      return showLoginError('Please enter a valid 10-digit mobile number.');
-    }
+    if (name.length < 2) return showLoginError('Please enter your name (at least 2 characters).');
+    if (!/^\d{10}$/.test(phone)) return showLoginError('Please enter a valid 10-digit mobile number.');
 
     let otp = String(Math.floor(1000 + Math.random() * 9000));
     if (await DataService.probeServer()) {
@@ -1870,7 +1497,7 @@
           if (data.localOtp) otp = String(data.localOtp);
         }
       } catch {
-        // Fallback to local OTP
+        // Fallback
       }
     }
 
@@ -1900,10 +1527,11 @@
       await DataService.syncFromServer();
       refreshView();
       if (appState.mapInstance && appState.showMap) {
-        setTimeout(() => {
-          appState.mapInstance.invalidateSize();
-          renderMapMarkers(getComputedListings(), true);
-        }, 120);
+        setTimeout(() => appState.mapInstance.invalidateSize(), 120);
+      }
+      if (!appState.autoLocateAttempted) {
+        appState.autoLocateAttempted = true;
+        autoDetectLocation(true);
       }
     } else {
       dom.appShell.classList.add('hidden');
@@ -1913,15 +1541,14 @@
   }
 
   function bindEvents() {
-    // Login & OTP Flow
-    dom.btnSendOtp.addEventListener('click', sendDemoOtp);
-    dom.btnResendOtp.addEventListener('click', sendDemoOtp);
+    dom.btnSendOtp.addEventListener('click', sendOtpFlow);
+    dom.btnResendOtp.addEventListener('click', sendOtpFlow);
     dom.btnChangePhone.addEventListener('click', resetLoginToPhoneStep);
 
     dom.loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!appState.pendingOtp) {
-        sendDemoOtp();
+        sendOtpFlow();
         return;
       }
       dom.loginError.classList.add('hidden');
@@ -1938,13 +1565,12 @@
           if (res.status === 401) verified = false;
           if (res.ok) verified = true;
         } catch {
-          // Local check fallback
+          // Fallback
         }
       }
 
-      if (!verified) {
-        return showLoginError('Incorrect OTP. Please enter the 4-digit OTP shown above.');
-      }
+      if (!verified) return showLoginError('Incorrect OTP. Please enter the 4-digit OTP shown above.');
+
       const user = DataService.loginUser(appState.pendingLoginDraft);
       appState.pendingOtp = null;
       appState.pendingLoginDraft = null;
@@ -1954,90 +1580,71 @@
 
     dom.btnLogout.addEventListener('click', () => {
       DataService.logoutUser();
+      appState.autoLocateAttempted = false;
       syncAuthScreen();
       showToast('Logged out successfully.');
     });
 
-    // Tab Switching
     dom.navTabs.forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Header Pass Pill
-    dom.headerPassBtn.addEventListener('click', () => {
-      if (DataService.getLaunchMode() === 'free') {
-        showToast('All owner contacts are currently unlocked for free!', 'success');
-        return;
-      }
-      const pass = DataService.getPassState();
-      if (pass.passActive) {
-        showToast('Your ₹49 Student Verified Pass is active! All contacts are unlocked.', 'success');
-      } else {
-        openPassModal();
+    dom.btnLiveGps.addEventListener('click', () => autoDetectLocation(false));
+    dom.btnCityGo.addEventListener('click', () => searchCityOrPlace(dom.citySearchInput.value, dom.btnCityGo));
+    dom.citySearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchCityOrPlace(dom.citySearchInput.value, dom.btnCityGo);
       }
     });
 
-    // Hub Selector
-    dom.hubSelect.addEventListener('change', (e) => {
-      const hub = LANDMARKS.find((h) => h.id === e.target.value);
-      if (!hub) return;
-      appState.referencePoint = {
-        type: 'hub',
-        hubId: hub.id,
-        name: hub.name,
-        lat: hub.lat,
-        lng: hub.lng
-      };
-      dom.btnLiveGps.classList.remove('gps-active');
-      dom.gpsBtnLabel.textContent = 'Use Live GPS';
-      dom.locationStatus.classList.remove('is-error');
-      dom.locationStatus.innerHTML = `Showing walking distance from <strong>${escapeHtml(hub.name)}</strong>`;
-      refreshView(true);
-    });
-
-    // Live GPS
-    dom.btnLiveGps.addEventListener('click', handleLiveGps);
-
-    // World Map Search, Street/Satellite Layer Switch & Reset View
-    dom.btnWorldSearch.addEventListener('click', () => searchWorldPlace(dom.worldSearchInput.value));
+    dom.btnWorldSearch.addEventListener('click', () => searchCityOrPlace(dom.worldSearchInput.value, dom.btnWorldSearch));
     dom.worldSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        searchWorldPlace(dom.worldSearchInput.value);
+        searchCityOrPlace(dom.worldSearchInput.value, dom.btnWorldSearch);
       }
     });
+
     dom.btnLayerStreet.addEventListener('click', () => setMapLayer('street'));
     dom.btnLayerSatellite.addEventListener('click', () => setMapLayer('satellite'));
     dom.btnRecenterMap.addEventListener('click', () => {
-      const hub = LANDMARKS[0];
-      appState.referencePoint = { type: 'hub', hubId: hub.id, name: hub.name, lat: hub.lat, lng: hub.lng };
-      dom.hubSelect.value = hub.id;
-      dom.btnLiveGps.classList.remove('gps-active');
-      dom.gpsBtnLabel.textContent = 'Use Live GPS';
-      dom.locationStatus.classList.remove('is-error');
-      dom.locationStatus.innerHTML = `Walking distances from <strong>${escapeHtml(hub.name)}</strong>`;
-      refreshView(true);
+      if (appState.referencePoint.type !== 'none' && appState.mapInstance) {
+        appState.mapInstance.setView([appState.referencePoint.lat, appState.referencePoint.lng], 13, { animate: true });
+      } else if (appState.mapInstance) {
+        appState.mapInstance.setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_CENTER.zoom, { animate: true });
+      }
     });
 
-    // Owner Custom Location Picker
-    dom.ownerLandmark.addEventListener('change', (e) => {
-      const isCustom = e.target.value === 'custom';
-      dom.ownerCustomLocationBox.classList.toggle('hidden', !isCustom);
-      dom.ownerDistanceWrap.classList.toggle('hidden', isCustom);
-      if (isCustom) {
+    dom.btnOwnerGeocode.addEventListener('click', async () => {
+      const q = dom.ownerCity.value.trim();
+      if (!q) return showToast('Enter your city or area name first.', 'error');
+      dom.btnOwnerGeocode.disabled = true;
+      dom.btnOwnerGeocode.textContent = '...';
+      try {
+        const hit = await geocodePlace(q, true);
+        if (!hit) {
+          showToast(`Could not locate "${q}" — click directly on the map below.`, 'error');
+          return;
+        }
         initOwnerPickerMap();
+        setOwnerCustomPin(hit.lat, hit.lng);
+        showToast(`Pinned ${hit.name}! Click map to fine-tune.`, 'success');
+      } catch {
+        showToast('Could not search map — click directly on the map below.', 'error');
+      } finally {
+        dom.btnOwnerGeocode.disabled = false;
+        dom.btnOwnerGeocode.textContent = 'Find on Map';
       }
     });
 
     dom.btnOwnerGps.addEventListener('click', () => {
-      if (!navigator.geolocation) {
-        showToast('GPS not supported in this browser.', 'error');
-        return;
-      }
+      if (!navigator.geolocation) return showToast('GPS not supported in this browser.', 'error');
       dom.btnOwnerGps.textContent = 'Locating...';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           dom.btnOwnerGps.textContent = 'Use My GPS';
+          initOwnerPickerMap();
           setOwnerCustomPin(pos.coords.latitude, pos.coords.longitude);
           showToast('Pinned your current GPS location!', 'success');
         },
@@ -2049,7 +1656,6 @@
       );
     });
 
-    // Smart Search
     dom.btnSmartSearch.addEventListener('click', () => applySmartSearch(dom.smartSearchInput.value));
     dom.smartSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -2060,16 +1666,19 @@
     dom.smartSearchInput.addEventListener('input', () => {
       const hasVal = dom.smartSearchInput.value.trim().length > 0;
       dom.btnClearSearch.classList.toggle('hidden', !hasVal);
-      if (!hasVal && appState.parsedIntent) {
-        clearSmartSearch();
-      }
+      if (!hasVal && appState.parsedIntent) clearSmartSearch();
     });
     dom.btnClearSearch.addEventListener('click', clearSmartSearch);
     dom.quickQueryChips.forEach((chip) => {
       chip.addEventListener('click', () => applySmartSearch(chip.dataset.query));
     });
 
-    // Filters
+    dom.radiusFilterGroup.addEventListener('click', (e) => {
+      const pill = e.target.closest('.filter-pill');
+      if (!pill) return;
+      setRadiusFilter(pill.dataset.value);
+    });
+
     dom.genderFilterGroup.addEventListener('click', (e) => {
       const pill = e.target.closest('.filter-pill');
       if (!pill) return;
@@ -2118,8 +1727,8 @@
         resetAllFilters();
       }
     });
+    dom.btnEmptyAllIndia.addEventListener('click', () => setRadiusFilter('all'));
 
-    // Map Toggle
     dom.btnToggleMap.addEventListener('click', () => {
       appState.showMap = !appState.showMap;
       dom.mapSection.classList.toggle('hidden', !appState.showMap);
@@ -2129,8 +1738,7 @@
       }
     });
 
-    // Listing Card Delegated Actions (Heart Save, Lightbox, Unlock Contact, Focus Map, Remove Listing)
-    dom.listingsGrid.addEventListener('click', (e) => {
+    dom.listingsGrid.addEventListener('click', async (e) => {
       const favBtn = e.target.closest('.heart-btn');
       if (favBtn) {
         e.stopPropagation();
@@ -2143,44 +1751,20 @@
           appState.favorites.push(favId);
           favBtn.classList.add('on');
         }
+        DataService.saveFavorites(appState.favorites);
         return;
       }
 
       const photoWrap = e.target.closest('.pg-photo-wrap');
       if (photoWrap) {
         const listing = DataService.getAllListings().find((l) => l.id === photoWrap.dataset.id);
-        if (listing) {
-          openLightbox(getListingPhotos(listing), listing.title, 0);
-        }
-        return;
-      }
-
-      const unlockBtn = e.target.closest('.btn-unlock-contact');
-      if (unlockBtn) {
-        const id = unlockBtn.dataset.id;
-        unlockBtn.disabled = true;
-        Promise.resolve(DataService.attemptUnlock(id)).then((result) => {
-          if (result.granted) {
-            showToast(
-              result.mode === 'free_unlock'
-                ? '1st Verified Contact unlocked free!'
-                : 'Contact unlocked!',
-              'success'
-            );
-            refreshView();
-          } else {
-            unlockBtn.disabled = false;
-            appState.pendingUnlockId = id;
-            openPassModal();
-          }
-        });
+        if (listing) openLightbox(getListingPhotos(listing), listing.title, 0);
         return;
       }
 
       const focusBtn = e.target.closest('.btn-focus-map');
       if (focusBtn) {
-        const id = focusBtn.dataset.id;
-        const listing = DataService.getAllListings().find((l) => l.id === id);
+        const listing = DataService.getAllListings().find((l) => l.id === focusBtn.dataset.id);
         if (!listing) return;
         if (!appState.showMap) {
           appState.showMap = true;
@@ -2189,7 +1773,7 @@
         }
         if (appState.mapInstance) {
           appState.mapInstance.invalidateSize();
-          appState.mapInstance.setView([listing.lat, listing.lng], 16, { animate: true });
+          appState.mapInstance.setView([listing.lat, listing.lng], 15, { animate: true });
           dom.mapSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
         return;
@@ -2197,29 +1781,16 @@
 
       const removeBtn = e.target.closest('.btn-remove-listing');
       if (removeBtn) {
-        DataService.removeUserListing(removeBtn.dataset.id);
-        showToast('Your listing was removed from local browser storage.');
-        refreshView();
+        const res = await DataService.removeUserListing(removeBtn.dataset.id);
+        if (res.deleted) {
+          showToast('Your listing was removed.');
+          refreshView();
+        } else {
+          showToast(res.error || 'Could not remove listing.', 'error');
+        }
       }
     });
 
-    // Pass Modal Actions
-    dom.btnCloseModal.addEventListener('click', closePassModal);
-    dom.btnCancelModal.addEventListener('click', closePassModal);
-    dom.passModal.addEventListener('click', (e) => {
-      if (e.target === dom.passModal) closePassModal();
-    });
-
-    dom.btnPayPass.addEventListener('click', async () => {
-      await DataService.activateDemoPass();
-      const targetId = appState.pendingUnlockId;
-      closePassModal();
-      if (targetId) appState.highlightedId = targetId;
-      refreshView();
-      showToast('₹49 Student Pass Activated! All owner contacts unlocked for 7 days.', 'success');
-    });
-
-    // Owner Photo Upload & Preview Removal
     dom.ownerPhotosInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
       if (!files.length) return;
@@ -2234,9 +1805,9 @@
         const compressed = await Promise.all(chosen.map(compressImageFile));
         appState.ownerDraftPhotos.push(...compressed);
         renderOwnerPhotoPreviews();
-        showToast(`${compressed.length} photo${compressed.length > 1 ? 's' : ''} ready to publish.`, 'success');
+        showToast(`${compressed.length} photo${compressed.length > 1 ? 's' : ''} ready.`, 'success');
       } catch {
-        showToast('Could not process one of the selected images.', 'error');
+        showToast('Could not process selected image.', 'error');
       }
       dom.ownerPhotosInput.value = '';
     });
@@ -2244,12 +1815,10 @@
     dom.ownerPhotoPreviews.addEventListener('click', (e) => {
       const rmBtn = e.target.closest('.btn-remove-photo');
       if (!rmBtn) return;
-      const idx = parseInt(rmBtn.dataset.idx, 10);
-      appState.ownerDraftPhotos.splice(idx, 1);
+      appState.ownerDraftPhotos.splice(parseInt(rmBtn.dataset.idx, 10), 1);
       renderOwnerPhotoPreviews();
     });
 
-    // Lightbox Actions
     dom.btnCloseLightbox.addEventListener('click', closeLightbox);
     dom.photoLightbox.addEventListener('click', (e) => {
       if (e.target === dom.photoLightbox) closeLightbox();
@@ -2267,7 +1836,6 @@
       updateLightboxUI();
     });
 
-    // Dark Slate Owner Banner & Footer Links
     if (dom.btnBannerList) {
       dom.btnBannerList.addEventListener('click', () => {
         switchTab('onboard');
@@ -2293,24 +1861,20 @@
       });
     });
 
-    // Owner Form
     dom.ownerForm.addEventListener('submit', handleOwnerSubmit);
   }
 
   /* =========================================================================
-   * 10. PWA SERVICE WORKER & BOOTSTRAP
+   * 9. BOOTSTRAP
    * ========================================================================= */
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {
-        // Silent fail if blocked or offline during first load
-      });
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   }
 
   function init() {
     cacheDom();
-    populateLandmarkSelects();
     initMap();
     bindEvents();
     syncAuthScreen();

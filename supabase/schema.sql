@@ -31,6 +31,9 @@ create table if not exists public.listings (
   verified_vacant_today boolean not null default true,
   last_verified_text text not null default 'Verified Live',
   note text not null default '',
+  owner_name text not null default '',
+  owner_phone text not null default '',
+  created_by_phone text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -64,10 +67,8 @@ create policy "Public read listings"
   to anon, authenticated
   using (true);
 
-create policy "Public delete listings"
-  on public.listings for delete
-  to anon, authenticated
-  using (true);
+-- Direct delete on public.listings is intentionally blocked for anon/authenticated.
+-- Only owners/creators matching phone can delete via delete_listing_by_owner RPC.
 
 create or replace function public.register_student_login(p_name text, p_phone text)
 returns jsonb
@@ -115,7 +116,8 @@ create or replace function public.create_listing_with_contact(
   p_is_featured boolean,
   p_verified_vacant_today boolean,
   p_last_verified_text text,
-  p_note text
+  p_note text,
+  p_created_by_phone text default ''
 )
 returns jsonb
 language plpgsql
@@ -126,16 +128,21 @@ begin
   insert into public.listings (
     id, title, area, nearest_landmark_id, lat, lng, gender, room_type,
     rent, deposit, vacant_beds, electricity, gate_rule, amenities,
+    owner_name, owner_phone, created_by_phone,
     photos, is_off_maps, is_featured, verified_vacant_today, last_verified_text, note
   ) values (
-    p_id, p_title, p_area, p_nearest_landmark_id, p_lat, p_lng, p_gender, p_room_type,
+    p_id, p_title, p_area, coalesce(p_nearest_landmark_id, 'custom'), p_lat, p_lng, p_gender, p_room_type,
     p_rent, p_deposit, p_vacant_beds, p_electricity, p_gate_rule, coalesce(p_amenities, '{}'::jsonb),
+    p_owner_name, p_owner_phone, coalesce(nullif(p_created_by_phone, ''), p_owner_phone),
     coalesce(p_photos, '{}'::text[]), coalesce(p_is_off_maps, true), coalesce(p_is_featured, false),
     coalesce(p_verified_vacant_today, true), coalesce(p_last_verified_text, 'Verified Live'), coalesce(p_note, '')
   );
 
   insert into public.listing_contacts (listing_id, owner_name, owner_phone)
-  values (p_id, p_owner_name, p_owner_phone);
+  values (p_id, p_owner_name, p_owner_phone)
+  on conflict (listing_id) do update
+    set owner_name = excluded.owner_name,
+        owner_phone = excluded.owner_phone;
 
   return jsonb_build_object('ok', true, 'id', p_id);
 end;
@@ -144,8 +151,32 @@ $$;
 grant execute on function public.create_listing_with_contact(
   text, text, text, text, double precision, double precision, text, text,
   integer, integer, integer, text, text, jsonb, text, text, text[],
-  boolean, boolean, boolean, text, text
+  boolean, boolean, boolean, text, text, text
 ) to anon, authenticated;
+
+create or replace function public.delete_listing_by_owner(p_id text, p_phone text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_deleted integer := 0;
+begin
+  delete from public.listings
+  where id = p_id
+    and (created_by_phone = p_phone or owner_phone = p_phone);
+
+  get diagnostics v_deleted = row_count;
+  if v_deleted = 0 then
+    return jsonb_build_object('deleted', false, 'error', 'Only the owner who listed this property can remove it.');
+  end if;
+
+  return jsonb_build_object('deleted', true, 'id', p_id);
+end;
+$$;
+
+grant execute on function public.delete_listing_by_owner(text, text) to anon, authenticated;
 
 create or replace function public.unlock_owner_contact(p_listing_id text, p_phone text)
 returns jsonb

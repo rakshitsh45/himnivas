@@ -1,7 +1,7 @@
 {
-  "name": "RoomSaathi — Student PGs & Rooms Near Campus",
+  "name": "RoomSaathi — Pan-India Student PGs & Rooms",
   "short_name": "RoomSaathi",
-  "description": "Hyper-local PG, 1RK & Room Rent Auto-Discovery for Paprola & Baijnath, Kangra (HP) and beyond.",
+  "description": "Pan-India PG, 1RK & Room Rent Discovery. 100% free for students, direct owner contacts, real room photos & transparent rules.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#FFFFFF",
