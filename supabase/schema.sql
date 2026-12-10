@@ -6,9 +6,62 @@
 create table if not exists public.users (
   phone text primary key,
   full_name text not null,
+  phone_verified boolean not null default false,
+  verified_email text,
+  session_token text,
   last_login_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.otp_sessions (
+  phone text primary key,
+  full_name text not null,
+  otp_hash text not null,
+  expires_at timestamptz not null,
+  cooldown_until timestamptz not null,
+  attempts integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+alter table public.otp_sessions enable row level security;
+
+create or replace function public.validate_indian_mobile(p_phone text)
+returns boolean
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_asc text := '0123456789';
+  v_desc text := '9876543210';
+  v_sub text;
+  i integer;
+  v_unique integer;
+begin
+  if v_clean !~ '^[6-9][0-9]{9}$' then
+    return false;
+  end if;
+  if v_clean ~ '(.)\1{4,}' then
+    return false;
+  end if;
+  if v_clean ~ '00000$' then
+    return false;
+  end if;
+  select count(distinct ch) into v_unique
+  from regexp_split_to_table(v_clean, '') as ch;
+  if v_unique < 3 then
+    return false;
+  end if;
+  for i in 1..4 loop
+    v_sub := substr(v_clean, i, 7);
+    if position(v_sub in v_asc) > 0 or position(v_sub in v_desc) > 0 then
+      return false;
+    end if;
+  end loop;
+  return true;
+end;
+$$;
 
 create table if not exists public.listings (
   id text primary key,
@@ -76,23 +129,31 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_email text := nullif(coalesce(auth.jwt()->>'email', ''), '');
 begin
-  insert into public.users (phone, full_name, last_login_at)
-  values (p_phone, trim(p_name), now())
+  if not public.validate_indian_mobile(v_clean) then
+    raise exception 'Invalid Indian mobile number. Must be a real 10-digit number starting with 6, 7, 8, or 9.';
+  end if;
+
+  if auth.uid() is null then
+    raise exception 'Real OTP verification required before registering.';
+  end if;
+
+  insert into public.users (phone, full_name, phone_verified, verified_email, last_login_at)
+  values (v_clean, trim(p_name), false, v_email, now())
   on conflict (phone) do update
     set full_name = excluded.full_name,
+        verified_email = coalesce(excluded.verified_email, public.users.verified_email),
         last_login_at = now();
 
-  insert into public.student_passes (phone, student_name)
-  values (p_phone, trim(p_name))
-  on conflict (phone) do update
-    set student_name = excluded.student_name;
-
-  return jsonb_build_object('ok', true, 'phone', p_phone, 'name', trim(p_name));
+  return jsonb_build_object('ok', true, 'phone', v_clean, 'name', trim(p_name), 'email', v_email);
 end;
 $$;
 
-grant execute on function public.register_student_login(text, text) to anon, authenticated;
+grant execute on function public.register_student_login(text, text) to authenticated;
+revoke execute on function public.register_student_login(text, text) from anon;
 
 create or replace function public.create_listing_with_contact(
   p_id text,

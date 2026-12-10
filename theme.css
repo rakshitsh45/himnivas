@@ -500,6 +500,41 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
   font-family: var(--font-ui);
 }
 
+.phone-validation-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.phone-validation-hint.is-valid {
+  color: var(--pine-600);
+}
+
+.phone-validation-hint.is-invalid {
+  color: #dc2626;
+}
+
+.sms-setup-notice {
+  background: var(--apricot-50);
+  border: 1px solid #F5D58A;
+  color: var(--amber-700);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.email-otp-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.email-otp-row .text-input {
+  flex: 1;
+}
+
 @media (max-width: 600px) {
   .app-header::before, .login-card::before, .app-footer::before {
     height: 3px;
