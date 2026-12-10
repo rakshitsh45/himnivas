@@ -1,5 +1,5 @@
 -- ============================================================================
--- RoomSaathi Production Backend Schema (Supabase PostgreSQL + Storage + RPC)
+-- HimThikana Production Backend Schema (Supabase PostgreSQL + Storage + RPC)
 -- Applied to Supabase project: titllsdfzctwseikfcnl (ap-south-1)
 -- ============================================================================
 

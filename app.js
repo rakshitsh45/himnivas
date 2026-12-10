@@ -1,5 +1,5 @@
 /**
- * RoomSaathi — Pan-India Student PG & Room Rent Discovery
+ * HimThikana — Himachal Pradesh Student PG & Room Rent Discovery
  * 100% free for students · Owner-supported Featured Subscriptions
  * Backed by Supabase (PostgreSQL + Storage + Secure RPCs) with local fallback.
  */
@@ -11,18 +11,18 @@
    * 1. STORAGE KEYS & DATA SERVICE (Supabase Cloud + Local Fallback)
    * ========================================================================= */
   const STORAGE_KEYS = {
-    USER_LISTINGS: 'roomsaathi_user_listings_v2',
-    AUTH_USER: 'roomsaathi_auth_user_v1',
-    FAVORITES: 'roomsaathi_favorites_v1'
+    USER_LISTINGS: 'himthikana_user_listings_v2',
+    AUTH_USER: 'himthikana_auth_user_v1',
+    FAVORITES: 'himthikana_favorites_v1'
   };
 
-  const INDIA_CENTER = { lat: 22.5, lng: 78.9, zoom: 5 };
+  const HIMACHAL_CENTER = { lat: 31.85, lng: 77.15, zoom: 8 };
 
   const DataService = {
     serverAvailable: false,
 
     getCloudConfig() {
-      const cfg = window.ROOMSAATHI_CONFIG || {};
+      const cfg = window.HIMTHIKANA_CONFIG || {};
       const url = (cfg.supabaseUrl || '').trim().replace(/\/+$/, '');
       const key = (cfg.supabaseAnonKey || '').trim();
       const bucket = (cfg.storageBucket || 'room-photos').trim();
@@ -284,7 +284,7 @@
   };
 
   /* =========================================================================
-   * 2. GEO HELPERS & PAN-INDIA HINGLISH QUERY PARSER
+   * 2. GEO HELPERS & HIMACHAL HINGLISH QUERY PARSER
    * ========================================================================= */
   function haversineKm(lat1, lng1, lat2, lng2) {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -388,17 +388,18 @@
     activeTab: 'discover',
     referencePoint: {
       type: 'none', // 'none' | 'gps' | 'search' | 'pin'
-      name: 'India',
-      lat: INDIA_CENTER.lat,
-      lng: INDIA_CENTER.lng
+      name: 'Himachal Pradesh',
+      lat: HIMACHAL_CENTER.lat,
+      lng: HIMACHAL_CENTER.lng
     },
     autoLocateAttempted: false,
     filters: {
       radiusKm: 25,
       gender: 'all',
       roomType: 'all',
-      maxRent: 25000,
+      maxRent: 18000,
       geyser: false,
+      heaterAllowed: false,
       mess: false,
       wifi: false,
       availableOnly: false,
@@ -459,7 +460,8 @@
     dom.smartSearchInput = document.getElementById('smart-search-input');
     dom.btnSmartSearch = document.getElementById('btn-smart-search');
     dom.btnClearSearch = document.getElementById('btn-clear-search');
-    dom.quickQueryChips = document.querySelectorAll('.chip-query');
+    dom.hpHubChips = document.querySelectorAll('.chip-hp-hub');
+    dom.quickQueryChips = document.querySelectorAll('.chip-query:not(.chip-hp-hub)');
     dom.parsedIntentBar = document.getElementById('parsed-intent-bar');
 
     dom.radiusFilterGroup = document.getElementById('filter-radius');
@@ -468,6 +470,7 @@
     dom.maxRentSlider = document.getElementById('filter-max-rent');
     dom.maxRentDisplay = document.getElementById('max-rent-display');
     dom.toggleGeyser = document.getElementById('toggle-geyser');
+    dom.toggleHeater = document.getElementById('toggle-heater');
     dom.toggleMess = document.getElementById('toggle-mess');
     dom.toggleWifi = document.getElementById('toggle-wifi');
     dom.toggleAvailable = document.getElementById('toggle-available');
@@ -475,7 +478,7 @@
     dom.toggleOffMaps = document.getElementById('toggle-offmaps');
     dom.btnResetFilters = document.getElementById('btn-reset-filters');
     dom.btnEmptyReset = document.getElementById('btn-empty-reset');
-    dom.btnEmptyAllIndia = document.getElementById('btn-empty-all-india');
+    dom.btnEmptyAllHp = document.getElementById('btn-empty-all-hp');
 
     dom.btnToggleMap = document.getElementById('btn-toggle-map');
     dom.mapToggleLabel = document.getElementById('map-toggle-label');
@@ -588,7 +591,7 @@
         intent.amenities.forEach((am) => {
           if (item.amenities[am]) {
             score += 15;
-            const labels = { geyser: 'Geyser', mess: 'Mess/Food', wifi: 'Wi-Fi', heaterAllowed: 'Heater/AC OK' };
+            const labels = { geyser: 'Geyser', mess: 'Mess/Food', wifi: 'Wi-Fi', heaterAllowed: 'Heater OK' };
             matchReasons.push(labels[am]);
           }
         });
@@ -622,6 +625,7 @@
       if (f.roomType !== 'all' && item.roomType !== f.roomType) return false;
       if (item.rent > f.maxRent) return false;
       if (f.geyser && !item.amenities.geyser) return false;
+      if (f.heaterAllowed && !item.amenities.heaterAllowed) return false;
       if (f.mess && !item.amenities.mess) return false;
       if (f.wifi && !item.amenities.wifi) return false;
       if (f.availableOnly && item.vacantBeds <= 0) return false;
@@ -675,7 +679,7 @@
     if (intent.gender) chips.push(`For: ${intent.gender}`);
     if (intent.roomType) chips.push(`Type: ${intent.roomType}`);
     else if (intent.pgHint) chips.push('Type: PG Stay');
-    const amenityLabels = { geyser: 'Geyser', mess: 'Mess / Food', wifi: 'Wi-Fi', heaterAllowed: 'Heater / AC OK' };
+    const amenityLabels = { geyser: 'Geyser', mess: 'Mess / Food', wifi: 'Wi-Fi', heaterAllowed: 'Heater OK' };
     intent.amenities.forEach((a) => chips.push(amenityLabels[a]));
     intent.textTerms.forEach((t) => chips.push(t));
 
@@ -787,10 +791,10 @@
 
   function renderListings(items) {
     const hasLocation = appState.referencePoint.type !== 'none';
-    dom.resultsCount.textContent = `${items.length} Stay${items.length === 1 ? '' : 's'} ${hasLocation ? 'near you' : 'across India'}`;
+    dom.resultsCount.textContent = `${items.length} Stay${items.length === 1 ? '' : 's'} ${hasLocation ? 'near you' : 'in Himachal'}`;
     dom.resultsSubtitle.textContent = hasLocation
       ? `Sorted from ${appState.referencePoint.name} · 100% free direct owner contact`
-      : '100% free for students · Direct landlord calls & transparent rules';
+      : '100% free for Himachal students · Direct landlord calls & transparent rules';
 
     if (items.length === 0) {
       dom.listingsGrid.innerHTML = '';
@@ -798,17 +802,17 @@
       const titleEl = dom.emptyState.querySelector('h3');
       const descEl = dom.emptyState.querySelector('p');
       if (totalCount === 0) {
-        if (titleEl) titleEl.textContent = 'No PGs or rooms listed yet';
-        if (descEl) descEl.textContent = 'Be the first landlord in your city to list a room for free.';
+        if (titleEl) titleEl.textContent = 'No PGs or rooms listed in Himachal yet';
+        if (descEl) descEl.textContent = 'Be the first landlord in your Himachal town to list a room for free.';
         dom.btnEmptyReset.textContent = 'List Your Property (Free)';
         dom.btnEmptyReset.dataset.mode = 'onboard';
-        dom.btnEmptyAllIndia.classList.add('hidden');
+        dom.btnEmptyAllHp.classList.add('hidden');
       } else {
         if (titleEl) titleEl.textContent = 'No rooms found within this area or filter';
-        if (descEl) descEl.textContent = 'Try expanding your radius to All India, raising your budget, or listing a room here.';
+        if (descEl) descEl.textContent = 'Try expanding your radius to All Himachal, raising your budget, or listing a room here.';
         dom.btnEmptyReset.textContent = 'Reset Filters';
         dom.btnEmptyReset.dataset.mode = 'reset';
-        dom.btnEmptyAllIndia.classList.toggle('hidden', appState.filters.radiusKm === 'all');
+        dom.btnEmptyAllHp.classList.toggle('hidden', appState.filters.radiusKm === 'all');
       }
       dom.emptyState.classList.remove('hidden');
       return;
@@ -864,7 +868,7 @@
         const cleanPhone = (item.ownerPhone || '').replace(/\D/g, '');
         const formattedPhone = cleanPhone.length === 10 ? `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : cleanPhone;
         const waText = encodeURIComponent(
-          `Namaste ${item.ownerName.split(' ')[0]}, I found "${item.title}" in ${item.area} on RoomSaathi (${formatINR(item.rent)}/mo). Is a bed/room available?`
+          `Namaste ${item.ownerName.split(' ')[0]}, I found "${item.title}" in ${item.area} on HimThikana (${formatINR(item.rent)}/mo). Is a bed/room available?`
         );
 
         const canDelete =
@@ -934,7 +938,7 @@
                   ${item.amenities.wifi ? 'Wi-Fi' : 'No Wi-Fi'}
                 </span>
                 <span class="amenity-tag ${item.amenities.heaterAllowed ? 'is-included' : ''}">
-                  ${item.amenities.heaterAllowed ? 'Heater/AC OK' : 'No Heater'}
+                  ${item.amenities.heaterAllowed ? 'Heater OK' : 'No Heater'}
                 </span>
               </div>
 
@@ -966,7 +970,7 @@
   }
 
   /* =========================================================================
-   * 6. PAN-INDIA & WORLD LEAFLET MAP
+   * 6. HIMACHAL PRADESH LEAFLET MAP
    * ========================================================================= */
   function initMap() {
     if (typeof L === 'undefined') {
@@ -982,9 +986,9 @@
 
     const map = L.map(dom.mapBox, {
       zoomControl: true,
-      minZoom: 2,
-      worldCopyJump: true
-    }).setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_CENTER.zoom);
+      minZoom: 5,
+      worldCopyJump: false
+    }).setView([HIMACHAL_CENTER.lat, HIMACHAL_CENTER.lng], HIMACHAL_CENTER.zoom);
 
     const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -1044,24 +1048,25 @@
     dom.btnLayerSatellite.classList.toggle('active', mode === 'satellite');
   }
 
-  async function geocodePlace(query, preferIndia = true) {
+  async function geocodePlace(query, preferHimachal = true) {
     const q = (query || '').trim();
     if (!q) return null;
-    const countryParam = preferIndia ? '&countrycodes=in' : '';
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1${countryParam}&q=${encodeURIComponent(q)}`,
-      { headers: { Accept: 'application/json' } }
-    );
-    if (!res.ok) throw new Error('Geocoder unavailable');
-    let results = await res.json();
-    if ((!results || results.length === 0) && preferIndia) {
-      // Retry globally if not found with India filter
-      const globalRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
+
+    const searchQueries = preferHimachal && !/himachal/i.test(q)
+      ? [`${q}, Himachal Pradesh, India`, q]
+      : [q];
+
+    let results = [];
+    for (const candidate of searchQueries) {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(candidate)}`,
         { headers: { Accept: 'application/json' } }
       );
-      if (globalRes.ok) results = await globalRes.json();
+      if (!res.ok) throw new Error('Geocoder unavailable');
+      results = await res.json();
+      if (results && results.length > 0) break;
     }
+
     if (!results || results.length === 0) return null;
     const place = results[0];
     return {
@@ -1071,10 +1076,31 @@
     };
   }
 
+  function clearHubHighlights() {
+    if (!dom.hpHubChips) return;
+    dom.hpHubChips.forEach((chip) => chip.classList.remove('is-active-hub'));
+  }
+
+  function selectReferencePlace({ type, name, lat, lng, zoom = 13, activeHubEl = null }) {
+    appState.referencePoint = { type, name, lat, lng };
+    clearHubHighlights();
+    if (activeHubEl) activeHubEl.classList.add('is-active-hub');
+    dom.citySearchInput.value = name;
+    if (dom.worldSearchInput) dom.worldSearchInput.value = name;
+    dom.btnLiveGps.classList.remove('gps-active');
+    dom.gpsBtnLabel.textContent = 'Detect My Location';
+    dom.locationStatus.classList.remove('is-error');
+    dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(name)}</strong>`;
+    if (appState.mapInstance) {
+      appState.mapInstance.setView([lat, lng], zoom, { animate: true });
+    }
+    refreshView();
+  }
+
   async function searchCityOrPlace(query, sourceBtn = null) {
     const q = (query || '').trim();
     if (!q) {
-      showToast('Enter your city, college, or area name.', 'error');
+      showToast('Enter a Himachal town, college, or area name.', 'error');
       return;
     }
     const prevLabel = sourceBtn ? sourceBtn.textContent : '';
@@ -1085,20 +1111,10 @@
     try {
       const hit = await geocodePlace(q, true);
       if (!hit) {
-        showToast(`Could not find "${q}". Try adding city or state name.`, 'error');
+        showToast(`Could not find "${q}" in Himachal. Try town + district name.`, 'error');
         return;
       }
-      appState.referencePoint = { type: 'search', name: hit.name, lat: hit.lat, lng: hit.lng };
-      dom.citySearchInput.value = hit.name;
-      dom.worldSearchInput.value = hit.name;
-      dom.btnLiveGps.classList.remove('gps-active');
-      dom.gpsBtnLabel.textContent = 'Detect My Location';
-      dom.locationStatus.classList.remove('is-error');
-      dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(hit.name)}</strong>`;
-      if (appState.mapInstance) {
-        appState.mapInstance.setView([hit.lat, hit.lng], 13, { animate: true });
-      }
-      refreshView();
+      selectReferencePlace({ type: 'search', name: hit.name, lat: hit.lat, lng: hit.lng });
       showToast(`Location set to ${hit.name}`, 'success');
     } catch {
       showToast('Could not search location (check internet connection).', 'error');
@@ -1113,14 +1129,14 @@
   function initOwnerPickerMap() {
     if (typeof L === 'undefined' || !dom.ownerPickerMap) return;
     if (!appState.ownerPickerMap) {
-      const startLat = appState.referencePoint.type !== 'none' ? appState.referencePoint.lat : INDIA_CENTER.lat;
-      const startLng = appState.referencePoint.type !== 'none' ? appState.referencePoint.lng : INDIA_CENTER.lng;
-      const startZoom = appState.referencePoint.type !== 'none' ? 12 : INDIA_CENTER.zoom;
+      const startLat = appState.referencePoint.type !== 'none' ? appState.referencePoint.lat : HIMACHAL_CENTER.lat;
+      const startLng = appState.referencePoint.type !== 'none' ? appState.referencePoint.lng : HIMACHAL_CENTER.lng;
+      const startZoom = appState.referencePoint.type !== 'none' ? 12 : HIMACHAL_CENTER.zoom;
 
       const picker = L.map(dom.ownerPickerMap, {
         zoomControl: true,
-        minZoom: 2,
-        worldCopyJump: true
+        minZoom: 5,
+        worldCopyJump: false
       }).setView([startLat, startLng], startZoom);
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -1236,6 +1252,7 @@
         };
         dom.btnLiveGps.disabled = false;
         dom.gpsBtnLabel.textContent = 'GPS Active';
+        clearHubHighlights();
         dom.btnLiveGps.classList.add('gps-active');
         dom.locationStatus.classList.remove('is-error');
         dom.locationStatus.innerHTML = `Showing rooms near your live GPS (<code>${latitude.toFixed(4)}, ${longitude.toFixed(4)}</code>)`;
@@ -1255,7 +1272,7 @@
           dom.locationStatus.classList.add('is-error');
           showToast(`${reason} Enter your city above.`, 'error');
         } else if (appState.referencePoint.type === 'none') {
-          dom.locationStatus.textContent = 'Enter your city / college above or tap Detect My Location to see nearby stays';
+          dom.locationStatus.textContent = 'Pick a Himachal hub below, search your campus, or tap Detect My Location';
         }
       },
       { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
@@ -1295,8 +1312,9 @@
       radiusKm: appState.referencePoint.type !== 'none' ? 25 : 'all',
       gender: 'all',
       roomType: 'all',
-      maxRent: 25000,
+      maxRent: 18000,
       geyser: false,
+      heaterAllowed: false,
       mess: false,
       wifi: false,
       availableOnly: false,
@@ -1313,9 +1331,10 @@
     dom.roomTypeFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.value === 'all');
     });
-    dom.maxRentSlider.value = '25000';
-    dom.maxRentDisplay.textContent = formatINR(25000);
+    dom.maxRentSlider.value = '18000';
+    dom.maxRentDisplay.textContent = formatINR(18000);
     dom.toggleGeyser.checked = false;
+    dom.toggleHeater.checked = false;
     dom.toggleMess.checked = false;
     dom.toggleWifi.checked = false;
     dom.toggleAvailable.checked = false;
@@ -1432,16 +1451,14 @@
     renderOwnerPhotoPreviews();
     document.getElementById('owner-beds').value = '2';
     document.getElementById('owner-electricity').value = 'Sub-meter actuals';
-    document.getElementById('owner-gate-rule').value = '10:00 PM Gate · Room heater/cooler allowed';
+    document.getElementById('owner-gate-rule').value = '9:30 PM Gate · Room heater allowed';
     document.getElementById('owner-geyser').checked = true;
     document.getElementById('owner-wifi').checked = true;
+    document.getElementById('owner-heater').checked = true;
     document.getElementById('owner-offmaps').checked = true;
     document.getElementById('owner-featured').checked = false;
 
-    appState.referencePoint = { type: 'pin', name: savedArea, lat: savedLat, lng: savedLng };
-    dom.citySearchInput.value = savedArea;
-    dom.locationStatus.classList.remove('is-error');
-    dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(savedArea)}</strong>`;
+    selectReferencePlace({ type: 'pin', name: savedArea, lat: savedLat, lng: savedLng });
 
     resetAllFilters();
     appState.highlightedId = newListing.id;
@@ -1575,7 +1592,7 @@
       appState.pendingOtp = null;
       appState.pendingLoginDraft = null;
       await syncAuthScreen();
-      showToast(`Welcome to RoomSaathi, ${user.name.split(/\s+/)[0]}!`, 'success');
+      showToast(`Welcome to HimThikana, ${user.name.split(/\s+/)[0]}!`, 'success');
     });
 
     dom.btnLogout.addEventListener('click', () => {
@@ -1612,7 +1629,7 @@
       if (appState.referencePoint.type !== 'none' && appState.mapInstance) {
         appState.mapInstance.setView([appState.referencePoint.lat, appState.referencePoint.lng], 13, { animate: true });
       } else if (appState.mapInstance) {
-        appState.mapInstance.setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_CENTER.zoom, { animate: true });
+        appState.mapInstance.setView([HIMACHAL_CENTER.lat, HIMACHAL_CENTER.lng], HIMACHAL_CENTER.zoom, { animate: true });
       }
     });
 
@@ -1669,6 +1686,17 @@
       if (!hasVal && appState.parsedIntent) clearSmartSearch();
     });
     dom.btnClearSearch.addEventListener('click', clearSmartSearch);
+    dom.hpHubChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const hub = chip.dataset.hub;
+        const lat = parseFloat(chip.dataset.lat);
+        const lng = parseFloat(chip.dataset.lng);
+        if (!hub || Number.isNaN(lat) || Number.isNaN(lng)) return;
+        selectReferencePlace({ type: 'search', name: hub, lat, lng, zoom: 13, activeHubEl: chip });
+        showToast(`Showing stays near ${hub}`, 'success');
+      });
+    });
+
     dom.quickQueryChips.forEach((chip) => {
       chip.addEventListener('click', () => applySmartSearch(chip.dataset.query));
     });
@@ -1706,6 +1734,7 @@
 
     [
       [dom.toggleGeyser, 'geyser'],
+      [dom.toggleHeater, 'heaterAllowed'],
       [dom.toggleMess, 'mess'],
       [dom.toggleWifi, 'wifi'],
       [dom.toggleAvailable, 'availableOnly'],
@@ -1727,7 +1756,7 @@
         resetAllFilters();
       }
     });
-    dom.btnEmptyAllIndia.addEventListener('click', () => setRadiusFilter('all'));
+    dom.btnEmptyAllHp.addEventListener('click', () => setRadiusFilter('all'));
 
     dom.btnToggleMap.addEventListener('click', () => {
       appState.showMap = !appState.showMap;
