@@ -200,7 +200,7 @@ Deno.serve(async (req: Request) => {
           ok: false,
           smsConfigured: false,
           code: "SMS_PROVIDER_REQUIRED",
-          error: "SMS OTP gateway not configured yet. Verify using Real Email OTP below or add an SMS API key in Supabase Secrets.",
+          error: "SMS OTP gateway is not connected yet. Add FAST2SMS_API_KEY, TWOFACTOR_API_KEY, MSG91_AUTH_KEY, or TWILIO credentials in Supabase Edge Function Secrets to enable real SMS OTPs.",
         });
       }
 

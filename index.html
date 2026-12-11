@@ -65,26 +65,6 @@
           </div>
         </div>
 
-        <div id="email-otp-fallback" class="otp-step hidden">
-          <div class="sms-setup-notice" role="status">
-            <strong>SMS gateway setup pending</strong> — verify your valid mobile right now using a real 6-digit Email OTP.
-          </div>
-          <div class="form-field">
-            <label for="login-email" class="field-label">Email Address for Real OTP</label>
-            <div class="email-otp-row">
-              <input type="email" id="login-email" class="text-input" placeholder="you@gmail.com" autocomplete="email" />
-              <button type="button" id="btn-send-email-otp" class="btn btn-secondary btn-sm nowrap-btn">Send Email OTP</button>
-            </div>
-          </div>
-          <div id="email-otp-verify-box" class="form-field hidden">
-            <label for="login-email-otp" class="field-label">6-Digit Email OTP</label>
-            <div class="email-otp-row">
-              <input type="text" id="login-email-otp" class="text-input otp-input" placeholder="000000" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
-              <button type="button" id="btn-verify-email-otp" class="btn btn-primary btn-sm nowrap-btn">Verify &amp; Sign In</button>
-            </div>
-          </div>
-        </div>
-
         <div id="login-error" class="form-error hidden" role="alert"></div>
 
         <div class="login-actions">

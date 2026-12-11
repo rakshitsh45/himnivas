@@ -316,26 +316,14 @@
       }
     },
 
-    loginUser({ name, phone, sessionToken = '', email = '', authJwt = '' }) {
+    loginUser({ name, phone, sessionToken = '' }) {
       const user = {
         name: name.trim(),
         phone: phone.trim(),
         sessionToken: sessionToken || '',
-        email: email || '',
         verifiedAt: Date.now()
       };
       localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(user));
-      const cloud = this.getCloudConfig();
-      if (cloud.configured && authJwt) {
-        fetch(`${cloud.url}/rest/v1/rpc/register_student_login`, {
-          method: 'POST',
-          headers: {
-            ...this.supabaseHeaders(),
-            Authorization: `Bearer ${authJwt}`
-          },
-          body: JSON.stringify({ p_name: user.name, p_phone: user.phone })
-        }).catch(() => {});
-      }
       return user;
     },
 
@@ -533,12 +521,6 @@
     dom.otpStep = document.getElementById('otp-step');
     dom.otpStatusBanner = document.getElementById('otp-status-banner');
     dom.loginOtp = document.getElementById('login-otp');
-    dom.emailOtpFallback = document.getElementById('email-otp-fallback');
-    dom.loginEmail = document.getElementById('login-email');
-    dom.btnSendEmailOtp = document.getElementById('btn-send-email-otp');
-    dom.emailOtpVerifyBox = document.getElementById('email-otp-verify-box');
-    dom.loginEmailOtp = document.getElementById('login-email-otp');
-    dom.btnVerifyEmailOtp = document.getElementById('btn-verify-email-otp');
     dom.loginError = document.getElementById('login-error');
     dom.btnSendOtp = document.getElementById('btn-send-otp');
     dom.btnVerifyOtp = document.getElementById('btn-verify-otp');
@@ -1829,14 +1811,11 @@
     dom.loginName.readOnly = false;
     dom.loginPhone.readOnly = false;
     dom.loginOtp.value = '';
-    if (dom.loginEmailOtp) dom.loginEmailOtp.value = '';
     if (dom.phoneValidationHint) {
       dom.phoneValidationHint.textContent = '';
       dom.phoneValidationHint.className = 'phone-validation-hint hidden';
     }
     dom.otpStep.classList.add('hidden');
-    if (dom.emailOtpFallback) dom.emailOtpFallback.classList.add('hidden');
-    if (dom.emailOtpVerifyBox) dom.emailOtpVerifyBox.classList.add('hidden');
     dom.loginError.classList.add('hidden');
     dom.btnSendOtp.classList.remove('hidden');
     dom.btnSendOtp.disabled = false;
@@ -1914,32 +1893,16 @@
       });
       const data = await res.json().catch(() => ({}));
 
-      if (data && data.code === 'SMS_PROVIDER_REQUIRED') {
-        appState.pendingOtp = 'email_fallback';
-        appState.pendingLoginDraft = { name, phone };
-        dom.loginName.readOnly = true;
-        dom.loginPhone.readOnly = true;
-        dom.otpStep.classList.add('hidden');
-        dom.btnSendOtp.classList.add('hidden');
-        dom.btnVerifyOtp.classList.add('hidden');
-        dom.btnChangePhone.classList.remove('hidden');
-        if (dom.emailOtpFallback) dom.emailOtpFallback.classList.remove('hidden');
-        if (dom.loginEmail) dom.loginEmail.focus();
-        showToast('Mobile number validated. Verify with Email OTP below.');
-        return;
-      }
-
       if (!res.ok || !data.ok) {
         dom.btnSendOtp.disabled = false;
         dom.btnSendOtp.textContent = 'Send OTP';
-        return showLoginError(data.error || 'Could not send OTP. Please try again.');
+        return showLoginError(data.error || 'Could not send SMS OTP. Please try again.');
       }
 
       appState.pendingOtp = 'sms_server';
       appState.pendingLoginDraft = { name, phone };
       dom.loginName.readOnly = true;
       dom.loginPhone.readOnly = true;
-      if (dom.emailOtpFallback) dom.emailOtpFallback.classList.add('hidden');
       dom.otpStatusBanner.innerHTML = `6-digit SMS OTP sent to <strong>${escapeHtml(data.maskedPhone || `+91 ******${phone.slice(-4)}`)}</strong> · Valid for 5 minutes.`;
       dom.otpStep.classList.remove('hidden');
       dom.btnSendOtp.classList.add('hidden');
@@ -1953,85 +1916,6 @@
       dom.btnSendOtp.disabled = false;
       dom.btnSendOtp.textContent = 'Send OTP';
       showLoginError('Network error while requesting OTP. Check your internet connection.');
-    }
-  }
-
-  async function sendEmailOtpFlow() {
-    dom.loginError.classList.add('hidden');
-    if (!appState.pendingLoginDraft) return showLoginError('Enter your name and mobile number first.');
-    const email = (dom.loginEmail ? dom.loginEmail.value : '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return showLoginError('Please enter a valid email address to receive the 6-digit OTP.');
-    }
-
-    const cloud = DataService.getCloudConfig();
-    dom.btnSendEmailOtp.disabled = true;
-    dom.btnSendEmailOtp.textContent = 'Sending...';
-    try {
-      const res = await fetch(`${cloud.url}/auth/v1/otp`, {
-        method: 'POST',
-        headers: {
-          apikey: cloud.key,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email, create_user: true })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return showLoginError(data.msg || data.error_description || 'Could not send Email OTP. Try again shortly.');
-      }
-      dom.emailOtpVerifyBox.classList.remove('hidden');
-      dom.loginEmailOtp.value = '';
-      dom.loginEmailOtp.focus();
-      showToast(`6-digit OTP sent to ${email}`, 'success');
-    } catch {
-      showLoginError('Network error while sending Email OTP.');
-    } finally {
-      dom.btnSendEmailOtp.disabled = false;
-      dom.btnSendEmailOtp.textContent = 'Resend Email OTP';
-    }
-  }
-
-  async function verifyEmailOtpFlow() {
-    dom.loginError.classList.add('hidden');
-    if (!appState.pendingLoginDraft) return;
-    const email = (dom.loginEmail ? dom.loginEmail.value : '').trim().toLowerCase();
-    const token = (dom.loginEmailOtp ? dom.loginEmailOtp.value : '').replace(/\D/g, '');
-    if (!/^\d{6}$/.test(token)) {
-      return showLoginError('Enter the 6-digit OTP sent to your email.');
-    }
-
-    const cloud = DataService.getCloudConfig();
-    dom.btnVerifyEmailOtp.disabled = true;
-    dom.btnVerifyEmailOtp.textContent = 'Verifying...';
-    try {
-      const res = await fetch(`${cloud.url}/auth/v1/verify`, {
-        method: 'POST',
-        headers: {
-          apikey: cloud.key,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email, token, type: 'email' })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.access_token) {
-        return showLoginError(data.msg || data.error_description || 'Invalid or expired Email OTP.');
-      }
-
-      const user = DataService.loginUser({
-        ...appState.pendingLoginDraft,
-        email,
-        authJwt: data.access_token
-      });
-      appState.pendingOtp = null;
-      appState.pendingLoginDraft = null;
-      await syncAuthScreen();
-      showToast(`Welcome to HimNivas, ${user.name.split(/\s+/)[0]}!`, 'success');
-    } catch {
-      showLoginError('Network error while verifying Email OTP.');
-    } finally {
-      dom.btnVerifyEmailOtp.disabled = false;
-      dom.btnVerifyEmailOtp.textContent = 'Verify & Sign In';
     }
   }
 
@@ -2063,17 +1947,11 @@
     dom.btnSendOtp.addEventListener('click', sendOtpFlow);
     dom.btnResendOtp.addEventListener('click', sendOtpFlow);
     dom.btnChangePhone.addEventListener('click', resetLoginToPhoneStep);
-    if (dom.btnSendEmailOtp) dom.btnSendEmailOtp.addEventListener('click', sendEmailOtpFlow);
-    if (dom.btnVerifyEmailOtp) dom.btnVerifyEmailOtp.addEventListener('click', verifyEmailOtpFlow);
 
     dom.loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!appState.pendingOtp) {
         sendOtpFlow();
-        return;
-      }
-      if (appState.pendingOtp === 'email_fallback') {
-        verifyEmailOtpFlow();
         return;
       }
       dom.loginError.classList.add('hidden');
