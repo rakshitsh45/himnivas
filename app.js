@@ -212,11 +212,14 @@
     async loadPricingConfig() {
       const cloud = this.getCloudConfig();
       if (!cloud.configured) return null;
+      const user = this.getAuthUser();
+      const p_phone = user && user.phone !== 'guest' ? user.phone : '';
+      const p_session_token = user && user.sessionToken ? user.sessionToken : '';
       try {
         const res = await fetch(`${cloud.url}/rest/v1/rpc/get_listing_pricing_config`, {
           method: 'POST',
           headers: this.supabaseHeaders(),
-          body: '{}'
+          body: JSON.stringify({ p_phone, p_session_token })
         });
         if (!res.ok) return null;
         return await res.json();
@@ -2046,7 +2049,7 @@
     });
 
     if (dom.ownerPlanSection) {
-      dom.ownerPlanSection.classList.toggle('hidden', p.listingFeeEnabled === false);
+      dom.ownerPlanSection.classList.toggle('hidden', p.listingFeeEnabled === false || p.isFounderBypass === true);
     }
 
     if (dom.couponLiveHint) {
@@ -2064,7 +2067,9 @@
     }
 
     if (dom.btnOwnerSubmit) {
-      if (p.listingFeeEnabled === false) {
+      if (p.isFounderBypass === true) {
+        dom.btnOwnerSubmit.textContent = 'Publish Starter Listing (Founder Free)';
+      } else if (p.listingFeeEnabled === false) {
         dom.btnOwnerSubmit.textContent = 'Publish Listing Now';
       } else if (appState.appliedCoupon) {
         dom.btnOwnerSubmit.textContent = `Publish Free (${appState.appliedCoupon.freeMonths} Months Offer!)`;
@@ -2290,17 +2295,18 @@
     };
 
     const feeEnabled = appState.pricing?.listingFeeEnabled !== false;
-    if (!feeEnabled || appState.appliedCoupon) {
+    const isFounderBypass = appState.pricing?.isFounderBypass === true;
+    if (!feeEnabled || isFounderBypass || appState.appliedCoupon) {
       const btn = dom.btnOwnerSubmit || dom.ownerForm.querySelector('button[type="submit"]');
       const prevLabel = btn ? btn.textContent : 'Publish Listing Now';
       try {
         await finalizeOwnerListingPublish(
           newListing,
           {
-            planType: appState.appliedCoupon ? 'coupon_free_2m' : 'free',
-            couponCode: appState.appliedCoupon ? appState.appliedCoupon.code : '',
-            paymentMethod: appState.appliedCoupon ? 'coupon' : 'free',
-            paymentRef: appState.appliedCoupon ? appState.appliedCoupon.code : ''
+            planType: isFounderBypass ? 'free' : appState.appliedCoupon ? 'coupon_free_2m' : 'free',
+            couponCode: !isFounderBypass && appState.appliedCoupon ? appState.appliedCoupon.code : '',
+            paymentMethod: isFounderBypass ? 'founder_free' : appState.appliedCoupon ? 'coupon' : 'free',
+            paymentRef: !isFounderBypass && appState.appliedCoupon ? appState.appliedCoupon.code : ''
           },
           btn,
           prevLabel
@@ -2493,6 +2499,7 @@
     }
 
     await DataService.syncFromServer();
+    await refreshPricingConfig();
     updateSavedChipLabel();
     refreshView();
     applyDeepLinkListing();

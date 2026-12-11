@@ -966,7 +966,12 @@ create index if not exists idx_listing_payments_listing_id on public.listing_pay
 create index if not exists idx_listing_payments_created_at on public.listing_payments (created_at desc);
 create index if not exists idx_coupon_redemptions_coupon_code on public.coupon_redemptions (coupon_code);
 
-create or replace function public.get_listing_pricing_config()
+drop function if exists public.get_listing_pricing_config();
+
+create or replace function public.get_listing_pricing_config(
+  p_phone text default '',
+  p_session_token text default ''
+)
 returns jsonb
 language plpgsql
 security definer
@@ -975,12 +980,15 @@ as $$
 declare
   v_cfg public.platform_settings%rowtype;
   v_coupon public.coupons%rowtype;
+  v_founder boolean := false;
 begin
   select * into v_cfg from public.platform_settings where id = 'default';
   select * into v_coupon from public.coupons where code = 'HIMFREE25' and is_active = true;
+  v_founder := public.verify_admin_session(p_phone, p_session_token);
 
   return jsonb_build_object(
     'listingFeeEnabled', coalesce(v_cfg.listing_fee_enabled, true),
+    'isFounderBypass', v_founder,
     'oneTimePriceInr', coalesce(v_cfg.one_time_price_inr, 99),
     'monthlyPriceInr', coalesce(v_cfg.monthly_price_inr, 69),
     'upiId', coalesce(v_cfg.upi_id, ''),
@@ -994,7 +1002,7 @@ begin
 end;
 $$;
 
-grant execute on function public.get_listing_pricing_config() to anon, authenticated;
+grant execute on function public.get_listing_pricing_config(text, text) to anon, authenticated;
 
 create or replace function public.validate_listing_coupon(p_code text, p_phone text default '')
 returns jsonb
@@ -1092,6 +1100,7 @@ declare
   v_cfg public.platform_settings%rowtype;
   v_auto_approve boolean := true;
   v_fee_enabled boolean := true;
+  v_is_admin boolean := false;
   v_coupon_code text := upper(trim(coalesce(p_coupon_code, '')));
   v_coupon public.coupons%rowtype;
   v_plan text := coalesce(nullif(trim(p_plan_type), ''), 'one_time_99');
@@ -1118,13 +1127,14 @@ begin
   select * into v_cfg from public.platform_settings where id = 'default';
   v_auto_approve := coalesce(v_cfg.auto_approve_listings, true);
   v_fee_enabled := coalesce(v_cfg.listing_fee_enabled, true);
+  v_is_admin := public.verify_admin_session(v_creator_clean, p_session_token);
 
-  if not v_fee_enabled then
+  if not v_fee_enabled or v_is_admin then
     v_plan := 'free';
     v_amount := 0;
-    v_method := 'free';
+    v_method := case when v_is_admin then 'founder_free' else 'free' end;
     v_pay_status := 'paid';
-    v_list_status := case when v_auto_approve then 'approved' else 'pending' end;
+    v_list_status := case when v_is_admin or v_auto_approve then 'approved' else 'pending' end;
   elsif v_coupon_code <> '' then
     select * into v_coupon from public.coupons where code = v_coupon_code for update;
     if not found or not v_coupon.is_active then
