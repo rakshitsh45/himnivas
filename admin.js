@@ -575,8 +575,9 @@
               </p>
               <p class="admin-item-submeta">Joined: ${escapeHtml(formatDate(u.createdAt))} · Last Login: ${escapeHtml(formatDate(u.lastLoginAt))}</p>
             </div>
-            <div class="admin-badge-row">
+            <div class="admin-badge-row" style="align-items:center;">
               ${roleBadge}
+              ${!u.isAdmin ? `<button type="button" class="btn btn-danger-outline btn-sm" data-user-delete="${escapeHtml(u.phone)}">Remove User</button>` : ''}
             </div>
           </div>
         </article>
@@ -780,6 +781,14 @@
     dom.usersList = document.getElementById('admin-users-list');
 
     dom.poisList = document.getElementById('admin-pois-list');
+    dom.adminPoiForm = document.getElementById('admin-poi-form');
+    dom.adminPoiName = document.getElementById('admin-poi-name');
+    dom.adminPoiCat = document.getElementById('admin-poi-cat');
+    dom.adminPoiPlace = document.getElementById('admin-poi-place');
+    dom.adminPoiLat = document.getElementById('admin-poi-lat');
+    dom.adminPoiLng = document.getElementById('admin-poi-lng');
+    dom.btnAdminPoiGeocode = document.getElementById('btn-admin-poi-geocode');
+    dom.btnAdminAddPoi = document.getElementById('btn-admin-add-poi');
     dom.leadsList = document.getElementById('admin-leads-list');
 
     dom.editModal = document.getElementById('admin-edit-modal');
@@ -889,6 +898,89 @@
       if (!btn) return;
       handleListingAction(btn.dataset.action, btn.dataset.id);
     });
+
+    if (dom.usersList) {
+      dom.usersList.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-user-delete]');
+        if (!btn || !state.authUser) return;
+        const targetPhone = btn.dataset.userDelete;
+        if (!window.confirm(`Remove user account +91 ${targetPhone}?`)) return;
+        try {
+          const res = await callRpc('admin_delete_user', {
+            p_phone: state.authUser.phone,
+            p_session_token: state.authUser.sessionToken,
+            p_target_phone: targetPhone
+          });
+          if (!res.ok) throw new Error(res.error || 'Could not remove user');
+          showToast(`Removed user +91 ${targetPhone}`, 'success');
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message || 'Could not remove user', 'error');
+        }
+      });
+    }
+
+    if (dom.btnAdminPoiGeocode) {
+      dom.btnAdminPoiGeocode.addEventListener('click', async () => {
+        const q = (dom.adminPoiPlace?.value || '').trim();
+        if (!q) return showToast('Enter Himachal town name first.', 'error');
+        dom.btnAdminPoiGeocode.disabled = true;
+        dom.btnAdminPoiGeocode.textContent = '...';
+        try {
+          const hpQuery = /himachal|hp\b/i.test(q) ? q : `${q}, Himachal Pradesh, India`;
+          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=3&countrycodes=in&q=${encodeURIComponent(hpQuery)}`);
+          const hits = await res.json().catch(() => []);
+          const hit = Array.isArray(hits) ? hits.find((h) => Number(h.lat) >= 30.25 && Number(h.lat) <= 33.45 && Number(h.lon) >= 75.45 && Number(h.lon) <= 79.15) : null;
+          if (!hit) {
+            showToast('Could not find inside Himachal Pradesh — enter coordinates manually.', 'error');
+          } else {
+            dom.adminPoiLat.value = Number(hit.lat).toFixed(5);
+            dom.adminPoiLng.value = Number(hit.lon).toFixed(5);
+            showToast(`Coordinates found: ${dom.adminPoiLat.value}, ${dom.adminPoiLng.value}`, 'success');
+          }
+        } catch {
+          showToast('Geocode lookup failed — enter coordinates manually.', 'error');
+        } finally {
+          dom.btnAdminPoiGeocode.disabled = false;
+          dom.btnAdminPoiGeocode.textContent = 'Find Coords';
+        }
+      });
+    }
+
+    if (dom.adminPoiForm) {
+      dom.adminPoiForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!state.authUser) return;
+        const name = dom.adminPoiName.value.trim();
+        const cat = dom.adminPoiCat.value;
+        const place = dom.adminPoiPlace.value.trim();
+        const lat = Number(dom.adminPoiLat.value);
+        const lng = Number(dom.adminPoiLng.value);
+        if (name.length < 3 || place.length < 2) return showToast('Enter valid name and town.', 'error');
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return showToast('Enter valid coordinates or click Find Coords.', 'error');
+
+        dom.btnAdminAddPoi.disabled = true;
+        try {
+          const res = await callRpc('admin_add_poi', {
+            p_phone: state.authUser.phone,
+            p_session_token: state.authUser.sessionToken,
+            p_name: name,
+            p_cat: cat,
+            p_place: place,
+            p_lat: lat,
+            p_lng: lng
+          });
+          if (!res.ok) throw new Error(res.error || 'Could not add pin');
+          dom.adminPoiForm.reset();
+          showToast(`Added "${name}" to Himachal map!`, 'success');
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message || 'Could not add map pin', 'error');
+        } finally {
+          dom.btnAdminAddPoi.disabled = false;
+        }
+      });
+    }
 
     dom.poisList.addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-poi-delete]');

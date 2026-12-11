@@ -2207,6 +2207,11 @@ input[type='range'] {
   .header-area-tag {
     display: none;
   }
+  #btn-go-admin {
+    padding: 5px 10px;
+    font-size: 0.72rem;
+    min-height: 30px;
+  }
 }
 
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */

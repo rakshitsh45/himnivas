@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
   <link rel="stylesheet" href="./theme.css?v=10" />
 </head>
 <body>
@@ -111,6 +111,22 @@
     </header>
 
     <main class="admin-main container">
+      <!-- Website Portals & Quick Navigation -->
+      <section class="admin-control-banner" aria-label="Website Portals Navigation">
+        <div>
+          <strong class="admin-control-title">All Website Portals &amp; Pages</strong>
+          <p class="muted">Jump straight to any HimNivas portal from here.</p>
+        </div>
+        <div class="admin-control-actions">
+          <a href="./" class="btn btn-secondary btn-sm" style="text-decoration:none;">Browse PGs (Student)</a>
+          <a href="./?tab=onboard" class="btn btn-primary btn-sm" style="text-decoration:none;">+ Add PG (Founder Free)</a>
+          <a href="./about.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">About</a>
+          <a href="./contact.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">Contact</a>
+          <a href="./privacy.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">Privacy</a>
+          <a href="./terms.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">Terms</a>
+        </div>
+      </section>
+
       <!-- Auto-Approve Banner -->
       <section class="admin-control-banner" aria-label="Auto approval settings">
         <div>
@@ -274,6 +290,43 @@
 
       <!-- TAB: COMMUNITY MAP PINS -->
       <section id="admin-tab-pois" class="admin-tab-panel hidden">
+        <article class="admin-item-card" style="margin-bottom:16px;">
+          <h2 class="admin-section-heading" style="margin-bottom:10px;">Add Coaching, Library or Institute Pin to Himachal Map</h2>
+          <form id="admin-poi-form" class="contact-form-grid">
+            <div class="form-field">
+              <label for="admin-poi-name" class="field-label">Institute / Coaching / Library Name *</label>
+              <input type="text" id="admin-poi-name" class="text-input" placeholder="e.g. Chamba Central Study Library" maxlength="80" required />
+            </div>
+            <div class="form-field">
+              <label for="admin-poi-cat" class="field-label">Category *</label>
+              <select id="admin-poi-cat" class="select-input">
+                <option value="coaching">Private Coaching / Academy</option>
+                <option value="library">Library / Study Hall</option>
+                <option value="college">College / ITI / Polytechnic</option>
+                <option value="university">University / Campus</option>
+                <option value="organisation">Organisation / Govt Office</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="admin-poi-place" class="field-label">Himachal Town / Place *</label>
+              <div class="email-otp-row">
+                <input type="text" id="admin-poi-place" class="text-input" placeholder="e.g. Chamba, Himachal Pradesh" maxlength="80" required />
+                <button type="button" id="btn-admin-poi-geocode" class="btn btn-secondary btn-sm nowrap-btn">Find Coords</button>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="field-label">Latitude &amp; Longitude (HP) *</label>
+              <div class="email-otp-row">
+                <input type="number" id="admin-poi-lat" class="text-input" placeholder="Lat (32.5534)" step="0.00001" required />
+                <input type="number" id="admin-poi-lng" class="text-input" placeholder="Lng (76.1258)" step="0.00001" required />
+              </div>
+            </div>
+            <div class="contact-field-full">
+              <button type="submit" id="btn-admin-add-poi" class="btn btn-primary btn-sm">Add Pin to Live Map</button>
+            </div>
+          </form>
+        </article>
+
         <div class="admin-toolbar">
           <h2 class="admin-section-heading">User-Submitted Coaching Centres, Libraries &amp; Institutes</h2>
         </div>
@@ -323,6 +376,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=3"></script>
+  <script src="./admin.js?v=4"></script>
 </body>
 </html>

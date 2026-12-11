@@ -1435,3 +1435,83 @@ end;
 $$;
 
 grant execute on function public.renew_listing_with_payment(text, text, text, text, text) to anon, authenticated;
+
+create or replace function public.admin_add_poi(
+  p_phone text,
+  p_session_token text,
+  p_name text,
+  p_cat text,
+  p_place text,
+  p_lat double precision,
+  p_lng double precision
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_cat text := lower(trim(coalesce(p_cat, '')));
+  v_name text := trim(coalesce(p_name, ''));
+  v_place text := trim(coalesce(p_place, ''));
+  v_id text := 'hp-admin-' || floor(extract(epoch from now()) * 1000)::bigint::text;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if length(v_name) < 3 then
+    return jsonb_build_object('ok', false, 'error', 'Enter a valid name (min 3 characters).');
+  end if;
+
+  if v_cat not in ('university', 'college', 'coaching', 'library', 'organisation') then
+    return jsonb_build_object('ok', false, 'error', 'Invalid category.');
+  end if;
+
+  if p_lat < 30.25 or p_lat > 33.45 or p_lng < 75.45 or p_lng > 79.15 then
+    return jsonb_build_object('ok', false, 'error', 'Coordinates must be inside Himachal Pradesh.');
+  end if;
+
+  insert into public.hp_community_pois (id, name, cat, place, lat, lng, submitted_by_phone)
+  values (v_id, v_name, v_cat, v_place, round(p_lat::numeric, 5)::double precision, round(p_lng::numeric, 5)::double precision, v_clean);
+
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+grant execute on function public.admin_add_poi(text, text, text, text, text, double precision, double precision) to anon, authenticated;
+
+create or replace function public.admin_delete_user(
+  p_phone text,
+  p_session_token text,
+  p_target_phone text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_target text := regexp_replace(coalesce(p_target_phone, ''), '\D', '', 'g');
+  v_deleted integer := 0;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if exists (select 1 from public.users where phone = v_target and is_admin = true) then
+    return jsonb_build_object('ok', false, 'error', 'Cannot delete Founder Admin account.');
+  end if;
+
+  delete from public.users where phone = v_target;
+  get diagnostics v_deleted = row_count;
+  if v_deleted = 0 then
+    return jsonb_build_object('ok', false, 'error', 'User not found.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'deleted', true, 'phone', v_target);
+end;
+$$;
+
+grant execute on function public.admin_delete_user(text, text, text) to anon, authenticated;

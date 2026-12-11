@@ -746,6 +746,7 @@
     dom.btnCloseLogin = document.getElementById('btn-close-login');
     dom.btnResendOtp = document.getElementById('btn-resend-otp');
     dom.headerUserName = document.getElementById('header-user-name');
+    dom.btnGoAdmin = document.getElementById('btn-go-admin');
     dom.btnLogout = document.getElementById('btn-logout');
 
     dom.navTabs = document.querySelectorAll('.nav-tab');
@@ -2053,7 +2054,13 @@
   }
 
   function applyDeepLinkListing() {
-    const pgId = new URLSearchParams(window.location.search).get('pg');
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    if (tabParam === 'onboard') {
+      switchTab('onboard');
+      return;
+    }
+    const pgId = params.get('pg');
     if (!pgId) return;
     const match = DataService.getAllListings().find((l) => l.id === pgId);
     if (!match) return;
@@ -2084,6 +2091,9 @@
 
     if (dom.ownerPlanSection) {
       dom.ownerPlanSection.classList.toggle('hidden', p.listingFeeEnabled === false || p.isFounderBypass === true);
+    }
+    if (dom.btnGoAdmin) {
+      dom.btnGoAdmin.classList.toggle('hidden', p.isFounderBypass !== true);
     }
 
     if (dom.couponLiveHint) {
@@ -2622,10 +2632,16 @@
         const user = DataService.loginUser({
           name: data.name || appState.pendingLoginDraft.name,
           phone: data.phone || appState.pendingLoginDraft.phone,
-          sessionToken: data.sessionToken
+          sessionToken: data.sessionToken,
+          isAdmin: Boolean(data.isAdmin)
         });
         appState.pendingOtp = null;
         appState.pendingLoginDraft = null;
+        if (data.isAdmin) {
+          showToast('Welcome Founder! Opening Admin Portal...', 'success');
+          window.location.href = './admin.html';
+          return;
+        }
         await syncAuthScreen();
         showToast(`Welcome to HimNivas, ${user.name.split(/\s+/)[0]}!`, 'success');
       } catch {
