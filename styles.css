@@ -41,6 +41,8 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 body {
@@ -51,6 +53,8 @@ body {
   line-height: 1.5;
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 h1, h2, h3, h4 {
@@ -521,13 +525,16 @@ input[type='range'] {
 .hero-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  max-width: 100%;
   background: #ffffff;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   padding: 6px 14px;
   font-size: 0.76rem;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text-muted);
   box-shadow: var(--shadow-soft);
 }
@@ -537,6 +544,7 @@ input[type='range'] {
   height: 8px;
   border-radius: 50%;
   background: #10b981;
+  flex-shrink: 0;
 }
 
 .hero-title {
@@ -574,6 +582,7 @@ input[type='range'] {
 }
 
 .fsb-segment {
+  min-width: 0;
   padding: 8px 14px;
   border-radius: 16px;
   transition: background-color 0.15s ease;
@@ -735,6 +744,8 @@ input[type='range'] {
   padding: 4px 11px;
   font-size: 0.74rem;
   font-weight: 600;
+  max-width: 100%;
+  text-align: center;
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease;
 }
@@ -847,6 +858,8 @@ input[type='range'] {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card {
@@ -859,6 +872,7 @@ input[type='range'] {
 
 .results-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
@@ -1028,6 +1042,7 @@ input[type='range'] {
 
 .map-controls-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -2176,6 +2191,22 @@ input[type='range'] {
 
 .toast.toast-error {
   background: var(--danger);
+}
+
+@media (max-width: 639px) {
+  .free-student-pill {
+    display: none;
+  }
+  .header-inner {
+    gap: 8px;
+  }
+  .brand-group {
+    flex: 1;
+    min-width: 0;
+  }
+  .header-area-tag {
+    display: none;
+  }
 }
 
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */

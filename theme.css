@@ -151,7 +151,8 @@ img.brand-badge-square, .brand-logo-img {
 .hero-section {
   background: linear-gradient(180deg, var(--mist-100) 0%, var(--snow) 100%);
   position: relative;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .floating-search-bar {
