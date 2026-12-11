@@ -950,7 +950,7 @@ create table if not exists public.listing_payments (
   id text primary key,
   listing_id text not null references public.listings(id) on delete cascade,
   owner_phone text not null,
-  plan_type text not null check (plan_type in ('one_time_99', 'monthly_69', 'coupon_free_2m', 'free')),
+  plan_type text not null check (plan_type in ('initial_99', 'renewal_69', 'one_time_99', 'monthly_69', 'coupon_free_2m', 'free')),
   amount_inr integer not null default 0,
   coupon_code text not null default '',
   payment_method text not null default 'upi',
@@ -1084,7 +1084,7 @@ create or replace function public.create_listing_with_contact(
   p_note text,
   p_created_by_phone text default '',
   p_session_token text default '',
-  p_plan_type text default 'one_time_99',
+  p_plan_type text default 'initial_99',
   p_coupon_code text default '',
   p_payment_method text default 'upi',
   p_payment_ref text default ''
@@ -1103,7 +1103,7 @@ declare
   v_is_admin boolean := false;
   v_coupon_code text := upper(trim(coalesce(p_coupon_code, '')));
   v_coupon public.coupons%rowtype;
-  v_plan text := coalesce(nullif(trim(p_plan_type), ''), 'one_time_99');
+  v_plan text := 'initial_99';
   v_method text := lower(coalesce(nullif(trim(p_payment_method), ''), 'upi'));
   v_ref text := trim(coalesce(p_payment_ref, ''));
   v_amount integer := 0;
@@ -1159,15 +1159,13 @@ begin
     v_expires_at := now() + make_interval(months => v_coupon.free_months);
     v_list_status := case when v_auto_approve then 'approved' else 'pending' end;
   else
-    if v_plan not in ('one_time_99', 'monthly_69') then
-      raise exception 'Select a valid listing plan (₹99 One-Time or ₹69/Month).';
-    end if;
     if length(v_ref) < 6 then
       raise exception 'Please enter a valid UPI UTR / Payment Reference ID (min 6 characters).';
     end if;
 
-    v_amount := case when v_plan = 'monthly_69' then coalesce(v_cfg.monthly_price_inr, 69) else coalesce(v_cfg.one_time_price_inr, 99) end;
-    v_expires_at := case when v_plan = 'monthly_69' then now() + interval '30 days' else null end;
+    v_plan := 'initial_99';
+    v_amount := coalesce(v_cfg.one_time_price_inr, 99);
+    v_expires_at := now() + interval '30 days';
 
     if v_method = 'razorpay' and v_ref like 'pay_%' then
       v_pay_status := 'paid';
@@ -1296,6 +1294,8 @@ begin
     update public.listing_payments set payment_status = 'paid' where id = p_payment_id;
     update public.listings
     set payment_status = 'paid',
+        listing_plan = v_pay.plan_type,
+        plan_expires_at = coalesce(v_pay.valid_until, plan_expires_at),
         status = 'approved'
     where id = v_pay.listing_id;
   else
@@ -1356,3 +1356,82 @@ end;
 $$;
 
 grant execute on function public.admin_upsert_coupon(text, text, text, text, integer, integer, boolean) to anon, authenticated;
+
+create or replace function public.renew_listing_with_payment(
+  p_listing_id text,
+  p_phone text,
+  p_session_token text,
+  p_payment_method text default 'upi',
+  p_payment_ref text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_cfg public.platform_settings%rowtype;
+  v_row public.listings%rowtype;
+  v_method text := lower(coalesce(nullif(trim(p_payment_method), ''), 'upi'));
+  v_ref text := trim(coalesce(p_payment_ref, ''));
+  v_amount integer := 69;
+  v_pay_status text := 'pending_verification';
+  v_new_expiry timestamptz;
+  v_pay_id text := 'ren-' || floor(extract(epoch from now()) * 1000)::bigint::text;
+begin
+  if not public.verify_user_session(v_clean, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Verified mobile login required.');
+  end if;
+
+  if length(v_ref) < 6 then
+    return jsonb_build_object('ok', false, 'error', 'Enter a valid UPI UTR / Payment Reference (min 6 chars).');
+  end if;
+
+  select * into v_row
+  from public.listings
+  where id = p_listing_id
+    and (created_by_phone = v_clean or owner_phone = v_clean)
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Listing not found or not owned by your mobile.');
+  end if;
+
+  select * into v_cfg from public.platform_settings where id = 'default';
+  v_amount := coalesce(v_cfg.monthly_price_inr, 69);
+  v_new_expiry := greatest(coalesce(v_row.plan_expires_at, now()), now()) + interval '30 days';
+
+  if v_method = 'razorpay' and v_ref like 'pay_%' then
+    v_pay_status := 'paid';
+    update public.listings
+    set listing_plan = 'renewal_69',
+        plan_expires_at = v_new_expiry,
+        payment_status = 'paid',
+        status = 'approved'
+    where id = p_listing_id;
+  else
+    v_method := 'upi';
+    v_pay_status := 'pending_verification';
+    update public.listings
+    set payment_status = 'pending_verification'
+    where id = p_listing_id;
+  end if;
+
+  insert into public.listing_payments (
+    id, listing_id, owner_phone, plan_type, amount_inr, coupon_code, payment_method, payment_ref, payment_status, valid_until
+  ) values (
+    v_pay_id, p_listing_id, v_clean, 'renewal_69', v_amount, '', v_method, v_ref, v_pay_status, v_new_expiry
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', p_listing_id,
+    'paymentStatus', v_pay_status,
+    'amountInr', v_amount,
+    'validUntil', v_new_expiry
+  );
+end;
+$$;
+
+grant execute on function public.renew_listing_with_payment(text, text, text, text, text) to anon, authenticated;

@@ -100,6 +100,9 @@
         isFeatured: Boolean(row.is_featured),
         isVerified: Boolean(row.is_verified),
         status: row.status || 'approved',
+        listingPlan: row.listing_plan || 'free',
+        planExpiresAt: row.plan_expires_at || null,
+        paymentStatus: row.payment_status || 'paid',
         verifiedVacantToday: Boolean(row.verified_vacant_today),
         lastVerifiedText: row.last_verified_text || 'Verified Live',
         area: row.area,
@@ -245,6 +248,32 @@
       }
     },
 
+    async renewListingPayment(listingId, { paymentMethod = 'upi', paymentRef = '' } = {}) {
+      const cloud = this.getCloudConfig();
+      const user = this.getAuthUser();
+      if (!cloud.configured || !user || user.phone === 'guest' || !user.sessionToken) {
+        return { ok: false, error: 'Please sign in with your verified mobile number.' };
+      }
+      try {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/renew_listing_with_payment`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({
+            p_listing_id: listingId,
+            p_phone: user.phone,
+            p_session_token: user.sessionToken,
+            p_payment_method: paymentMethod,
+            p_payment_ref: paymentRef
+          })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) return { ok: false, error: out.message || 'Renewal failed.' };
+        return out;
+      } catch {
+        return { ok: false, error: 'Network error submitting renewal.' };
+      }
+    },
+
     async addListing(listing, paymentMeta = {}) {
       let saved = listing;
       const user = this.getAuthUser();
@@ -279,7 +308,7 @@
           p_note: listing.note,
           p_created_by_phone: listing.createdByPhone || listing.ownerPhone,
           p_session_token: user ? (user.sessionToken || '') : '',
-          p_plan_type: paymentMeta.planType || 'one_time_99',
+          p_plan_type: paymentMeta.planType || 'initial_99',
           p_coupon_code: paymentMeta.couponCode || '',
           p_payment_method: paymentMeta.paymentMethod || 'upi',
           p_payment_ref: paymentMeta.paymentRef || ''
@@ -690,7 +719,9 @@
       couponMaxUses: 25,
       couponFreeMonths: 2
     },
-    selectedPlan: 'one_time_99',
+    selectedPlan: 'initial_99',
+    paymentMode: 'create',
+    renewListingTarget: null,
     appliedCoupon: null,
     pendingListingDraft: null
   };
@@ -799,8 +830,10 @@
 
     dom.ownerPaymentModal = document.getElementById('owner-payment-modal');
     dom.paymentModalSubtitle = document.getElementById('payment-modal-subtitle');
+    dom.paymentPlanLabel = document.getElementById('payment-plan-label');
     dom.paymentPlanTitle = document.getElementById('payment-plan-title');
     dom.paymentAmountTag = document.getElementById('payment-amount-tag');
+    dom.modalCouponBox = document.getElementById('modal-coupon-box');
     dom.modalCouponInput = document.getElementById('modal-coupon-input');
     dom.btnModalApplyCoupon = document.getElementById('btn-modal-apply-coupon');
     dom.modalCouponStatus = document.getElementById('modal-coupon-status');
@@ -1227,9 +1260,15 @@
             ? `<span class="lead-pill">${clicks} student inquir${clicks === 1 ? 'y' : 'ies'}</span>`
             : '';
 
+        const showRenew =
+          canManage &&
+          appState.pricing?.listingFeeEnabled !== false &&
+          !appState.pricing?.isFounderBypass;
+
         const ownerActionsHtml = canManage
-          ? `<div style="display:flex;gap:12px;align-items:center;">
+          ? `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
                <button type="button" class="btn-link btn-edit-listing" data-id="${escapeHtml(item.id)}">Edit / Beds</button>
+               ${showRenew ? `<button type="button" class="btn-link btn-renew-listing" data-id="${escapeHtml(item.id)}">Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo</button>` : ''}
                <button type="button" class="btn-link btn-remove-listing" data-id="${escapeHtml(item.id)}" style="color:#dc2626;">Remove</button>
              </div>`
           : `<span>${escapeHtml(item.area)}</span>`;
@@ -2040,13 +2079,8 @@
     const oneTime = Number(p.oneTimePriceInr ?? 99);
     const monthly = Number(p.monthlyPriceInr ?? 69);
 
-    if (dom.labelPlanOnetime) dom.labelPlanOnetime.textContent = `₹${oneTime} One-Time Listing`;
-    if (dom.labelPlanMonthly) dom.labelPlanMonthly.textContent = `₹${monthly} / Month Plan`;
-
-    document.querySelectorAll('.plan-option-card').forEach((card) => {
-      const radio = card.querySelector('input[type="radio"]');
-      card.classList.toggle('selected', Boolean(radio && radio.checked));
-    });
+    if (dom.labelPlanOnetime) dom.labelPlanOnetime.textContent = `Step 1: ₹${oneTime} One-Time Publish Fee`;
+    if (dom.labelPlanMonthly) dom.labelPlanMonthly.textContent = `Step 2: ₹${monthly} / Month From Next Month`;
 
     if (dom.ownerPlanSection) {
       dom.ownerPlanSection.classList.toggle('hidden', p.listingFeeEnabled === false || p.isFounderBypass === true);
@@ -2054,11 +2088,11 @@
 
     if (dom.couponLiveHint) {
       if (appState.appliedCoupon) {
-        dom.couponLiveHint.innerHTML = `<strong style="color:#166534;">✓ Coupon ${escapeHtml(appState.appliedCoupon.code)} applied!</strong> Free listing + ${appState.appliedCoupon.freeMonths} months zero listing pay (${appState.appliedCoupon.remainingSlots} launch slots left).`;
+        dom.couponLiveHint.innerHTML = `<strong style="color:#166534;">✓ Coupon ${escapeHtml(appState.appliedCoupon.code)} applied!</strong> Free publish (₹0) + ${appState.appliedCoupon.freeMonths} months zero pay, then ₹${monthly}/mo (${appState.appliedCoupon.remainingSlots} launch slots left).`;
       } else if (p.defaultCouponCode && p.couponSlotsLeft > 0) {
-        dom.couponLiveHint.innerHTML = `Launch Offer: First ${p.couponMaxUses} owners get <strong>FREE listing + ${p.couponFreeMonths} months zero pay</strong> with code <strong>${escapeHtml(p.defaultCouponCode)}</strong> (${p.couponSlotsLeft}/${p.couponMaxUses} slots left).`;
+        dom.couponLiveHint.innerHTML = `Launch Offer: First ${p.couponMaxUses} owners get <strong>FREE publish + ${p.couponFreeMonths} months zero pay</strong> with code <strong>${escapeHtml(p.defaultCouponCode)}</strong> (${p.couponSlotsLeft}/${p.couponMaxUses} slots left).`;
       } else if (p.defaultCouponCode && p.couponSlotsLeft === 0) {
-        dom.couponLiveHint.textContent = 'All 25 launch free slots are claimed. Choose ₹99 One-Time or ₹69/Month.';
+        dom.couponLiveHint.textContent = `All 25 launch free slots are claimed. Publish fee is ₹${oneTime} one-time, then ₹${monthly}/month.`;
       }
     }
 
@@ -2072,12 +2106,9 @@
       } else if (p.listingFeeEnabled === false) {
         dom.btnOwnerSubmit.textContent = 'Publish Listing Now';
       } else if (appState.appliedCoupon) {
-        dom.btnOwnerSubmit.textContent = `Publish Free (${appState.appliedCoupon.freeMonths} Months Offer!)`;
+        dom.btnOwnerSubmit.textContent = `Publish Free (${appState.appliedCoupon.freeMonths} Months Zero Pay!)`;
       } else {
-        const amt = appState.selectedPlan === 'monthly_69' ? monthly : oneTime;
-        dom.btnOwnerSubmit.textContent = appState.selectedPlan === 'monthly_69'
-          ? `Proceed to Pay ₹${amt}/mo & Publish`
-          : `Proceed to Pay ₹${amt} & Publish`;
+        dom.btnOwnerSubmit.textContent = `Proceed to Pay ₹${oneTime} & Publish`;
       }
     }
   }
@@ -2092,32 +2123,54 @@
 
   function closeOwnerPaymentModal() {
     appState.pendingListingDraft = null;
+    appState.renewListingTarget = null;
+    appState.paymentMode = 'create';
     if (dom.ownerPaymentModal) dom.ownerPaymentModal.classList.add('hidden');
   }
 
-  function openOwnerPaymentModal() {
-    const draft = appState.pendingListingDraft;
+  function openOwnerPaymentModal(mode = 'create', renewListing = null) {
+    const isRenew = mode === 'renew' && renewListing;
+    const draft = isRenew ? renewListing : appState.pendingListingDraft;
     if (!draft || !dom.ownerPaymentModal) return;
+
+    appState.paymentMode = isRenew ? 'renew' : 'create';
+    appState.renewListingTarget = isRenew ? renewListing : null;
+
     const p = appState.pricing || {};
-    const isMonthly = appState.selectedPlan === 'monthly_69';
-    const amount = isMonthly ? Number(p.monthlyPriceInr ?? 69) : Number(p.oneTimePriceInr ?? 99);
+    const oneTime = Number(p.oneTimePriceInr ?? 99);
+    const monthly = Number(p.monthlyPriceInr ?? 69);
+    const amount = isRenew ? monthly : oneTime;
 
     dom.paymentModalSubtitle.textContent = `${draft.title} · ${draft.area}`;
-    dom.paymentPlanTitle.textContent = isMonthly ? `₹${amount} / Month Listing Plan` : `₹${amount} One-Time Listing`;
-    dom.paymentAmountTag.textContent = isMonthly ? `₹${amount}/mo` : `₹${amount}`;
+    if (dom.paymentPlanLabel) {
+      dom.paymentPlanLabel.textContent = isRenew
+        ? 'Monthly Active Listing Renewal (30 Days)'
+        : `Publish Fee (1st Month Included · Then ₹${monthly}/mo)`;
+    }
+    dom.paymentPlanTitle.textContent = isRenew
+      ? `₹${monthly} Monthly Renewal`
+      : `₹${oneTime} One-Time Publish + ₹${monthly}/mo next month`;
+    dom.paymentAmountTag.textContent = isRenew ? `₹${monthly}/mo` : `₹${oneTime}`;
+
+    if (dom.modalCouponBox) {
+      dom.modalCouponBox.classList.toggle('hidden', isRenew);
+    }
     if (dom.modalCouponInput) dom.modalCouponInput.value = '';
     if (dom.modalCouponStatus) {
-      dom.modalCouponStatus.textContent = p.couponSlotsLeft > 0
+      dom.modalCouponStatus.textContent = !isRenew && p.couponSlotsLeft > 0
         ? `Tip: Apply ${p.defaultCouponCode || 'HIMFREE25'} (${p.couponSlotsLeft} free slots left for 2 months!).`
         : '';
     }
     if (dom.paymentUtrInput) dom.paymentUtrInput.value = '';
     if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
+    if (dom.btnSubmitPaymentUtr) {
+      dom.btnSubmitPaymentUtr.textContent = isRenew ? `Submit ₹${monthly} Renewal UTR` : 'Submit Payment & Publish';
+    }
 
     const upiId = (p.upiId || '').trim();
     const payee = (p.upiPayeeName || 'HimNivas').trim();
     if (upiId) {
-      const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${amount}&cu=INR&tn=${encodeURIComponent('HimNivas Listing ' + draft.title.slice(0, 24))}`;
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${amount}&cu=INR&tn=${encodeURIComponent((isRenew ? 'HimNivas Renew ' : 'HimNivas Publish ') + draft.title.slice(0, 22))}`;
       dom.paymentUpiInstructions.innerHTML = `Pay <strong>₹${amount}</strong> to UPI ID: <code>${escapeHtml(upiId)}</code> (${escapeHtml(payee)}), then enter your UTR number below.`;
       if (dom.btnUpiDeepLink) {
         dom.btnUpiDeepLink.href = upiUrl;
@@ -2125,7 +2178,7 @@
       }
       if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.remove('hidden');
     } else {
-      dom.paymentUpiInstructions.innerHTML = p.couponSlotsLeft > 0
+      dom.paymentUpiInstructions.innerHTML = !isRenew && p.couponSlotsLeft > 0
         ? `UPI ID is being configured — use launch coupon <strong>${escapeHtml(p.defaultCouponCode || 'HIMFREE25')}</strong> above to publish FREE for 2 months, or contact <code>rakshitfiverr@gmail.com</code>.`
         : `Contact <code>rakshitfiverr@gmail.com</code> for UPI details, then enter your Transaction Ref below.`;
       if (dom.btnUpiDeepLink) dom.btnUpiDeepLink.classList.add('hidden');
@@ -2178,9 +2231,7 @@
     document.getElementById('owner-wifi').checked = true;
     document.getElementById('owner-heater').checked = true;
     document.getElementById('owner-offmaps').checked = true;
-    const oneTimeRadio = document.querySelector('input[name="owner-listing-plan"][value="one_time_99"]');
-    if (oneTimeRadio) oneTimeRadio.checked = true;
-    appState.selectedPlan = 'one_time_99';
+    appState.selectedPlan = 'initial_99';
     await refreshPricingConfig();
 
     appState.referencePoint = { type: 'pin', name: savedArea, lat: savedLat, lng: savedLng };
@@ -2318,7 +2369,7 @@
     }
 
     appState.pendingListingDraft = newListing;
-    openOwnerPaymentModal();
+    openOwnerPaymentModal('create');
   }
 
   let otpCooldownTimer = null;
@@ -2680,13 +2731,6 @@
       }
     });
 
-    document.querySelectorAll('input[name="owner-listing-plan"]').forEach((radio) => {
-      radio.addEventListener('change', () => {
-        appState.selectedPlan = radio.value;
-        refreshPricingUI();
-      });
-    });
-
     if (dom.btnApplyCoupon) {
       dom.btnApplyCoupon.addEventListener('click', async () => {
         const code = (dom.ownerCouponInput?.value || '').trim().toUpperCase();
@@ -2776,8 +2820,6 @@
     if (dom.ownerPaymentForm) {
       dom.ownerPaymentForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const draft = appState.pendingListingDraft;
-        if (!draft) return;
         dom.paymentFormError.classList.add('hidden');
         const utr = (dom.paymentUtrInput?.value || '').trim();
         if (utr.length < 6) {
@@ -2785,11 +2827,36 @@
           dom.paymentFormError.classList.remove('hidden');
           return;
         }
+
+        if (appState.paymentMode === 'renew' && appState.renewListingTarget) {
+          const target = appState.renewListingTarget;
+          dom.btnSubmitPaymentUtr.disabled = true;
+          dom.btnSubmitPaymentUtr.textContent = 'Submitting...';
+          const out = await DataService.renewListingPayment(target.id, {
+            paymentMethod: 'upi',
+            paymentRef: utr
+          });
+          dom.btnSubmitPaymentUtr.disabled = false;
+          dom.btnSubmitPaymentUtr.textContent = `Submit ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)} Renewal UTR`;
+          if (!out || !out.ok) {
+            dom.paymentFormError.textContent = (out && out.error) || 'Could not submit renewal.';
+            dom.paymentFormError.classList.remove('hidden');
+            return;
+          }
+          closeOwnerPaymentModal();
+          showToast(`Renewal UTR submitted for "${target.title}"! Founder will verify shortly.`, 'success');
+          await DataService.syncFromServer();
+          refreshView();
+          return;
+        }
+
+        const draft = appState.pendingListingDraft;
+        if (!draft) return;
         try {
           await finalizeOwnerListingPublish(
             draft,
             {
-              planType: appState.selectedPlan,
+              planType: 'initial_99',
               couponCode: '',
               paymentMethod: 'upi',
               paymentRef: utr
@@ -2806,11 +2873,11 @@
 
     if (dom.btnRazorpayPay) {
       dom.btnRazorpayPay.addEventListener('click', () => {
-        const draft = appState.pendingListingDraft;
+        const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
+        const draft = isRenew ? appState.renewListingTarget : appState.pendingListingDraft;
         const p = appState.pricing || {};
         if (!draft || !p.razorpayKeyId) return;
-        const isMonthly = appState.selectedPlan === 'monthly_69';
-        const amountInr = isMonthly ? Number(p.monthlyPriceInr ?? 69) : Number(p.oneTimePriceInr ?? 99);
+        const amountInr = isRenew ? Number(p.monthlyPriceInr ?? 69) : Number(p.oneTimePriceInr ?? 99);
 
         const openRzp = () => {
           const rzp = new window.Razorpay({
@@ -2818,17 +2885,29 @@
             amount: amountInr * 100,
             currency: 'INR',
             name: 'HimNivas',
-            description: isMonthly ? 'Monthly Listing Plan (₹69/mo)' : 'One-Time Listing Fee (₹99)',
+            description: isRenew ? `Monthly Renewal (₹${amountInr}/mo)` : `One-Time Publish Fee (₹${amountInr})`,
             prefill: {
               name: draft.ownerName,
               contact: `+91${draft.ownerPhone}`
             },
             handler: async (response) => {
               try {
+                if (isRenew) {
+                  const out = await DataService.renewListingPayment(draft.id, {
+                    paymentMethod: 'razorpay',
+                    paymentRef: response.razorpay_payment_id
+                  });
+                  if (!out || !out.ok) throw new Error((out && out.error) || 'Renewal save failed.');
+                  closeOwnerPaymentModal();
+                  showToast(`"${draft.title}" renewed for 30 days!`, 'success');
+                  await DataService.syncFromServer();
+                  refreshView();
+                  return;
+                }
                 await finalizeOwnerListingPublish(
                   draft,
                   {
-                    planType: appState.selectedPlan,
+                    planType: 'initial_99',
                     couponCode: '',
                     paymentMethod: 'razorpay',
                     paymentRef: response.razorpay_payment_id
@@ -3054,6 +3133,13 @@
       if (editBtn) {
         const listing = DataService.getAllListings().find((l) => l.id === editBtn.dataset.id);
         if (listing) openOwnerEditModal(listing);
+        return;
+      }
+
+      const renewBtn = e.target.closest('.btn-renew-listing');
+      if (renewBtn) {
+        const listing = DataService.getAllListings().find((l) => l.id === renewBtn.dataset.id);
+        if (listing) openOwnerPaymentModal('renew', listing);
         return;
       }
 

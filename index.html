@@ -434,15 +434,15 @@
             <div class="owner-cta-glow" aria-hidden="true"></div>
             <div class="owner-cta-copy">
               <h2>Own a PG or rental room anywhere in Himachal Pradesh?</h2>
-              <p>Always 100% free for students. List your property for just <strong>₹99 One-Time</strong> or <strong>₹69/month</strong> — and our <strong>first 25 owners</strong> get <strong>2 months FREE</strong> with coupon <strong>HIMFREE25</strong>.</p>
+              <p>Always 100% free for students. Publish your property for <strong>₹99 one-time</strong> (includes 1st month) + <strong>₹69/month</strong> from next month — and our <strong>first 25 owners</strong> get <strong>2 months FREE</strong> with coupon <strong>HIMFREE25</strong>.</p>
               <div class="owner-cta-actions">
                 <button type="button" id="btn-banner-list" class="btn-amber-pill">List property (First 25 Free)</button>
-                <span class="owner-cta-time">₹99 one-time · ₹69/mo · Code: HIMFREE25</span>
+                <span class="owner-cta-time">₹99 publish + ₹69/mo from Month 2 · HIMFREE25</span>
               </div>
             </div>
             <ul class="owner-cta-steps">
               <li><span>01</span> Pin your Himachal town &amp; upload room photos</li>
-              <li><span>02</span> Students find you free with zero brokerage</li>
+              <li><span>02</span> ₹99 to publish (1st month included), then ₹69/mo</li>
               <li><span>03</span> First 25 owners pay ₹0 for 2 months (HIMFREE25)</li>
             </ul>
           </section>
@@ -452,9 +452,9 @@
       <!-- ==================== TAB 2: OWNER ONBOARDING ==================== -->
       <section id="tab-onboard" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
         <div class="card section-intro-card">
-          <span class="tag-pill tag-indigo">Owner Portal · ₹99 One-Time or ₹69/mo · First 25 Owners Free (2 Months)</span>
+          <span class="tag-pill tag-indigo">Owner Portal · ₹99 Publish + ₹69/mo Renewal · First 25 Free (2 Months)</span>
           <h2>List your PG, Room or 1RK in Himachal Pradesh</h2>
-          <p>Students browse and call you 100% free of cost. Pin your town or village on the Himachal map, upload room photos, and apply coupon <strong>HIMFREE25</strong> if you are among the first 25 owners.</p>
+          <p>Students browse and call you 100% free of cost. Publishing costs ₹99 one-time (1st month included) and ₹69/month from next month — or apply coupon <strong>HIMFREE25</strong> if you are among the first 25 owners.</p>
         </div>
 
         <div id="onboard-guest-notice" class="card guest-onboard-notice hidden" role="status">
@@ -588,22 +588,20 @@
             </div>
 
             <div class="form-field form-field-full" id="owner-plan-section">
-              <span class="field-label">Listing Plan &amp; Launch Offer *</span>
+              <span class="field-label">Owner Listing Pricing &amp; Launch Offer</span>
               <div class="plan-cards-grid">
-                <label class="plan-option-card selected" data-plan-card="one_time_99">
-                  <input type="radio" name="owner-listing-plan" value="one_time_99" checked />
+                <div class="plan-option-card selected">
                   <div>
-                    <strong id="label-plan-onetime">₹99 One-Time Listing</strong>
-                    <span>Pay ₹99 once to publish your PG or room on HimNivas.</span>
+                    <strong id="label-plan-onetime">Step 1: ₹99 One-Time Publish Fee</strong>
+                    <span>Paid once when publishing your PG (includes first 30 days active).</span>
                   </div>
-                </label>
-                <label class="plan-option-card" data-plan-card="monthly_69">
-                  <input type="radio" name="owner-listing-plan" value="monthly_69" />
+                </div>
+                <div class="plan-option-card">
                   <div>
-                    <strong id="label-plan-monthly">₹69 / Month Plan</strong>
-                    <span>Monthly active listing plan (₹69 per 30 days).</span>
+                    <strong id="label-plan-monthly">Step 2: ₹69 / Month From Next Month</strong>
+                    <span>Monthly renewal from Month 2 onwards to keep your listing live.</span>
                   </div>
-                </label>
+                </div>
               </div>
 
               <div class="coupon-apply-box">
@@ -620,7 +618,7 @@
           <div id="owner-form-error" class="form-error hidden" role="alert"></div>
 
           <div class="form-actions">
-            <button type="submit" id="btn-owner-submit" class="btn btn-primary btn-lg">Proceed to Publish (₹99)</button>
+            <button type="submit" id="btn-owner-submit" class="btn btn-primary btn-lg">Proceed to Pay ₹99 &amp; Publish</button>
           </div>
         </form>
       </section>
@@ -652,7 +650,7 @@
         <div>
           <h4>For owners</h4>
           <ul>
-            <li><button type="button" class="footer-link-btn" data-nav="onboard">List your property (₹99 / ₹69 mo)</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav="onboard">List property (₹99 + ₹69/mo)</button></li>
             <li><button type="button" class="footer-link-btn" data-nav="onboard">First 25 Free: HIMFREE25</button></li>
           </ul>
         </div>
@@ -690,13 +688,13 @@
 
       <div class="payment-summary-box">
         <div>
-          <span class="field-help" style="display:block;">Selected Plan</span>
-          <strong id="payment-plan-title">₹99 One-Time Listing</strong>
+          <span class="field-help" style="display:block;" id="payment-plan-label">Publish Fee (Month 1 Included)</span>
+          <strong id="payment-plan-title">₹99 One-Time Publish + ₹69/mo next month</strong>
         </div>
         <div class="payment-amount-tag" id="payment-amount-tag">₹99</div>
       </div>
 
-      <div class="coupon-apply-box" style="margin-bottom:14px;">
+      <div id="modal-coupon-box" class="coupon-apply-box" style="margin-bottom:14px;">
         <label for="modal-coupon-input" class="field-label">Have Launch Coupon (First 25 Owners Free for 2 Months)?</label>
         <div class="email-otp-row">
           <input type="text" id="modal-coupon-input" class="text-input" placeholder="Enter HIMFREE25" maxlength="24" style="text-transform:uppercase;" />
@@ -837,6 +835,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=13"></script>
+  <script src="./app.js?v=14"></script>
 </body>
 </html>

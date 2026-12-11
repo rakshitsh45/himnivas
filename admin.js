@@ -419,6 +419,7 @@
                   ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
                   ${item.couponUsed ? `<span class="admin-status-badge badge-verified">Coupon: ${escapeHtml(item.couponUsed)}</span>` : ''}
                   ${item.paymentStatus === 'pending_verification' ? '<span class="admin-status-badge badge-pending">UPI Pending</span>' : ''}
+                  ${item.planExpiresAt ? `<span class="admin-status-badge badge-hidden">Renews: ${escapeHtml(formatDate(item.planExpiresAt))}</span>` : ''}
                   ${Number(item.vacantBeds) <= 0 ? '<span class="admin-status-badge badge-full">Full (0 beds)</span>' : ''}
                 </div>
               </div>
@@ -499,19 +500,26 @@
                    <button type="button" class="btn btn-danger-outline btn-sm" data-pay-action="reject" data-pay-id="${escapeHtml(p.id)}">Reject &amp; Hide</button>
                  </div>`
               : '';
+            const planLabels = {
+              initial_99: 'Initial Publish (₹99 · 1st Mo)',
+              renewal_69: 'Monthly Renewal (₹69/mo)',
+              coupon_free_2m: 'Launch Coupon (2 Mo Free)',
+              free: 'Free / Founder'
+            };
+            const planLabel = planLabels[p.planType] || p.planType;
             return `
               <article class="admin-item-card admin-compact-card">
                 <div class="admin-item-top">
                   <div>
                     <h3>${escapeHtml(p.listingTitle)} ${p.area ? `(${escapeHtml(p.area)})` : ''}</h3>
                     <p class="admin-item-meta">
-                      Plan: <strong>${escapeHtml(p.planType)}</strong> · Amount: <strong>${formatRupees(p.amountInr)}</strong> ·
+                      Plan: <strong>${escapeHtml(planLabel)}</strong> · Amount: <strong>${formatRupees(p.amountInr)}</strong> ·
                       Method: <strong>${escapeHtml(p.paymentMethod.toUpperCase())}</strong> ·
                       Ref / UTR: <code>${escapeHtml(p.paymentRef || '—')}</code>
                     </p>
                     <p class="admin-item-submeta">
                       Owner: +91 ${escapeHtml(p.ownerPhone)} · Created: ${escapeHtml(formatDate(p.createdAt))}
-                      ${p.validUntil ? ` · Valid Until: ${escapeHtml(formatDate(p.validUntil))}` : ' · One-Time'}
+                      ${p.validUntil ? ` · Active Until: ${escapeHtml(formatDate(p.validUntil))}` : ''}
                     </p>
                   </div>
                   <span class="admin-status-badge ${stClass}">${stText}</span>
