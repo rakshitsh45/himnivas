@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1B4332" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Founder Admin Panel · HimNivas</title>
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./theme.css?v=9" />
+</head>
+<body>
+  <!-- ==================== FOUNDER LOGIN GATE ==================== -->
+  <section id="admin-login-screen" class="login-screen" aria-label="Founder Admin Sign In">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="./icon.png" alt="HimNivas logo" class="brand-badge-square brand-logo-img" width="38" height="38" />
+        <div>
+          <h1 class="brand-name login-brand-title">HimNivas Admin</h1>
+          <p class="brand-subtitle">Founder Control Center · Chamba, HP</p>
+        </div>
+      </div>
+
+      <div class="login-intro">
+        <h2>Founder Verification</h2>
+        <p id="admin-login-subtitle">Sign in with your verified Founder mobile number to manage listings, approvals, owners &amp; students.</p>
+      </div>
+
+      <form id="admin-login-form" class="login-form" novalidate>
+        <div class="form-field">
+          <label for="admin-login-name" class="field-label">Founder Name</label>
+          <input type="text" id="admin-login-name" class="text-input" value="Rakshit" required maxlength="50" autocomplete="name" />
+        </div>
+
+        <div class="form-field">
+          <label for="admin-login-phone" class="field-label">Admin Indian Mobile Number</label>
+          <div class="phone-input-wrap">
+            <span class="phone-prefix">+91</span>
+            <input type="tel" id="admin-login-phone" class="text-input phone-input" placeholder="10-digit admin mobile" inputmode="numeric" maxlength="10" required autocomplete="tel-national" />
+          </div>
+        </div>
+
+        <div id="admin-otp-step" class="otp-step hidden">
+          <div class="demo-otp-hint" id="admin-otp-banner" role="status"></div>
+          <div class="form-field">
+            <div class="otp-label-row">
+              <label for="admin-login-otp" class="field-label">6-Digit OTP</label>
+              <button type="button" id="admin-btn-resend-otp" class="btn-link">Resend OTP</button>
+            </div>
+            <input type="text" id="admin-login-otp" class="text-input otp-input" placeholder="000000" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
+          </div>
+        </div>
+
+        <div id="admin-login-error" class="form-error hidden" role="alert"></div>
+
+        <div class="login-actions">
+          <button type="button" id="admin-btn-send-otp" class="btn btn-primary btn-lg">Send Admin OTP</button>
+          <button type="submit" id="admin-btn-verify-otp" class="btn btn-primary btn-lg hidden">Verify &amp; Open Admin</button>
+          <button type="button" id="admin-btn-change-phone" class="btn btn-ghost hidden">Change number</button>
+          <a href="./" class="btn btn-secondary btn-lg" style="text-align:center; text-decoration:none;">Back to HimNivas</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== ADMIN DASHBOARD SHELL ==================== -->
+  <div id="admin-shell" class="hidden">
+    <header class="app-header">
+      <div class="header-inner container">
+        <div class="brand-group">
+          <img src="./icon.png" alt="HimNivas logo" class="brand-badge-square brand-logo-img" width="38" height="38" />
+          <div>
+            <div class="brand-title-row">
+              <h1 class="brand-name">HimNivas</h1>
+              <span class="header-area-tag">Founder Admin</span>
+            </div>
+            <p class="brand-subtitle" id="admin-header-user">Signed in as Founder</p>
+          </div>
+        </div>
+
+        <nav class="main-nav" aria-label="Admin Tabs">
+          <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Students</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Recent Leads</button>
+        </nav>
+
+        <div class="header-right-actions">
+          <button type="button" id="btn-admin-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+          <a href="./" class="btn btn-secondary btn-sm" style="text-decoration:none;">Live Site</a>
+          <button type="button" id="btn-admin-logout" class="btn-logout" title="Logout">
+            <span>Logout</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mobile-nav container" aria-label="Mobile Admin Tabs">
+        <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Students</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Leads</button>
+      </div>
+    </header>
+
+    <main class="admin-main container">
+      <!-- Auto-Approve Banner -->
+      <section class="admin-control-banner" aria-label="Auto approval settings">
+        <div>
+          <strong class="admin-control-title">Listing Approval Mode</strong>
+          <p id="auto-approve-desc" class="muted">Loading setting...</p>
+        </div>
+        <div class="admin-control-actions">
+          <button type="button" id="btn-approve-all-pending" class="btn btn-secondary btn-sm hidden">Approve All Pending</button>
+          <label class="admin-switch-label" for="toggle-auto-approve">
+            <input type="checkbox" id="toggle-auto-approve" />
+            <span id="toggle-auto-approve-text">Auto-Approve ON</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- KPI Stats Grid -->
+      <section class="admin-kpi-grid" aria-label="Platform Statistics">
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">PG Owners</span>
+          <strong id="kpi-owners" class="admin-kpi-value">0</strong>
+          <small id="kpi-owners-sub" class="admin-kpi-sub">Distinct property owners</small>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Students</span>
+          <strong id="kpi-students" class="admin-kpi-value">0</strong>
+          <small id="kpi-students-sub" class="admin-kpi-sub">0 total registered users</small>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Live Listings</span>
+          <strong id="kpi-listings-live" class="admin-kpi-value">0</strong>
+          <small id="kpi-listings-sub" class="admin-kpi-sub">0 total · 0 featured</small>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Pending / Hidden</span>
+          <strong id="kpi-moderation" class="admin-kpi-value">0 / 0</strong>
+          <small id="kpi-moderation-sub" class="admin-kpi-sub">0 waitlist (0 beds)</small>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Student Leads</span>
+          <strong id="kpi-leads" class="admin-kpi-value">0</strong>
+          <small id="kpi-leads-sub" class="admin-kpi-sub">0 WhatsApp · 0 Call</small>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Community Map Pins</span>
+          <strong id="kpi-pois" class="admin-kpi-value">0</strong>
+          <small class="admin-kpi-sub">User-added coachings &amp; libraries</small>
+        </div>
+      </section>
+
+      <!-- TAB: LISTINGS -->
+      <section id="admin-tab-listings" class="admin-tab-panel active">
+        <div class="admin-toolbar">
+          <div class="admin-filter-pills" id="admin-listing-filters">
+            <button type="button" class="filter-chip active" data-status-filter="all">All</button>
+            <button type="button" class="filter-chip" data-status-filter="pending">Pending</button>
+            <button type="button" class="filter-chip" data-status-filter="approved">Approved</button>
+            <button type="button" class="filter-chip" data-status-filter="hidden">Hidden</button>
+            <button type="button" class="filter-chip" data-status-filter="featured">Featured</button>
+            <button type="button" class="filter-chip" data-status-filter="full">Full (0 Beds)</button>
+          </div>
+          <input type="search" id="admin-listing-search" class="text-input admin-search-input" placeholder="Search title, area, owner name or phone..." />
+        </div>
+        <div id="admin-listings-list" class="admin-cards-stack"></div>
+      </section>
+
+      <!-- TAB: USERS & OWNERS -->
+      <section id="admin-tab-users" class="admin-tab-panel hidden">
+        <div class="admin-toolbar">
+          <div class="admin-filter-pills" id="admin-user-filters">
+            <button type="button" class="filter-chip active" data-user-filter="all">All Users</button>
+            <button type="button" class="filter-chip" data-user-filter="owners">PG Owners</button>
+            <button type="button" class="filter-chip" data-user-filter="students">Students</button>
+            <button type="button" class="filter-chip" data-user-filter="admin">Founder Admin</button>
+          </div>
+          <input type="search" id="admin-user-search" class="text-input admin-search-input" placeholder="Search name or 10-digit mobile..." />
+        </div>
+        <div id="admin-users-list" class="admin-cards-stack"></div>
+      </section>
+
+      <!-- TAB: COMMUNITY MAP PINS -->
+      <section id="admin-tab-pois" class="admin-tab-panel hidden">
+        <div class="admin-toolbar">
+          <h2 class="admin-section-heading">User-Submitted Coaching Centres, Libraries &amp; Institutes</h2>
+        </div>
+        <div id="admin-pois-list" class="admin-cards-stack"></div>
+      </section>
+
+      <!-- TAB: RECENT LEADS -->
+      <section id="admin-tab-leads" class="admin-tab-panel hidden">
+        <div class="admin-toolbar">
+          <h2 class="admin-section-heading">Latest 50 Student Call &amp; WhatsApp Taps</h2>
+        </div>
+        <div id="admin-leads-list" class="admin-cards-stack"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== ADMIN QUICK EDIT MODAL ==================== -->
+  <div id="admin-edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Edit listing rent and beds">
+    <div class="card modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Quick Update Listing</h3>
+          <p id="admin-edit-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-admin-edit" class="lightbox-close modal-close-inline" aria-label="Close">&times;</button>
+      </div>
+      <form id="admin-edit-form" class="modal-form" novalidate>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="admin-edit-rent" class="field-label">Monthly Rent (₹)</label>
+            <input type="number" id="admin-edit-rent" class="text-input" min="500" max="100000" step="100" required />
+          </div>
+          <div class="form-field">
+            <label for="admin-edit-beds" class="field-label">Vacant Beds</label>
+            <input type="number" id="admin-edit-beds" class="text-input" min="0" max="100" step="1" required />
+          </div>
+        </div>
+        <div id="admin-edit-error" class="form-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-admin-edit" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-save-admin-edit" class="btn btn-primary">Save Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./config.js?v=9"></script>
+  <script src="./admin.js?v=1"></script>
+</body>
+</html>

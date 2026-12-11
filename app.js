@@ -98,6 +98,8 @@
         title: row.title,
         isOffMaps: Boolean(row.is_off_maps),
         isFeatured: Boolean(row.is_featured),
+        isVerified: Boolean(row.is_verified),
+        status: row.status || 'approved',
         verifiedVacantToday: Boolean(row.verified_vacant_today),
         lastVerifiedText: row.last_verified_text || 'Verified Live',
         area: row.area,
@@ -251,7 +253,14 @@
           const errObj = await res.json().catch(() => ({}));
           throw new Error(errObj.message || 'Cloud listing save failed');
         }
-        saved = { ...listing, photos: uploadedUrls, contactClicks: 0 };
+        const rpcOut = await res.json().catch(() => ({}));
+        saved = {
+          ...listing,
+          photos: uploadedUrls,
+          contactClicks: 0,
+          status: rpcOut.status || 'approved',
+          isVerified: false
+        };
       } else if (this.serverAvailable) {
         try {
           const res = await fetch('/api/listings', {
@@ -265,9 +274,11 @@
         }
       }
 
-      const current = this.getAllListings();
-      const updated = [saved, ...current];
-      localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
+      if (saved.status !== 'pending' && saved.status !== 'hidden') {
+        const current = this.getAllListings();
+        const updated = [saved, ...current];
+        localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
+      }
       return saved;
     },
 
@@ -1063,9 +1074,11 @@
             ? `<span class="pg-beds-badge beds-open">${item.vacantBeds} bed${item.vacantBeds > 1 ? 's' : ''} left</span>`
             : `<span class="pg-beds-badge beds-full">Waitlist</span>`;
 
-        const verifiedBadgeHtml = item.verifiedVacantToday
-          ? `<span class="photo-verified-pill"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm-1.2 14-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4z"/></svg>Verified</span>`
-          : '';
+        const verifiedBadgeHtml = item.isVerified
+          ? `<span class="photo-verified-pill"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm-1.2 14-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4z"/></svg>HimNivas Verified</span>`
+          : item.verifiedVacantToday
+            ? `<span class="photo-verified-pill"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm-1.2 14-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4z"/></svg>Verified</span>`
+            : '';
 
         const sourceTag = item.isFeatured
           ? `<span class="photo-tag photo-tag-featured">Featured</span>`
@@ -1922,8 +1935,9 @@
       contactClicks: 0
     };
 
+    let savedListing = newListing;
     try {
-      await DataService.addListing(newListing);
+      savedListing = await DataService.addListing(newListing);
     } catch (err) {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -1959,13 +1973,17 @@
     dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(savedArea)}</strong>`;
 
     resetAllFilters();
-    appState.highlightedId = newListing.id;
+    appState.highlightedId = savedListing.status === 'pending' ? null : newListing.id;
     switchTab('discover');
     refreshView();
     if (appState.mapInstance) {
       appState.mapInstance.setView([savedLat, savedLng], 13, { animate: true });
     }
-    showToast(`"${newListing.title}" is now live!`, 'success');
+    if (savedListing.status === 'pending') {
+      showToast(`"${newListing.title}" submitted! It will go live once approved by HimNivas.`, 'success');
+    } else {
+      showToast(`"${newListing.title}" is now live!`, 'success');
+    }
 
     setTimeout(() => {
       const card = document.getElementById(`card-${newListing.id}`);

@@ -7,6 +7,7 @@ create table if not exists public.users (
   phone text primary key,
   full_name text not null,
   phone_verified boolean not null default false,
+  is_admin boolean not null default false,
   verified_email text,
   session_token text,
   last_login_at timestamptz not null default now(),
@@ -87,10 +88,14 @@ create table if not exists public.listings (
   owner_name text not null default '',
   owner_phone text not null default '',
   created_by_phone text not null default '',
+  contact_clicks integer not null default 0,
+  status text not null default 'approved' check (status in ('pending', 'approved', 'hidden')),
+  is_verified boolean not null default false,
   created_at timestamptz not null default now()
 );
 
 create index if not exists idx_listings_created_at on public.listings (created_at desc);
+create index if not exists idx_listings_status_created_at on public.listings (status, created_at desc);
 
 create table if not exists public.listing_contacts (
   listing_id text primary key references public.listings(id) on delete cascade,
@@ -118,7 +123,7 @@ alter table public.student_passes enable row level security;
 create policy "Public read listings"
   on public.listings for select
   to anon, authenticated
-  using (true);
+  using (status = 'approved');
 
 -- Direct delete on public.listings is intentionally blocked for anon/authenticated.
 -- Only owners/creators matching phone can delete via delete_listing_by_owner RPC.
@@ -241,6 +246,8 @@ as $$
 declare
   v_owner_clean text := regexp_replace(coalesce(p_owner_phone, ''), '\D', '', 'g');
   v_creator_clean text := coalesce(nullif(regexp_replace(coalesce(p_created_by_phone, ''), '\D', '', 'g'), ''), v_owner_clean);
+  v_auto_approve boolean := true;
+  v_status text := 'approved';
 begin
   if not public.validate_indian_mobile(v_owner_clean) then
     raise exception 'Invalid owner WhatsApp/mobile number. Must be a real 10-digit Indian mobile number.';
@@ -254,17 +261,26 @@ begin
     raise exception 'HimNivas currently accepts properties inside Himachal Pradesh only.';
   end if;
 
+  select coalesce(auto_approve_listings, true)
+  into v_auto_approve
+  from public.platform_settings
+  where id = 'default';
+
+  v_status := case when coalesce(v_auto_approve, true) then 'approved' else 'pending' end;
+
   insert into public.listings (
     id, title, area, nearest_landmark_id, lat, lng, gender, room_type,
     rent, deposit, vacant_beds, electricity, gate_rule, amenities,
     owner_name, owner_phone, created_by_phone,
-    photos, is_off_maps, is_featured, verified_vacant_today, last_verified_text, note
+    photos, is_off_maps, is_featured, verified_vacant_today, last_verified_text, note,
+    status, is_verified
   ) values (
     p_id, trim(p_title), trim(p_area), coalesce(p_nearest_landmark_id, 'custom'), p_lat, p_lng, p_gender, p_room_type,
     p_rent, p_deposit, p_vacant_beds, trim(p_electricity), trim(p_gate_rule), coalesce(p_amenities, '{}'::jsonb),
     trim(p_owner_name), v_owner_clean, v_creator_clean,
     coalesce(p_photos, '{}'::text[]), coalesce(p_is_off_maps, true), false,
-    (p_vacant_beds > 0), coalesce(p_last_verified_text, 'Verified Live'), coalesce(p_note, '')
+    (p_vacant_beds > 0), coalesce(p_last_verified_text, 'Verified Live'), coalesce(p_note, ''),
+    v_status, false
   );
 
   insert into public.listing_contacts (listing_id, owner_name, owner_phone)
@@ -273,7 +289,7 @@ begin
     set owner_name = excluded.owner_name,
         owner_phone = excluded.owner_phone;
 
-  return jsonb_build_object('ok', true, 'id', p_id);
+  return jsonb_build_object('ok', true, 'id', p_id, 'status', v_status);
 end;
 $$;
 
@@ -640,3 +656,410 @@ create policy "Public update room photos"
   to anon, authenticated
   using (bucket_id = 'room-photos')
   with check (bucket_id = 'room-photos');
+
+-- ============================================================================
+-- Founder Admin Panel: Settings, RLS Indexes & Secure Admin RPCs
+-- ============================================================================
+
+create index if not exists idx_contact_events_listing_id
+  on public.contact_events (listing_id);
+
+create table if not exists public.platform_settings (
+  id text primary key,
+  auto_approve_listings boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.platform_settings enable row level security;
+
+insert into public.platform_settings (id, auto_approve_listings)
+values ('default', true)
+on conflict (id) do nothing;
+
+create or replace function public.verify_admin_session(p_phone text, p_session_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_tok text := trim(coalesce(p_session_token, ''));
+begin
+  if v_clean = '' or v_tok = '' then
+    return false;
+  end if;
+  return exists (
+    select 1
+    from public.users u
+    where u.phone = v_clean
+      and u.phone_verified = true
+      and u.session_token = v_tok
+      and u.is_admin = true
+  );
+end;
+$$;
+
+revoke all on function public.verify_admin_session(text, text) from public, anon, authenticated;
+
+create or replace function public.admin_get_dashboard(p_phone text, p_session_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_auto_approve boolean := true;
+  v_updated_at timestamptz;
+  v_total_users integer := 0;
+  v_verified_users integer := 0;
+  v_pg_owners integer := 0;
+  v_students integer := 0;
+  v_total_listings integer := 0;
+  v_approved_listings integer := 0;
+  v_pending_listings integer := 0;
+  v_hidden_listings integer := 0;
+  v_featured_listings integer := 0;
+  v_full_listings integer := 0;
+  v_total_clicks integer := 0;
+  v_whatsapp_clicks integer := 0;
+  v_call_clicks integer := 0;
+  v_pois_count integer := 0;
+  v_listings jsonb := '[]'::jsonb;
+  v_users jsonb := '[]'::jsonb;
+  v_pois jsonb := '[]'::jsonb;
+  v_leads jsonb := '[]'::jsonb;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized. Founder mobile verification required.');
+  end if;
+
+  select auto_approve_listings, updated_at
+  into v_auto_approve, v_updated_at
+  from public.platform_settings
+  where id = 'default';
+
+  select count(*), count(*) filter (where phone_verified = true)
+  into v_total_users, v_verified_users
+  from public.users;
+
+  with owner_phones as (
+    select distinct nullif(trim(created_by_phone), '') as phone from public.listings
+    union
+    select distinct nullif(trim(owner_phone), '') as phone from public.listings
+  )
+  select count(*) filter (where phone is not null)
+  into v_pg_owners
+  from owner_phones;
+
+  with owner_phones as (
+    select distinct nullif(trim(created_by_phone), '') as phone from public.listings
+    union
+    select distinct nullif(trim(owner_phone), '') as phone from public.listings
+  )
+  select count(*)
+  into v_students
+  from public.users u
+  where u.is_admin = false
+    and not exists (select 1 from owner_phones o where o.phone = u.phone);
+
+  select
+    count(*),
+    count(*) filter (where status = 'approved'),
+    count(*) filter (where status = 'pending'),
+    count(*) filter (where status = 'hidden'),
+    count(*) filter (where is_featured = true),
+    count(*) filter (where vacant_beds <= 0),
+    coalesce(sum(contact_clicks), 0)
+  into
+    v_total_listings,
+    v_approved_listings,
+    v_pending_listings,
+    v_hidden_listings,
+    v_featured_listings,
+    v_full_listings,
+    v_total_clicks
+  from public.listings;
+
+  select
+    count(*) filter (where channel = 'whatsapp'),
+    count(*) filter (where channel = 'call')
+  into v_whatsapp_clicks, v_call_clicks
+  from public.contact_events;
+
+  select count(*) into v_pois_count from public.hp_community_pois;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', l.id,
+    'title', l.title,
+    'area', l.area,
+    'gender', l.gender,
+    'roomType', l.room_type,
+    'rent', l.rent,
+    'deposit', l.deposit,
+    'vacantBeds', l.vacant_beds,
+    'electricity', l.electricity,
+    'gateRule', l.gate_rule,
+    'ownerName', l.owner_name,
+    'ownerPhone', l.owner_phone,
+    'createdByPhone', l.created_by_phone,
+    'status', l.status,
+    'isFeatured', l.is_featured,
+    'isVerified', l.is_verified,
+    'isOffMaps', l.is_off_maps,
+    'contactClicks', l.contact_clicks,
+    'photos', to_jsonb(l.photos),
+    'createdAt', l.created_at
+  ) order by l.created_at desc), '[]'::jsonb)
+  into v_listings
+  from public.listings l;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'phone', u.phone,
+    'fullName', u.full_name,
+    'phoneVerified', u.phone_verified,
+    'isAdmin', u.is_admin,
+    'lastLoginAt', u.last_login_at,
+    'createdAt', u.created_at,
+    'listingsCount', (
+      select count(*) from public.listings l
+      where l.created_by_phone = u.phone or l.owner_phone = u.phone
+    )
+  ) order by u.last_login_at desc), '[]'::jsonb)
+  into v_users
+  from public.users u;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', p.id,
+    'name', p.name,
+    'cat', p.cat,
+    'place', p.place,
+    'lat', p.lat,
+    'lng', p.lng,
+    'submittedByPhone', p.submitted_by_phone,
+    'createdAt', p.created_at
+  ) order by p.created_at desc), '[]'::jsonb)
+  into v_pois
+  from public.hp_community_pois p;
+
+  select coalesce(jsonb_agg(lead_row), '[]'::jsonb)
+  into v_leads
+  from (
+    select jsonb_build_object(
+      'id', ce.id,
+      'listingId', ce.listing_id,
+      'listingTitle', coalesce(l.title, ce.listing_id),
+      'area', coalesce(l.area, ''),
+      'ownerPhone', coalesce(l.owner_phone, ''),
+      'channel', ce.channel,
+      'createdAt', ce.created_at
+    ) as lead_row
+    from public.contact_events ce
+    left join public.listings l on l.id = ce.listing_id
+    order by ce.created_at desc
+    limit 50
+  ) sub;
+
+  return jsonb_build_object(
+    'ok', true,
+    'settings', jsonb_build_object(
+      'autoApproveListings', coalesce(v_auto_approve, true),
+      'updatedAt', v_updated_at
+    ),
+    'stats', jsonb_build_object(
+      'totalUsers', v_total_users,
+      'verifiedUsers', v_verified_users,
+      'pgOwnersCount', v_pg_owners,
+      'studentsCount', v_students,
+      'totalListings', v_total_listings,
+      'approvedListings', v_approved_listings,
+      'pendingListings', v_pending_listings,
+      'hiddenListings', v_hidden_listings,
+      'featuredListings', v_featured_listings,
+      'fullListings', v_full_listings,
+      'totalContactClicks', v_total_clicks,
+      'whatsappClicks', v_whatsapp_clicks,
+      'callClicks', v_call_clicks,
+      'communityPoisCount', v_pois_count
+    ),
+    'listings', v_listings,
+    'users', v_users,
+    'communityPois', v_pois,
+    'recentLeads', v_leads
+  );
+end;
+$$;
+
+grant execute on function public.admin_get_dashboard(text, text) to anon, authenticated;
+
+create or replace function public.admin_set_auto_approve(
+  p_phone text,
+  p_session_token text,
+  p_auto_approve boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  insert into public.platform_settings (id, auto_approve_listings, updated_at)
+  values ('default', coalesce(p_auto_approve, true), now())
+  on conflict (id) do update
+    set auto_approve_listings = coalesce(p_auto_approve, true),
+        updated_at = now();
+
+  return jsonb_build_object('ok', true, 'autoApproveListings', coalesce(p_auto_approve, true));
+end;
+$$;
+
+grant execute on function public.admin_set_auto_approve(text, text, boolean) to anon, authenticated;
+
+create or replace function public.admin_update_listing(
+  p_phone text,
+  p_session_token text,
+  p_listing_id text,
+  p_status text default null,
+  p_is_featured boolean default null,
+  p_is_verified boolean default null,
+  p_rent integer default null,
+  p_vacant_beds integer default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_row public.listings%rowtype;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if p_status is not null and p_status not in ('pending', 'approved', 'hidden') then
+    return jsonb_build_object('ok', false, 'error', 'Invalid status.');
+  end if;
+
+  if p_rent is not null and (p_rent < 500 or p_rent > 100000) then
+    return jsonb_build_object('ok', false, 'error', 'Rent must be between ₹500 and ₹1,00,000.');
+  end if;
+
+  if p_vacant_beds is not null and (p_vacant_beds < 0 or p_vacant_beds > 100) then
+    return jsonb_build_object('ok', false, 'error', 'Vacant beds must be between 0 and 100.');
+  end if;
+
+  update public.listings
+  set
+    status = coalesce(p_status, status),
+    is_featured = coalesce(p_is_featured, is_featured),
+    is_verified = coalesce(p_is_verified, is_verified),
+    rent = coalesce(p_rent, rent),
+    vacant_beds = coalesce(p_vacant_beds, vacant_beds),
+    verified_vacant_today = case
+      when p_vacant_beds is not null then (p_vacant_beds > 0)
+      else verified_vacant_today
+    end,
+    last_verified_text = case
+      when p_vacant_beds is not null and p_vacant_beds <= 0 then 'Waitlist / Full · Updated by Admin'
+      when p_vacant_beds is not null and p_vacant_beds > 0 then 'Verified Vacant · Updated by Admin'
+      else last_verified_text
+    end
+  where id = p_listing_id
+  returning * into v_row;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Listing not found.');
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', v_row.id,
+    'status', v_row.status,
+    'isFeatured', v_row.is_featured,
+    'isVerified', v_row.is_verified,
+    'rent', v_row.rent,
+    'vacantBeds', v_row.vacant_beds
+  );
+end;
+$$;
+
+grant execute on function public.admin_update_listing(text, text, text, text, boolean, boolean, integer, integer) to anon, authenticated;
+
+create or replace function public.admin_approve_all_pending(p_phone text, p_session_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_count integer := 0;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  update public.listings
+  set status = 'approved'
+  where status = 'pending';
+
+  get diagnostics v_count = row_count;
+  return jsonb_build_object('ok', true, 'approvedCount', v_count);
+end;
+$$;
+
+grant execute on function public.admin_approve_all_pending(text, text) to anon, authenticated;
+
+create or replace function public.admin_delete_listing(p_phone text, p_session_token text, p_listing_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_deleted integer := 0;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  delete from public.listings where id = p_listing_id;
+  get diagnostics v_deleted = row_count;
+  if v_deleted = 0 then
+    return jsonb_build_object('ok', false, 'error', 'Listing not found.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'deleted', true, 'id', p_listing_id);
+end;
+$$;
+
+grant execute on function public.admin_delete_listing(text, text, text) to anon, authenticated;
+
+create or replace function public.admin_delete_poi(p_phone text, p_session_token text, p_poi_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_deleted integer := 0;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  delete from public.hp_community_pois where id = p_poi_id;
+  get diagnostics v_deleted = row_count;
+  if v_deleted = 0 then
+    return jsonb_build_object('ok', false, 'error', 'Community pin not found.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'deleted', true, 'id', p_poi_id);
+end;
+$$;
+
+grant execute on function public.admin_delete_poi(text, text, text) to anon, authenticated;
