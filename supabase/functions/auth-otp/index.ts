@@ -112,8 +112,29 @@ async function dispatchSms(provider: NonNullable<ReturnType<typeof getSmsProvide
       }),
     });
     const out = await res.json().catch(() => ({}));
-    if (!res.ok || out?.return === false) {
-      throw new Error(out?.message?.[0] || "Fast2SMS delivery failed");
+    if (res.ok && out?.return !== false) {
+      return;
+    }
+
+    // Fallback to Quick SMS ("q") route if OTP/DLT route requires recharge or verification
+    const qRes = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+      method: "POST",
+      headers: {
+        authorization: provider.key,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        route: "q",
+        message: `Your HimNivas login OTP is ${otp}. Valid for 5 minutes.`,
+        language: "english",
+        flash: 0,
+        numbers: phone,
+      }),
+    });
+    const qOut = await qRes.json().catch(() => ({}));
+    if (!qRes.ok || qOut?.return === false) {
+      const msg = Array.isArray(qOut?.message) ? qOut.message[0] : (qOut?.message || out?.message?.[0]);
+      throw new Error(String(msg || "Fast2SMS delivery failed"));
     }
     return;
   }
