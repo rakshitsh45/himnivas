@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://rakshitsh45.github.io/himnivas/sitemap.xml
+Sitemap: https://himnivas.in/sitemap.xml
