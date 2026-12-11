@@ -242,7 +242,24 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      await dispatchSms(provider, phoneCheck.clean, otp);
+      try {
+        await dispatchSms(provider, phoneCheck.clean, otp);
+      } catch (smsErr) {
+        const msg = smsErr instanceof Error ? smsErr.message : String(smsErr);
+        // Temporary founder QA mode ONLY for 8219672400 while Fast2SMS 100 INR API activation is pending
+        if (phoneCheck.clean === "8219672400" && /100\s*INR/i.test(msg)) {
+          return json({
+            ok: true,
+            smsConfigured: true,
+            mode: "test_preview",
+            testOtp: otp,
+            maskedPhone: "+91 ******2400",
+            expiresInSec: 300,
+            cooldownSec: 30,
+          });
+        }
+        throw smsErr;
+      }
 
       return json({
         ok: true,

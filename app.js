@@ -525,6 +525,7 @@
     dom.btnSendOtp = document.getElementById('btn-send-otp');
     dom.btnVerifyOtp = document.getElementById('btn-verify-otp');
     dom.btnChangePhone = document.getElementById('btn-change-phone');
+    dom.btnGuestBrowse = document.getElementById('btn-guest-browse');
     dom.btnResendOtp = document.getElementById('btn-resend-otp');
     dom.headerUserName = document.getElementById('header-user-name');
     dom.btnLogout = document.getElementById('btn-logout');
@@ -1903,7 +1904,11 @@
       appState.pendingLoginDraft = { name, phone };
       dom.loginName.readOnly = true;
       dom.loginPhone.readOnly = true;
-      dom.otpStatusBanner.innerHTML = `6-digit SMS OTP sent to <strong>${escapeHtml(data.maskedPhone || `+91 ******${phone.slice(-4)}`)}</strong> · Valid for 5 minutes.`;
+      if (data.mode === 'test_preview' && data.testOtp) {
+        dom.otpStatusBanner.innerHTML = `Founder Test OTP for <strong>${escapeHtml(data.maskedPhone || `+91 ******${phone.slice(-4)}`)}</strong>: <strong>${escapeHtml(data.testOtp)}</strong> <small>(Fast2SMS ₹100 activation pending)</small>`;
+      } else {
+        dom.otpStatusBanner.innerHTML = `6-digit SMS OTP sent to <strong>${escapeHtml(data.maskedPhone || `+91 ******${phone.slice(-4)}`)}</strong> · Valid for 5 minutes.`;
+      }
       dom.otpStep.classList.remove('hidden');
       dom.btnSendOtp.classList.add('hidden');
       dom.btnVerifyOtp.classList.remove('hidden');
@@ -1911,7 +1916,7 @@
       dom.loginOtp.value = '';
       dom.loginOtp.focus();
       startResendCooldown(data.cooldownSec || 30);
-      showToast('SMS OTP sent to your mobile!', 'success');
+      showToast(data.mode === 'test_preview' && data.testOtp ? `Test OTP: ${data.testOtp}` : 'SMS OTP sent to your mobile!', 'success');
     } catch {
       dom.btnSendOtp.disabled = false;
       dom.btnSendOtp.textContent = 'Send OTP';
@@ -1924,8 +1929,11 @@
     if (user) {
       dom.loginScreen.classList.add('hidden');
       dom.appShell.classList.remove('hidden');
-      const firstName = user.name.split(/\s+/)[0];
-      dom.headerUserName.textContent = `Hi, ${firstName}`;
+      const isGuest = user.phone === 'guest';
+      const firstName = isGuest ? 'Guest' : user.name.split(/\s+/)[0];
+      dom.headerUserName.textContent = isGuest ? 'Guest Browse' : `Hi, ${firstName}`;
+      const logoutLabel = dom.btnLogout ? dom.btnLogout.querySelector('span') : null;
+      if (logoutLabel) logoutLabel.textContent = isGuest ? 'Sign In' : 'Logout';
       await DataService.syncFromServer();
       refreshView();
       if (appState.mapInstance && appState.showMap) {
@@ -1947,6 +1955,13 @@
     dom.btnSendOtp.addEventListener('click', sendOtpFlow);
     dom.btnResendOtp.addEventListener('click', sendOtpFlow);
     dom.btnChangePhone.addEventListener('click', resetLoginToPhoneStep);
+    if (dom.btnGuestBrowse) {
+      dom.btnGuestBrowse.addEventListener('click', async () => {
+        DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
+        await syncAuthScreen();
+        showToast('Browsing HimNivas as Guest', 'success');
+      });
+    }
 
     dom.loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
