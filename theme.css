@@ -515,6 +515,84 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
   color: #dc2626;
 }
 
+.guest-onboard-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--apricot-50);
+  border: 1px solid #F5D58A;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+}
+
+.guest-onboard-notice p {
+  font-size: 0.85rem;
+  margin-top: 2px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 540px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px;
+  position: relative;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.modal-close-inline {
+  position: static;
+  background: var(--stone);
+  color: var(--slate-900);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.modal-form .form-grid {
+  gap: 12px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.email-otp-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.email-otp-row .text-input {
+  flex: 1;
+}
+
+.lead-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--mist-100);
+  color: var(--pine-800);
+  border: 1px solid #B7E4C7;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
 @media (max-width: 600px) {
   .app-header::before, .login-card::before, .app-footer::before {
     height: 3px;

@@ -115,7 +115,8 @@
         ownerPhone: row.owner_phone || '',
         createdByPhone: row.created_by_phone || row.owner_phone || '',
         photos: Array.isArray(row.photos) ? row.photos : [],
-        note: row.note || ''
+        note: row.note || '',
+        contactClicks: Number(row.contact_clicks || 0)
       };
     },
 
@@ -208,6 +209,7 @@
 
     async addListing(listing) {
       let saved = listing;
+      const user = this.getAuthUser();
       const cloud = this.getCloudConfig();
       if (cloud.configured) {
         const uploadedUrls = [];
@@ -233,19 +235,23 @@
           p_owner_phone: listing.ownerPhone,
           p_photos: uploadedUrls,
           p_is_off_maps: listing.isOffMaps,
-          p_is_featured: listing.isFeatured,
+          p_is_featured: false,
           p_verified_vacant_today: listing.verifiedVacantToday,
           p_last_verified_text: listing.lastVerifiedText,
           p_note: listing.note,
-          p_created_by_phone: listing.createdByPhone || listing.ownerPhone
+          p_created_by_phone: listing.createdByPhone || listing.ownerPhone,
+          p_session_token: user ? (user.sessionToken || '') : ''
         };
         const res = await fetch(`${cloud.url}/rest/v1/rpc/create_listing_with_contact`, {
           method: 'POST',
           headers: this.supabaseHeaders(),
           body: JSON.stringify(payload)
         });
-        if (!res.ok) throw new Error('Cloud listing save failed');
-        saved = { ...listing, photos: uploadedUrls };
+        if (!res.ok) {
+          const errObj = await res.json().catch(() => ({}));
+          throw new Error(errObj.message || 'Cloud listing save failed');
+        }
+        saved = { ...listing, photos: uploadedUrls, contactClicks: 0 };
       } else if (this.serverAvailable) {
         try {
           const res = await fetch('/api/listings', {
@@ -268,18 +274,19 @@
     async removeUserListing(id) {
       const user = this.getAuthUser();
       const callerPhone = user ? user.phone : '';
+      const sessionToken = user ? (user.sessionToken || '') : '';
       const cloud = this.getCloudConfig();
 
       if (cloud.configured) {
         const res = await fetch(`${cloud.url}/rest/v1/rpc/delete_listing_by_owner`, {
           method: 'POST',
           headers: this.supabaseHeaders(),
-          body: JSON.stringify({ p_id: id, p_phone: callerPhone })
+          body: JSON.stringify({ p_id: id, p_phone: callerPhone, p_session_token: sessionToken })
         });
         if (res.ok) {
           const out = await res.json();
           if (!out.deleted) {
-            return { deleted: false, error: out.error || 'Only the owner can remove this listing.' };
+            return { deleted: false, error: out.error || 'Only the verified owner can remove this listing.' };
           }
         }
       } else if (this.serverAvailable) {
@@ -290,6 +297,111 @@
       const updated = current.filter((item) => item.id !== id);
       localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
       return { deleted: true };
+    },
+
+    async updateListing(id, { rent, vacantBeds, electricity, gateRule }) {
+      const user = this.getAuthUser();
+      const callerPhone = user ? user.phone : '';
+      const sessionToken = user ? (user.sessionToken || '') : '';
+      const cloud = this.getCloudConfig();
+
+      if (cloud.configured) {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/update_listing_by_owner`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({
+            p_id: id,
+            p_phone: callerPhone,
+            p_session_token: sessionToken,
+            p_rent: rent,
+            p_vacant_beds: vacantBeds,
+            p_electricity: electricity,
+            p_gate_rule: gateRule
+          })
+        });
+        if (!res.ok) {
+          return { updated: false, error: 'Failed to update listing on server.' };
+        }
+        const out = await res.json();
+        if (!out.updated) {
+          return { updated: false, error: out.error || 'Only the verified owner can edit this listing.' };
+        }
+      }
+
+      const current = this.getAllListings();
+      const updated = current.map((item) => {
+        if (item.id !== id) return item;
+        return {
+          ...item,
+          rent,
+          vacantBeds,
+          electricity,
+          gateRule,
+          verifiedVacantToday: vacantBeds > 0,
+          lastVerifiedText: vacantBeds > 0 ? 'Verified Vacant · Updated Today' : 'Waitlist / Full · Updated Today'
+        };
+      });
+      localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
+      return { updated: true };
+    },
+
+    async recordContactClick(id, channel = 'whatsapp') {
+      const current = this.getAllListings();
+      let newLocalCount = 0;
+      const updated = current.map((item) => {
+        if (item.id !== id) return item;
+        newLocalCount = (item.contactClicks || 0) + 1;
+        return { ...item, contactClicks: newLocalCount };
+      });
+      localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(updated));
+
+      const cloud = this.getCloudConfig();
+      if (cloud.configured) {
+        try {
+          const res = await fetch(`${cloud.url}/rest/v1/rpc/record_listing_contact_click`, {
+            method: 'POST',
+            headers: this.supabaseHeaders(),
+            keepalive: true,
+            body: JSON.stringify({ p_listing_id: id, p_channel: channel })
+          });
+          if (res.ok) {
+            const out = await res.json();
+            if (typeof out.contactClicks === 'number') {
+              const synced = this.getAllListings().map((it) =>
+                it.id === id ? { ...it, contactClicks: out.contactClicks } : it
+              );
+              localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(synced));
+              return out.contactClicks;
+            }
+          }
+        } catch {
+          // Keep optimistic count
+        }
+      }
+      return newLocalCount;
+    },
+
+    async addCommunityPoi({ name, cat, place, lat, lng }) {
+      const user = this.getAuthUser();
+      const cloud = this.getCloudConfig();
+      if (!cloud.configured) {
+        return { ok: false, error: 'Cloud backend unavailable.' };
+      }
+      const res = await fetch(`${cloud.url}/rest/v1/rpc/add_hp_community_poi`, {
+        method: 'POST',
+        headers: this.supabaseHeaders(),
+        body: JSON.stringify({
+          p_name: name,
+          p_cat: cat,
+          p_place: place,
+          p_lat: lat,
+          p_lng: lng,
+          p_phone: user ? user.phone : '',
+          p_session_token: user ? (user.sessionToken || '') : ''
+        })
+      });
+      if (!res.ok) return { ok: false, error: 'Failed to submit location.' };
+      return await res.json();
     },
 
     getFavorites() {
@@ -506,6 +618,10 @@
     ownerPickerMap: null,
     ownerPickerMarker: null,
     ownerCustomCoords: null,
+    editingListingId: null,
+    poiPickerMap: null,
+    poiPickerMarker: null,
+    poiCustomCoords: null,
     tileErrorShown: false
   };
 
@@ -594,6 +710,35 @@
     dom.ownerPhotosInput = document.getElementById('owner-photos');
     dom.ownerPhotoPreviews = document.getElementById('owner-photo-previews');
     dom.ownerFormError = document.getElementById('owner-form-error');
+    dom.onboardGuestNotice = document.getElementById('onboard-guest-notice');
+    dom.btnOnboardSignin = document.getElementById('btn-onboard-signin');
+
+    dom.ownerEditModal = document.getElementById('owner-edit-modal');
+    dom.editModalSubtitle = document.getElementById('edit-modal-subtitle');
+    dom.ownerEditForm = document.getElementById('owner-edit-form');
+    dom.editRent = document.getElementById('edit-rent');
+    dom.editBeds = document.getElementById('edit-beds');
+    dom.btnEditMarkFull = document.getElementById('btn-edit-mark-full');
+    dom.editElectricity = document.getElementById('edit-electricity');
+    dom.editGateRule = document.getElementById('edit-gate-rule');
+    dom.editFormError = document.getElementById('edit-form-error');
+    dom.btnCloseEditModal = document.getElementById('btn-close-edit-modal');
+    dom.btnCancelEditModal = document.getElementById('btn-cancel-edit-modal');
+    dom.btnSaveEditModal = document.getElementById('btn-save-edit-modal');
+
+    dom.btnSuggestPoi = document.getElementById('btn-suggest-poi');
+    dom.suggestPoiModal = document.getElementById('suggest-poi-modal');
+    dom.suggestPoiForm = document.getElementById('suggest-poi-form');
+    dom.poiName = document.getElementById('poi-name');
+    dom.poiCat = document.getElementById('poi-cat');
+    dom.poiPlace = document.getElementById('poi-place');
+    dom.btnPoiGeocode = document.getElementById('btn-poi-geocode');
+    dom.poiPinStatus = document.getElementById('poi-pin-status');
+    dom.poiPickerMap = document.getElementById('poi-picker-map');
+    dom.poiFormError = document.getElementById('poi-form-error');
+    dom.btnClosePoiModal = document.getElementById('btn-close-poi-modal');
+    dom.btnCancelPoiModal = document.getElementById('btn-cancel-poi-modal');
+    dom.btnSubmitPoi = document.getElementById('btn-submit-poi');
 
     dom.photoLightbox = document.getElementById('photo-lightbox');
     dom.lightboxImg = document.getElementById('lightbox-img');
@@ -957,12 +1102,23 @@
           `Namaste ${item.ownerName.split(' ')[0]}, I found "${item.title}" in ${item.area} on HimNivas (${formatINR(item.rent)}/mo). Is a bed/room available?`
         );
 
-        const canDelete =
+        const canManage =
           Boolean(viewerPhone) &&
+          viewerPhone !== 'guest' &&
+          Boolean(authUser && authUser.sessionToken) &&
           (viewerPhone === item.createdByPhone || viewerPhone === cleanPhone);
 
-        const deleteBtnHtml = canDelete
-          ? `<button type="button" class="btn-link btn-remove-listing" data-id="${escapeHtml(item.id)}" style="color:#dc2626;">Remove my listing</button>`
+        const clicks = Number(item.contactClicks || 0);
+        const leadBadgeHtml =
+          canManage || clicks > 0
+            ? `<span class="lead-pill">${clicks} student inquir${clicks === 1 ? 'y' : 'ies'}</span>`
+            : '';
+
+        const ownerActionsHtml = canManage
+          ? `<div style="display:flex;gap:12px;align-items:center;">
+               <button type="button" class="btn-link btn-edit-listing" data-id="${escapeHtml(item.id)}">Edit / Beds</button>
+               <button type="button" class="btn-link btn-remove-listing" data-id="${escapeHtml(item.id)}" style="color:#dc2626;">Remove</button>
+             </div>`
           : `<span>${escapeHtml(item.area)}</span>`;
 
         return `
@@ -1030,6 +1186,7 @@
 
               <div class="pg-price-row">
                 <p class="pg-rent">${formatINR(item.rent)} <span class="pg-rent-unit">/month</span></p>
+                ${leadBadgeHtml}
               </div>
 
               <div class="pg-card-footer">
@@ -1039,12 +1196,12 @@
                     <span class="contact-phone-text">${escapeHtml(formattedPhone)}</span>
                   </div>
                   <div class="contact-actions">
-                    <a href="tel:+91${escapeHtml(cleanPhone)}" class="btn btn-secondary btn-sm">Call</a>
-                    <a href="https://wa.me/91${escapeHtml(cleanPhone)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">WhatsApp</a>
+                    <a href="tel:+91${escapeHtml(cleanPhone)}" class="btn btn-secondary btn-sm btn-contact-track" data-contact-id="${escapeHtml(item.id)}" data-channel="call">Call</a>
+                    <a href="https://wa.me/91${escapeHtml(cleanPhone)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm btn-contact-track" data-contact-id="${escapeHtml(item.id)}" data-channel="whatsapp">WhatsApp</a>
                   </div>
                 </div>
                 <div class="card-extra-actions">
-                  ${deleteBtnHtml}
+                  ${ownerActionsHtml}
                   <button type="button" class="btn-link btn-focus-map" data-id="${escapeHtml(item.id)}">Show on map</button>
                 </div>
               </div>
@@ -1237,10 +1394,41 @@
   async function loadHpGeoData() {
     try {
       const res = await fetch('./hp-institutes.json');
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.border) appState.hpBorderGeoJson = data.border;
-      if (Array.isArray(data.pois)) appState.hpPois = data.pois;
+      if (res.ok) {
+        const data = await res.json();
+        if (data.border) appState.hpBorderGeoJson = data.border;
+        if (Array.isArray(data.pois)) appState.hpPois = data.pois;
+      }
+
+      const cloud = DataService.getCloudConfig();
+      if (cloud.configured) {
+        try {
+          const commRes = await fetch(`${cloud.url}/rest/v1/hp_community_pois?select=id,name,cat,place,lat,lng&order=created_at.desc`, {
+            headers: DataService.supabaseHeaders()
+          });
+          if (commRes.ok) {
+            const commRows = await commRes.json();
+            if (Array.isArray(commRows)) {
+              const seen = new Set(appState.hpPois.map((p) => p.id));
+              commRows.forEach((c) => {
+                if (!seen.has(c.id)) {
+                  appState.hpPois.push({
+                    id: c.id,
+                    name: c.name,
+                    cat: c.cat,
+                    place: c.place,
+                    lat: Number(c.lat),
+                    lng: Number(c.lng)
+                  });
+                }
+              });
+            }
+          }
+        } catch {
+          // Community POIs optional offline
+        }
+      }
+
       if (dom.poiCountAll && appState.hpPois.length) {
         dom.poiCountAll.textContent = `(${appState.hpPois.length})`;
       }
@@ -1694,6 +1882,9 @@
     }
 
     const authUser = DataService.getAuthUser();
+    if (!authUser || authUser.phone === 'guest' || !authUser.sessionToken) {
+      return showErr('Please sign in with your verified Indian mobile number before publishing a listing.');
+    }
     const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -1704,7 +1895,7 @@
       id: `owner-${Date.now()}`,
       title,
       isOffMaps: document.getElementById('owner-offmaps').checked,
-      isFeatured: document.getElementById('owner-featured').checked,
+      isFeatured: false,
       verifiedVacantToday: vacantBeds > 0,
       lastVerifiedText: vacantBeds > 0 ? 'Verified Just Now · Live' : 'Waitlist Only · Just Listed',
       area: areaCity,
@@ -1724,20 +1915,21 @@
         heaterAllowed: document.getElementById('owner-heater').checked
       },
       ownerName,
-      ownerPhone,
-      createdByPhone: authUser ? authUser.phone : ownerPhone,
+      ownerPhone: ownerPhoneCheck.clean,
+      createdByPhone: authUser.phone,
       photos: [...appState.ownerDraftPhotos],
-      note: ''
+      note: '',
+      contactClicks: 0
     };
 
     try {
       await DataService.addListing(newListing);
-    } catch {
+    } catch (err) {
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Publish Listing Now';
       }
-      return showErr('Could not save listing — please check your internet connection and try again.');
+      return showErr((err && err.message) || 'Could not save listing — please check your internet connection and try again.');
     }
 
     if (submitBtn) {
@@ -1760,7 +1952,6 @@
     document.getElementById('owner-wifi').checked = true;
     document.getElementById('owner-heater').checked = true;
     document.getElementById('owner-offmaps').checked = true;
-    document.getElementById('owner-featured').checked = false;
 
     appState.referencePoint = { type: 'pin', name: savedArea, lat: savedLat, lng: savedLng };
     dom.citySearchInput.value = savedArea;
@@ -1929,11 +2120,16 @@
     if (user) {
       dom.loginScreen.classList.add('hidden');
       dom.appShell.classList.remove('hidden');
-      const isGuest = user.phone === 'guest';
+      const isGuest = user.phone === 'guest' || !user.sessionToken;
       const firstName = isGuest ? 'Guest' : user.name.split(/\s+/)[0];
       dom.headerUserName.textContent = isGuest ? 'Guest Browse' : `Hi, ${firstName}`;
       const logoutLabel = dom.btnLogout ? dom.btnLogout.querySelector('span') : null;
       if (logoutLabel) logoutLabel.textContent = isGuest ? 'Sign In' : 'Logout';
+      if (dom.onboardGuestNotice) dom.onboardGuestNotice.classList.toggle('hidden', !isGuest);
+      if (dom.ownerForm) {
+        const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = isGuest;
+      }
       await DataService.syncFromServer();
       refreshView();
       if (appState.mapInstance && appState.showMap) {
@@ -2263,6 +2459,21 @@
         return;
       }
 
+      const contactLink = e.target.closest('.btn-contact-track');
+      if (contactLink) {
+        const cid = contactLink.dataset.contactId;
+        const chan = contactLink.dataset.channel || 'whatsapp';
+        DataService.recordContactClick(cid, chan).then(() => refreshView());
+        return;
+      }
+
+      const editBtn = e.target.closest('.btn-edit-listing');
+      if (editBtn) {
+        const listing = DataService.getAllListings().find((l) => l.id === editBtn.dataset.id);
+        if (listing) openOwnerEditModal(listing);
+        return;
+      }
+
       const removeBtn = e.target.closest('.btn-remove-listing');
       if (removeBtn) {
         const res = await DataService.removeUserListing(removeBtn.dataset.id);
@@ -2346,6 +2557,249 @@
     });
 
     dom.ownerForm.addEventListener('submit', handleOwnerSubmit);
+
+    if (dom.btnOnboardSignin) {
+      dom.btnOnboardSignin.addEventListener('click', () => {
+        DataService.logoutUser();
+        appState.autoLocateAttempted = false;
+        syncAuthScreen();
+      });
+    }
+
+    if (dom.btnCloseEditModal) dom.btnCloseEditModal.addEventListener('click', closeOwnerEditModal);
+    if (dom.btnCancelEditModal) dom.btnCancelEditModal.addEventListener('click', closeOwnerEditModal);
+    if (dom.ownerEditModal) {
+      dom.ownerEditModal.addEventListener('click', (e) => {
+        if (e.target === dom.ownerEditModal) closeOwnerEditModal();
+      });
+    }
+    if (dom.btnEditMarkFull) {
+      dom.btnEditMarkFull.addEventListener('click', () => {
+        dom.editBeds.value = '0';
+        showToast('Set beds to 0 (Full / Waitlist) — click Save Changes.');
+      });
+    }
+    if (dom.ownerEditForm) {
+      dom.ownerEditForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!appState.editingListingId) return;
+        dom.editFormError.classList.add('hidden');
+        const rent = parseInt(dom.editRent.value, 10);
+        const vacantBeds = parseInt(dom.editBeds.value, 10);
+        const electricity = dom.editElectricity.value.trim();
+        const gateRule = dom.editGateRule.value.trim();
+
+        if (Number.isNaN(rent) || rent < 1000) {
+          dom.editFormError.textContent = 'Enter a valid monthly rent (minimum ₹1,000).';
+          dom.editFormError.classList.remove('hidden');
+          return;
+        }
+        if (Number.isNaN(vacantBeds) || vacantBeds < 0) {
+          dom.editFormError.textContent = 'Vacant beds must be 0 or more.';
+          dom.editFormError.classList.remove('hidden');
+          return;
+        }
+
+        dom.btnSaveEditModal.disabled = true;
+        dom.btnSaveEditModal.textContent = 'Saving...';
+        const res = await DataService.updateListing(appState.editingListingId, {
+          rent,
+          vacantBeds,
+          electricity,
+          gateRule
+        });
+        dom.btnSaveEditModal.disabled = false;
+        dom.btnSaveEditModal.textContent = 'Save Changes';
+
+        if (!res.updated) {
+          dom.editFormError.textContent = res.error || 'Could not update listing.';
+          dom.editFormError.classList.remove('hidden');
+          return;
+        }
+
+        closeOwnerEditModal();
+        refreshView();
+        showToast('Listing updated live!', 'success');
+      });
+    }
+
+    if (dom.btnSuggestPoi) dom.btnSuggestPoi.addEventListener('click', openSuggestPoiModal);
+    if (dom.btnClosePoiModal) dom.btnClosePoiModal.addEventListener('click', closeSuggestPoiModal);
+    if (dom.btnCancelPoiModal) dom.btnCancelPoiModal.addEventListener('click', closeSuggestPoiModal);
+    if (dom.suggestPoiModal) {
+      dom.suggestPoiModal.addEventListener('click', (e) => {
+        if (e.target === dom.suggestPoiModal) closeSuggestPoiModal();
+      });
+    }
+    if (dom.btnPoiGeocode) {
+      dom.btnPoiGeocode.addEventListener('click', async () => {
+        const q = dom.poiPlace.value.trim();
+        if (!q) return showToast('Enter a Himachal town or locality first.', 'error');
+        dom.btnPoiGeocode.disabled = true;
+        dom.btnPoiGeocode.textContent = '...';
+        try {
+          const hit = await geocodePlace(q);
+          if (!hit) {
+            showToast(`"${q}" not found in Himachal — tap directly on the map below.`, 'error');
+            return;
+          }
+          initPoiPickerMap();
+          setPoiCustomPin(hit.lat, hit.lng);
+          showToast(`Pinned near ${hit.name}`, 'success');
+        } catch {
+          showToast('Could not search — tap directly on the map below.', 'error');
+        } finally {
+          dom.btnPoiGeocode.disabled = false;
+          dom.btnPoiGeocode.textContent = 'Find Pin';
+        }
+      });
+    }
+    if (dom.suggestPoiForm) {
+      dom.suggestPoiForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        dom.poiFormError.classList.add('hidden');
+        const showPoiErr = (msg) => {
+          dom.poiFormError.textContent = msg;
+          dom.poiFormError.classList.remove('hidden');
+        };
+
+        const name = dom.poiName.value.trim();
+        const cat = dom.poiCat.value;
+        const place = dom.poiPlace.value.trim();
+        if (name.length < 3) return showPoiErr('Enter a valid name (minimum 3 characters).');
+        if (place.length < 2) return showPoiErr('Enter the Himachal town or locality.');
+
+        if (!appState.poiCustomCoords) {
+          try {
+            const hit = await geocodePlace(place);
+            if (hit) setPoiCustomPin(hit.lat, hit.lng);
+          } catch {
+            // Fall through to validation message
+          }
+        }
+        if (!appState.poiCustomCoords) {
+          return showPoiErr('Click "Find Pin" or tap on the map to pin its location inside Himachal.');
+        }
+        if (!isInsideHimachal(appState.poiCustomCoords.lat, appState.poiCustomCoords.lng)) {
+          return showPoiErr('Location must be inside Himachal Pradesh.');
+        }
+
+        dom.btnSubmitPoi.disabled = true;
+        dom.btnSubmitPoi.textContent = 'Adding...';
+        const out = await DataService.addCommunityPoi({
+          name,
+          cat,
+          place,
+          lat: Number(appState.poiCustomCoords.lat.toFixed(5)),
+          lng: Number(appState.poiCustomCoords.lng.toFixed(5))
+        });
+        dom.btnSubmitPoi.disabled = false;
+        dom.btnSubmitPoi.textContent = 'Add to Himachal Map';
+
+        if (!out || !out.ok || !out.poi) {
+          return showPoiErr((out && out.error) || 'Could not add institute.');
+        }
+
+        appState.hpPois.push(out.poi);
+        if (dom.poiCountAll) dom.poiCountAll.textContent = `(${appState.hpPois.length})`;
+        closeSuggestPoiModal();
+        renderHpPois();
+        selectHpPoi(out.poi);
+        showToast(`"${out.poi.name}" added to Himachal map!`, 'success');
+      });
+    }
+  }
+
+  function openOwnerEditModal(listing) {
+    appState.editingListingId = listing.id;
+    dom.editModalSubtitle.textContent = `${listing.title} · ${listing.area}`;
+    dom.editRent.value = String(listing.rent);
+    dom.editBeds.value = String(listing.vacantBeds);
+    dom.editElectricity.value = listing.electricity;
+    dom.editGateRule.value = listing.gateRule;
+    dom.editFormError.classList.add('hidden');
+    dom.ownerEditModal.classList.remove('hidden');
+  }
+
+  function closeOwnerEditModal() {
+    appState.editingListingId = null;
+    if (dom.ownerEditModal) dom.ownerEditModal.classList.add('hidden');
+  }
+
+  function openSuggestPoiModal() {
+    const user = DataService.getAuthUser();
+    if (!user || user.phone === 'guest' || !user.sessionToken) {
+      showToast('Please Sign In with your Indian mobile to add a missing coaching or library.', 'error');
+      return;
+    }
+    dom.poiFormError.classList.add('hidden');
+    dom.suggestPoiForm.reset();
+    appState.poiCustomCoords = null;
+    dom.poiPinStatus.textContent = 'Search town above or tap inside Himachal Pradesh on the map below to pin exact location:';
+    dom.suggestPoiModal.classList.remove('hidden');
+    initPoiPickerMap();
+  }
+
+  function closeSuggestPoiModal() {
+    if (dom.suggestPoiModal) dom.suggestPoiModal.classList.add('hidden');
+  }
+
+  function initPoiPickerMap() {
+    if (typeof L === 'undefined' || !dom.poiPickerMap) return;
+    if (!appState.poiPickerMap) {
+      const startLat = appState.referencePoint.type !== 'none' ? appState.referencePoint.lat : HIMACHAL_CENTER.lat;
+      const startLng = appState.referencePoint.type !== 'none' ? appState.referencePoint.lng : HIMACHAL_CENTER.lng;
+      const startZoom = appState.referencePoint.type !== 'none' ? 12 : HIMACHAL_CENTER.zoom;
+
+      const picker = L.map(dom.poiPickerMap, {
+        zoomControl: true,
+        minZoom: 7,
+        worldCopyJump: false
+      }).setView([startLat, startLng], startZoom);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(picker);
+
+      if (appState.hpBorderGeoJson) {
+        L.geoJSON(appState.hpBorderGeoJson, {
+          style: { color: '#1B4332', weight: 2, opacity: 0.45, dashArray: '6 4', fillOpacity: 0.03 },
+          interactive: false
+        }).addTo(picker);
+      }
+
+      picker.on('click', (e) => {
+        if (!isInsideHimachal(e.latlng.lat, e.latlng.lng)) {
+          showToast('Please pin inside Himachal Pradesh.', 'error');
+          return;
+        }
+        setPoiCustomPin(e.latlng.lat, e.latlng.lng);
+      });
+      appState.poiPickerMap = picker;
+    }
+    setTimeout(() => appState.poiPickerMap.invalidateSize(), 120);
+  }
+
+  function setPoiCustomPin(lat, lng) {
+    appState.poiCustomCoords = { lat, lng };
+    if (dom.poiPinStatus) {
+      dom.poiPinStatus.innerHTML = `Pinned spot: <code>${lat.toFixed(4)}, ${lng.toFixed(4)}</code>`;
+    }
+    if (appState.poiPickerMap && typeof L !== 'undefined') {
+      if (appState.poiPickerMarker) {
+        appState.poiPickerMarker.setLatLng([lat, lng]);
+      } else {
+        appState.poiPickerMarker = L.circleMarker([lat, lng], {
+          radius: 8,
+          fillColor: '#0284C7',
+          color: '#ffffff',
+          weight: 2,
+          fillOpacity: 0.95
+        }).addTo(appState.poiPickerMap);
+      }
+      appState.poiPickerMap.setView([lat, lng], Math.max(appState.poiPickerMap.getZoom(), 13));
+    }
   }
 
   /* =========================================================================

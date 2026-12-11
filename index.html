@@ -19,8 +19,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
-  <link rel="stylesheet" href="./theme.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./theme.css?v=9" />
 </head>
 <body>
   <!-- ==================== ENTRY LOGIN SCREEN ==================== -->
@@ -343,6 +343,7 @@
                   <button type="button" id="btn-layer-satellite" class="layer-btn">Satellite</button>
                 </div>
                 <button type="button" id="btn-recenter-map" class="btn btn-secondary btn-sm nowrap-btn">Full Himachal</button>
+                <button type="button" id="btn-suggest-poi" class="btn btn-secondary btn-sm nowrap-btn">+ Add Coaching / Library</button>
               </div>
             </div>
             <div id="poi-category-bar" class="poi-filter-row no-scrollbar" role="group" aria-label="Filter Himachal institutes and organisations">
@@ -409,6 +410,14 @@
           <span class="tag-pill tag-indigo">Owner Portal · Free Basic + ₹299/mo Featured Plan</span>
           <h2>List your PG, Room or 1RK in Himachal Pradesh</h2>
           <p>Students browse and call you 100% free of cost. Pin your town or village on the Himachal map, upload room photos, and optionally choose the ₹299/mo Owner Featured Subscription.</p>
+        </div>
+
+        <div id="onboard-guest-notice" class="card guest-onboard-notice hidden" role="status">
+          <div>
+            <strong>Mobile Login Required to Publish</strong>
+            <p>Browsing is 100% free, and verifying your Indian mobile takes 10 seconds to keep fake listings out.</p>
+          </div>
+          <button type="button" id="btn-onboard-signin" class="btn btn-primary btn-sm nowrap-btn">Sign In with Mobile</button>
         </div>
 
         <form id="owner-form" class="card owner-form" novalidate>
@@ -524,17 +533,14 @@
             </div>
 
             <div class="form-field form-field-full">
-              <span class="field-label">Owner Plan &amp; Visibility</span>
+              <span class="field-label">Visibility</span>
               <div class="toggle-grid">
                 <label class="toggle-chip">
                   <input type="checkbox" id="owner-offmaps" checked />
                   <span>Not listed on Google Maps (Exclusive Room)</span>
                 </label>
-                <label class="toggle-chip">
-                  <input type="checkbox" id="owner-featured" />
-                  <span>Featured Owner Subscription (₹299/mo · Top Rank)</span>
-                </label>
               </div>
+              <small class="field-help">Basic listing is 100% free. Want top city rank (₹299/mo Featured Plan)? Contact HimNivas support after publishing.</small>
             </div>
           </div>
 
@@ -605,10 +611,98 @@
     </div>
   </div>
 
+  <!-- ==================== OWNER EDIT LISTING MODAL ==================== -->
+  <div id="owner-edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Edit your property">
+    <div class="card modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="edit-modal-title">Update Room Availability &amp; Rent</h3>
+          <p id="edit-modal-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-edit-modal" class="lightbox-close modal-close-inline" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="owner-edit-form" class="modal-form" novalidate>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="edit-rent" class="field-label">Monthly Rent (₹)</label>
+            <input type="number" id="edit-rent" class="text-input" min="1000" max="100000" step="100" required />
+          </div>
+          <div class="form-field">
+            <div class="otp-label-row">
+              <label for="edit-beds" class="field-label">Vacant Beds</label>
+              <button type="button" id="btn-edit-mark-full" class="btn-link">Mark Full (0)</button>
+            </div>
+            <input type="number" id="edit-beds" class="text-input" min="0" max="100" step="1" required />
+          </div>
+          <div class="form-field form-field-full">
+            <label for="edit-electricity" class="field-label">Electricity &amp; Heater Terms</label>
+            <input type="text" id="edit-electricity" class="text-input" maxlength="60" required />
+          </div>
+          <div class="form-field form-field-full">
+            <label for="edit-gate-rule" class="field-label">Gate Timing &amp; Winter Heater Rule</label>
+            <input type="text" id="edit-gate-rule" class="text-input" maxlength="90" required />
+          </div>
+        </div>
+        <div id="edit-form-error" class="form-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-edit-modal" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-save-edit-modal" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== SUGGEST MISSING COACHING / LIBRARY MODAL ==================== -->
+  <div id="suggest-poi-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Add missing Himachal coaching or library">
+    <div class="card modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Add Missing Coaching, Library or Institute</h3>
+          <p class="muted">Help Himachal students discover PGs near your coaching centre, study hall, or college.</p>
+        </div>
+        <button type="button" id="btn-close-poi-modal" class="lightbox-close modal-close-inline" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="suggest-poi-form" class="modal-form" novalidate>
+        <div class="form-grid">
+          <div class="form-field form-field-full">
+            <label for="poi-name" class="field-label">Coaching / Library / Institute Name *</label>
+            <input type="text" id="poi-name" class="text-input" placeholder="e.g. Aspire Coaching Academy / Central Study Library" required maxlength="80" />
+          </div>
+          <div class="form-field">
+            <label for="poi-cat" class="field-label">Category *</label>
+            <select id="poi-cat" class="select-input" required>
+              <option value="coaching">Private Coaching / Academy</option>
+              <option value="library">Library / Study Room</option>
+              <option value="college">College / ITI / Polytechnic</option>
+              <option value="university">University / Campus</option>
+              <option value="organisation">Organisation / Govt / IT Office</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="poi-place" class="field-label">Himachal Town / Locality *</label>
+            <div class="email-otp-row">
+              <input type="text" id="poi-place" class="text-input" list="hp-towns-list" placeholder="e.g. Sanjauli, Shimla" required maxlength="60" />
+              <button type="button" id="btn-poi-geocode" class="btn btn-secondary btn-sm nowrap-btn">Find Pin</button>
+            </div>
+          </div>
+          <div class="form-field form-field-full">
+            <p id="poi-pin-status" class="field-help">Search town above or tap inside Himachal Pradesh on the map below to pin exact location:</p>
+            <div id="poi-picker-map" class="owner-picker-map" style="height:210px;"></div>
+          </div>
+        </div>
+        <div id="poi-form-error" class="form-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-poi-modal" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-submit-poi" class="btn btn-primary">Add to Himachal Map</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="./config.js?v=8"></script>
-  <script src="./app.js?v=8"></script>
+  <script src="./config.js?v=9"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>
