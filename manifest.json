@@ -1,24 +1,34 @@
 {
+  "id": "./",
   "name": "HimNivas — Himachal Pradesh Student PGs & Rooms",
   "short_name": "HimNivas",
   "description": "Himachal Pradesh PG, 1RK & Room Rent Discovery. 100% free for students, direct owner contacts, real room photos & transparent winter/heater rules.",
-  "start_url": "./index.html",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#FAFBF9",
   "theme_color": "#1B4332",
   "orientation": "portrait-primary",
+  "lang": "en-IN",
+  "categories": ["education", "lifestyle", "navigation"],
   "icons": [
     {
       "src": "./icon.png",
-      "sizes": "192x192",
+      "sizes": "1024x1024",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

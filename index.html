@@ -48,13 +48,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./styles.css?v=12" />
   <link rel="stylesheet" href="./theme.css?v=9" />
 </head>
 <body>
-  <!-- ==================== ENTRY LOGIN SCREEN ==================== -->
-  <section id="login-screen" class="login-screen" aria-label="Sign in to HimNivas">
+  <!-- ==================== SIGN-IN MODAL SCREEN ==================== -->
+  <section id="login-screen" class="login-screen login-modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Sign in to HimNivas">
     <div class="login-card">
+      <button type="button" id="btn-close-login" class="lightbox-close modal-close-inline login-modal-close" aria-label="Continue browsing without sign in">&times;</button>
       <div class="login-brand">
         <img src="./icon.png" alt="HimNivas logo" class="brand-badge-square brand-logo-img" width="38" height="38" />
         <div>
@@ -100,7 +101,7 @@
           <button type="button" id="btn-send-otp" class="btn btn-primary btn-lg">Send OTP</button>
           <button type="submit" id="btn-verify-otp" class="btn btn-primary btn-lg hidden">Verify &amp; Continue</button>
           <button type="button" id="btn-change-phone" class="btn btn-ghost hidden">Edit name or number</button>
-          <button type="button" id="btn-guest-browse" class="btn btn-secondary btn-lg">Browse Himachal PGs (Guest)</button>
+          <button type="button" id="btn-guest-browse" class="btn btn-secondary btn-lg">Continue Browsing (Guest)</button>
         </div>
       </form>
 
@@ -117,7 +118,7 @@
   </section>
 
   <!-- ==================== MAIN APP SHELL ==================== -->
-  <div id="app-shell" class="hidden">
+  <div id="app-shell">
     <header class="app-header">
       <div class="header-inner container">
         <div class="brand-group">
@@ -339,6 +340,14 @@
             <label class="toggle-chip">
               <input type="checkbox" id="toggle-offmaps" />
               <span>Off-Maps Only</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-saved" />
+              <span id="label-saved-chip">Saved PGs</span>
+            </label>
+            <label class="toggle-chip hidden" id="chip-my-listings">
+              <input type="checkbox" id="toggle-my-listings" />
+              <span>My Listings</span>
             </label>
 
             <button type="button" id="btn-reset-filters" class="btn-reset-pill">Reset all</button>
@@ -746,6 +755,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=10"></script>
+  <script src="./app.js?v=11"></script>
 </body>
 </html>

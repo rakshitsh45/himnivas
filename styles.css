@@ -131,6 +131,23 @@ input[type='range'] {
   background: linear-gradient(180deg, var(--brand-soft) 0%, #ffffff 55%);
 }
 
+.login-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  min-height: 100%;
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.login-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+}
+
 .login-card {
   width: 100%;
   max-width: 410px;
@@ -1478,8 +1495,16 @@ input[type='range'] {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   font-size: 0.73rem;
   color: var(--text-soft);
+}
+
+.card-extra-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .empty-state {

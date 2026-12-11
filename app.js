@@ -604,7 +604,9 @@
       wifi: false,
       availableOnly: false,
       verifiedOnly: false,
-      offMapsOnly: false
+      offMapsOnly: false,
+      savedOnly: false,
+      myListingsOnly: false
     },
     smartQueryRaw: '',
     parsedIntent: null,
@@ -653,6 +655,7 @@
     dom.btnVerifyOtp = document.getElementById('btn-verify-otp');
     dom.btnChangePhone = document.getElementById('btn-change-phone');
     dom.btnGuestBrowse = document.getElementById('btn-guest-browse');
+    dom.btnCloseLogin = document.getElementById('btn-close-login');
     dom.btnResendOtp = document.getElementById('btn-resend-otp');
     dom.headerUserName = document.getElementById('header-user-name');
     dom.btnLogout = document.getElementById('btn-logout');
@@ -687,6 +690,10 @@
     dom.toggleAvailable = document.getElementById('toggle-available');
     dom.toggleVerified = document.getElementById('toggle-verified');
     dom.toggleOffMaps = document.getElementById('toggle-offmaps');
+    dom.toggleSaved = document.getElementById('toggle-saved');
+    dom.labelSavedChip = document.getElementById('label-saved-chip');
+    dom.chipMyListings = document.getElementById('chip-my-listings');
+    dom.toggleMyListings = document.getElementById('toggle-my-listings');
     dom.btnResetFilters = document.getElementById('btn-reset-filters');
     dom.btnEmptyReset = document.getElementById('btn-empty-reset');
     dom.btnEmptyAllIndia = document.getElementById('btn-empty-all-india');
@@ -873,6 +880,15 @@
       if (f.availableOnly && item.vacantBeds <= 0) return false;
       if (f.verifiedOnly && !item.verifiedVacantToday) return false;
       if (f.offMapsOnly && !item.isOffMaps) return false;
+      if (f.savedOnly && !appState.favorites.includes(item.id)) return false;
+      if (f.myListingsOnly) {
+        const viewer = DataService.getAuthUser();
+        const viewerPhone = viewer && viewer.phone !== 'guest' && viewer.sessionToken ? viewer.phone : '';
+        const cleanOwner = (item.ownerPhone || '').replace(/\D/g, '');
+        if (!viewerPhone || (item.createdByPhone !== viewerPhone && cleanOwner !== viewerPhone)) {
+          return false;
+        }
+      }
 
       if (intent) {
         if (intent.maxBudget !== null && item.rent > intent.maxBudget) return false;
@@ -1215,7 +1231,10 @@
                 </div>
                 <div class="card-extra-actions">
                   ${ownerActionsHtml}
-                  <button type="button" class="btn-link btn-focus-map" data-id="${escapeHtml(item.id)}">Show on map</button>
+                  <div class="card-extra-right">
+                    <button type="button" class="btn-link btn-share-listing" data-id="${escapeHtml(item.id)}">Share</button>
+                    <button type="button" class="btn-link btn-focus-map" data-id="${escapeHtml(item.id)}">Show on map</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1841,8 +1860,38 @@
     dom.toggleAvailable.checked = false;
     dom.toggleVerified.checked = false;
     dom.toggleOffMaps.checked = false;
+    if (dom.toggleSaved) dom.toggleSaved.checked = false;
+    if (dom.toggleMyListings) dom.toggleMyListings.checked = false;
 
     clearSmartSearch();
+  }
+
+  function updateSavedChipLabel() {
+    if (!dom.labelSavedChip) return;
+    const n = appState.favorites.length;
+    dom.labelSavedChip.textContent = n > 0 ? `Saved PGs (${n})` : 'Saved PGs';
+  }
+
+  function applyDeepLinkListing() {
+    const pgId = new URLSearchParams(window.location.search).get('pg');
+    if (!pgId) return;
+    const match = DataService.getAllListings().find((l) => l.id === pgId);
+    if (!match) return;
+    appState.filters.radiusKm = 'all';
+    if (dom.radiusFilterGroup) {
+      dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.value === 'all');
+      });
+    }
+    appState.highlightedId = match.id;
+    refreshView();
+    if (appState.mapInstance) {
+      appState.mapInstance.setView([match.lat, match.lng], 15, { animate: true });
+    }
+    setTimeout(() => {
+      const card = document.getElementById(`card-${match.id}`);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 180);
   }
 
   async function handleOwnerSubmit(e) {
@@ -2133,34 +2182,51 @@
     }
   }
 
+  function openLoginModal() {
+    resetLoginToPhoneStep();
+    if (dom.loginScreen) dom.loginScreen.classList.remove('hidden');
+  }
+
+  function closeLoginModal() {
+    if (dom.loginScreen) dom.loginScreen.classList.add('hidden');
+  }
+
   async function syncAuthScreen() {
-    const user = DataService.getAuthUser();
-    if (user) {
-      dom.loginScreen.classList.add('hidden');
-      dom.appShell.classList.remove('hidden');
-      const isGuest = user.phone === 'guest' || !user.sessionToken;
-      const firstName = isGuest ? 'Guest' : user.name.split(/\s+/)[0];
-      dom.headerUserName.textContent = isGuest ? 'Guest Browse' : `Hi, ${firstName}`;
-      const logoutLabel = dom.btnLogout ? dom.btnLogout.querySelector('span') : null;
-      if (logoutLabel) logoutLabel.textContent = isGuest ? 'Sign In' : 'Logout';
-      if (dom.onboardGuestNotice) dom.onboardGuestNotice.classList.toggle('hidden', !isGuest);
-      if (dom.ownerForm) {
-        const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
-        if (submitBtn) submitBtn.disabled = isGuest;
+    let user = DataService.getAuthUser();
+    if (!user) {
+      user = DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
+    }
+    closeLoginModal();
+    if (dom.appShell) dom.appShell.classList.remove('hidden');
+
+    const isGuest = user.phone === 'guest' || !user.sessionToken;
+    const firstName = isGuest ? 'Guest' : user.name.split(/\s+/)[0];
+    dom.headerUserName.textContent = isGuest ? 'Free Student Browse' : `Hi, ${firstName}`;
+    const logoutLabel = dom.btnLogout ? dom.btnLogout.querySelector('span') : null;
+    if (logoutLabel) logoutLabel.textContent = isGuest ? 'Sign In' : 'Logout';
+    if (dom.onboardGuestNotice) dom.onboardGuestNotice.classList.toggle('hidden', !isGuest);
+    if (dom.chipMyListings) {
+      dom.chipMyListings.classList.toggle('hidden', isGuest);
+      if (isGuest && dom.toggleMyListings) {
+        dom.toggleMyListings.checked = false;
+        appState.filters.myListingsOnly = false;
       }
-      await DataService.syncFromServer();
-      refreshView();
-      if (appState.mapInstance && appState.showMap) {
-        setTimeout(() => appState.mapInstance.invalidateSize(), 120);
-      }
-      if (!appState.autoLocateAttempted) {
-        appState.autoLocateAttempted = true;
-        autoDetectLocation(true);
-      }
-    } else {
-      dom.appShell.classList.add('hidden');
-      dom.loginScreen.classList.remove('hidden');
-      resetLoginToPhoneStep();
+    }
+    if (dom.ownerForm) {
+      const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = isGuest;
+    }
+
+    await DataService.syncFromServer();
+    updateSavedChipLabel();
+    refreshView();
+    applyDeepLinkListing();
+    if (appState.mapInstance && appState.showMap) {
+      setTimeout(() => appState.mapInstance.invalidateSize(), 120);
+    }
+    if (!appState.autoLocateAttempted) {
+      appState.autoLocateAttempted = true;
+      autoDetectLocation(true);
     }
   }
 
@@ -2170,10 +2236,19 @@
     dom.btnResendOtp.addEventListener('click', sendOtpFlow);
     dom.btnChangePhone.addEventListener('click', resetLoginToPhoneStep);
     if (dom.btnGuestBrowse) {
-      dom.btnGuestBrowse.addEventListener('click', async () => {
-        DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
-        await syncAuthScreen();
-        showToast('Browsing HimNivas as Guest', 'success');
+      dom.btnGuestBrowse.addEventListener('click', () => {
+        if (!DataService.getAuthUser()) {
+          DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
+        }
+        closeLoginModal();
+      });
+    }
+    if (dom.btnCloseLogin) {
+      dom.btnCloseLogin.addEventListener('click', closeLoginModal);
+    }
+    if (dom.loginScreen) {
+      dom.loginScreen.addEventListener('click', (e) => {
+        if (e.target === dom.loginScreen) closeLoginModal();
       });
     }
 
@@ -2229,8 +2304,14 @@
     });
 
     dom.btnLogout.addEventListener('click', () => {
+      const current = DataService.getAuthUser();
+      const isGuest = !current || current.phone === 'guest' || !current.sessionToken;
+      if (isGuest) {
+        openLoginModal();
+        return;
+      }
       DataService.logoutUser();
-      appState.autoLocateAttempted = false;
+      DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
       syncAuthScreen();
       showToast('Logged out successfully.');
     });
@@ -2408,8 +2489,11 @@
       [dom.toggleWifi, 'wifi'],
       [dom.toggleAvailable, 'availableOnly'],
       [dom.toggleVerified, 'verifiedOnly'],
-      [dom.toggleOffMaps, 'offMapsOnly']
+      [dom.toggleOffMaps, 'offMapsOnly'],
+      [dom.toggleSaved, 'savedOnly'],
+      [dom.toggleMyListings, 'myListingsOnly']
     ].forEach(([el, key]) => {
+      if (!el) return;
       el.addEventListener('change', () => {
         appState.filters[key] = el.checked;
         refreshView();
@@ -2450,6 +2534,26 @@
           favBtn.classList.add('on');
         }
         DataService.saveFavorites(appState.favorites);
+        updateSavedChipLabel();
+        if (appState.filters.savedOnly) refreshView();
+        return;
+      }
+
+      const shareBtn = e.target.closest('.btn-share-listing');
+      if (shareBtn) {
+        const listing = DataService.getAllListings().find((l) => l.id === shareBtn.dataset.id);
+        if (!listing) return;
+        const shareUrl = `${window.location.origin}${window.location.pathname}?pg=${encodeURIComponent(listing.id)}`;
+        const shareText = `${listing.title} (${listing.area}) · ${formatINR(listing.rent)}/mo on HimNivas`;
+        if (navigator.share) {
+          navigator.share({ title: listing.title, text: shareText, url: shareUrl }).catch(() => {});
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(`${shareText}\n${shareUrl}`)
+            .then(() => showToast('Room link copied! Paste in WhatsApp to share.', 'success'))
+            .catch(() => showToast(`Share link: ${shareUrl}`));
+        } else {
+          showToast(`Share link: ${shareUrl}`);
+        }
         return;
       }
 
@@ -2578,9 +2682,7 @@
 
     if (dom.btnOnboardSignin) {
       dom.btnOnboardSignin.addEventListener('click', () => {
-        DataService.logoutUser();
-        appState.autoLocateAttempted = false;
-        syncAuthScreen();
+        openLoginModal();
       });
     }
 
@@ -2747,7 +2849,8 @@
   function openSuggestPoiModal() {
     const user = DataService.getAuthUser();
     if (!user || user.phone === 'guest' || !user.sessionToken) {
-      showToast('Please Sign In with your Indian mobile to add a missing coaching or library.', 'error');
+      showToast('Please Sign In with your Indian mobile to add a missing coaching or library.', 'info');
+      openLoginModal();
       return;
     }
     dom.poiFormError.classList.add('hidden');
