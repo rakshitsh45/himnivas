@@ -1379,6 +1379,128 @@
     organisation: { label: 'Organisation', color: '#475569', radius: 4.8 }
   };
 
+  const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+  const VECTOR_ATTRIBUTION = '&copy; OpenFreeMap &copy; OpenStreetMap contributors';
+
+  function hasWebGLSupport() {
+    try {
+      const canvas = document.createElement('canvas');
+      return Boolean(
+        window.WebGLRenderingContext &&
+          (canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function createOsmRasterLayer(onTileError) {
+    const layer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 21,
+      maxNativeZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+    if (typeof onTileError === 'function') layer.on('tileerror', onTileError);
+    return layer;
+  }
+
+  function createHighDetailStreetLayer(onFallbackToOsm, onTileError) {
+    if (typeof L.maplibreGL !== 'function' || !hasWebGLSupport()) {
+      return createOsmRasterLayer(onTileError);
+    }
+
+    const vectorLayer = L.maplibreGL({
+      style: VECTOR_STYLE_URL,
+      interactive: false,
+      pane: 'tilePane',
+      attribution: VECTOR_ATTRIBUTION
+    });
+
+    vectorLayer.on('add', (ev) => {
+      const map = ev.target && ev.target._map;
+      const glMap = typeof vectorLayer.getMaplibreMap === 'function' ? vectorLayer.getMaplibreMap() : null;
+      if (!glMap) return;
+
+      let buildingsStyled = false;
+      const enhanceBuildings = () => {
+        if (buildingsStyled) return;
+        try {
+          if (!glMap.getLayer('building')) return;
+          buildingsStyled = true;
+          glMap.setLayerZoomRange('building', 12.5, 24);
+          glMap.setPaintProperty('building', 'fill-color', '#e6e1d8');
+          glMap.setPaintProperty('building', 'fill-outline-color', '#b5ada0');
+          if (glMap.getLayer('building-3d')) {
+            glMap.setPaintProperty('building-3d', 'fill-extrusion-opacity', 0.78);
+          }
+        } catch {
+          // Keep default style if partial load prevents paint mutation
+        }
+      };
+
+      glMap.on('styledata', enhanceBuildings);
+      glMap.on('load', enhanceBuildings);
+
+      let fellBack = false;
+      glMap.on('error', (errEv) => {
+        const msg = String(errEv?.error?.message || '').toLowerCase();
+        if (!fellBack && !glMap.isStyleLoaded() && (msg.includes('style') || msg.includes('failed to fetch') || msg.includes('webgl'))) {
+          fellBack = true;
+          if (typeof onFallbackToOsm === 'function') {
+            onFallbackToOsm(map, vectorLayer);
+          } else if (map && map.hasLayer(vectorLayer)) {
+            map.removeLayer(vectorLayer);
+            createOsmRasterLayer(onTileError).addTo(map);
+          }
+        }
+      });
+    });
+
+    return vectorLayer;
+  }
+
+  function createSatelliteHybridLayer(onTileError) {
+    const imagery = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 21,
+        maxNativeZoom: 18,
+        zIndex: 1,
+        attribution: '&copy; Esri, Maxar, Earthstar Geographics'
+      }
+    );
+    const transport = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 21,
+        maxNativeZoom: 18,
+        zIndex: 2,
+        opacity: 0.9
+      }
+    );
+    const places = L.tileLayer(
+      'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_And_Places/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 21,
+        maxNativeZoom: 18,
+        zIndex: 3
+      }
+    );
+    if (typeof onTileError === 'function') imagery.on('tileerror', onTileError);
+    return L.layerGroup([imagery, transport, places]);
+  }
+
+  function addStreetLayerSafely(map, streetLayer, onTileError) {
+    try {
+      streetLayer.addTo(map);
+      return streetLayer;
+    } catch {
+      const osmLayer = createOsmRasterLayer(onTileError);
+      osmLayer.addTo(map);
+      return osmLayer;
+    }
+  }
+
   function initMap() {
     if (typeof L === 'undefined') {
       dom.mapBox.innerHTML = `
@@ -1394,23 +1516,11 @@
     const map = L.map(dom.mapBox, {
       zoomControl: true,
       minZoom: 7,
+      maxZoom: 21,
       maxBounds: [[29.8, 74.8], [33.8, 79.6]],
       maxBoundsViscosity: 0.7,
       worldCopyJump: false
     }).setView([HIMACHAL_CENTER.lat, HIMACHAL_CENTER.lng], HIMACHAL_CENTER.zoom);
-
-    const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors'
-    });
-
-    const satelliteLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      {
-        maxZoom: 19,
-        attribution: '&copy; Esri World Imagery'
-      }
-    );
 
     const onTileError = () => {
       if (!appState.tileErrorShown) {
@@ -1418,12 +1528,26 @@
         dom.mapFallbackBanner.classList.remove('hidden');
       }
     };
-    streetLayer.on('tileerror', onTileError);
-    satelliteLayer.on('tileerror', onTileError);
 
-    streetLayer.addTo(map);
+    const fallbackToOsm = (targetMap, failedLayer) => {
+      const osmLayer = createOsmRasterLayer(onTileError);
+      if (appState.streetLayer === failedLayer) {
+        appState.streetLayer = osmLayer;
+      }
+      if (targetMap && appState.activeMapLayer === 'street') {
+        if (targetMap.hasLayer(failedLayer)) targetMap.removeLayer(failedLayer);
+        if (!targetMap.hasLayer(osmLayer)) osmLayer.addTo(targetMap);
+      }
+    };
+
+    const streetLayer = createHighDetailStreetLayer(fallbackToOsm, onTileError);
+    const satelliteLayer = createSatelliteHybridLayer(onTileError);
+
+    const activeStreetLayer = addStreetLayerSafely(map, streetLayer, onTileError);
+    L.control.scale({ imperial: false, maxWidth: 110 }).addTo(map);
+
     appState.mapInstance = map;
-    appState.streetLayer = streetLayer;
+    appState.streetLayer = activeStreetLayer;
     appState.satelliteLayer = satelliteLayer;
     appState.poiCanvasRenderer = L.canvas({ padding: 0.5 });
     appState.hpBorderLayer = L.layerGroup().addTo(map);
@@ -1557,7 +1681,7 @@
     dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(poi.name)}</strong> (${escapeHtml(poi.place || 'HP')})`;
     if (appState.mapInstance) {
       appState.mapInstance.closePopup();
-      appState.mapInstance.setView([poi.lat, poi.lng], 14, { animate: true });
+      appState.mapInstance.setView([poi.lat, poi.lng], poi.cat !== 'town' ? 16 : 14, { animate: true });
     }
     refreshView();
     showToast(`Focused near ${poi.name}`, 'success');
@@ -1681,7 +1805,9 @@
       if (!appState.mapInstance.hasLayer(appState.satelliteLayer)) appState.satelliteLayer.addTo(appState.mapInstance);
     } else {
       if (appState.mapInstance.hasLayer(appState.satelliteLayer)) appState.mapInstance.removeLayer(appState.satelliteLayer);
-      if (!appState.mapInstance.hasLayer(appState.streetLayer)) appState.streetLayer.addTo(appState.mapInstance);
+      if (!appState.mapInstance.hasLayer(appState.streetLayer)) {
+        appState.streetLayer = addStreetLayerSafely(appState.mapInstance, appState.streetLayer);
+      }
     }
     dom.btnLayerStreet.classList.toggle('active', mode === 'street');
     dom.btnLayerSatellite.classList.toggle('active', mode === 'satellite');
@@ -1750,7 +1876,7 @@
       dom.locationStatus.classList.remove('is-error');
       dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(hit.name)}</strong>`;
       if (appState.mapInstance) {
-        appState.mapInstance.setView([hit.lat, hit.lng], 13, { animate: true });
+        appState.mapInstance.setView([hit.lat, hit.lng], hit.isPoi ? 16 : 14, { animate: true });
       }
       refreshView();
       showToast(`Location set to ${hit.name}`, 'success');
@@ -1774,13 +1900,11 @@
       const picker = L.map(dom.ownerPickerMap, {
         zoomControl: true,
         minZoom: 7,
+        maxZoom: 21,
         worldCopyJump: false
       }).setView([startLat, startLng], startZoom);
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(picker);
+      addStreetLayerSafely(picker, createHighDetailStreetLayer());
 
       if (appState.hpBorderGeoJson) {
         L.geoJSON(appState.hpBorderGeoJson, {
@@ -1818,7 +1942,7 @@
           fillOpacity: 0.95
         }).addTo(appState.ownerPickerMap);
       }
-      appState.ownerPickerMap.setView([lat, lng], Math.max(appState.ownerPickerMap.getZoom(), 13));
+      appState.ownerPickerMap.setView([lat, lng], Math.max(appState.ownerPickerMap.getZoom(), 16));
     }
   }
 
@@ -1962,7 +2086,7 @@
         dom.locationStatus.classList.remove('is-error');
         dom.locationStatus.innerHTML = `Showing rooms near your live GPS (<code>${latitude.toFixed(4)}, ${longitude.toFixed(4)}</code>)`;
         if (appState.mapInstance) {
-          appState.mapInstance.setView([latitude, longitude], 13, { animate: true });
+          appState.mapInstance.setView([latitude, longitude], 16, { animate: true });
         }
         refreshView();
         if (!silent) showToast('Showing rooms near your live location!', 'success');
@@ -3438,13 +3562,11 @@
       const picker = L.map(dom.poiPickerMap, {
         zoomControl: true,
         minZoom: 7,
+        maxZoom: 21,
         worldCopyJump: false
       }).setView([startLat, startLng], startZoom);
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(picker);
+      addStreetLayerSafely(picker, createHighDetailStreetLayer());
 
       if (appState.hpBorderGeoJson) {
         L.geoJSON(appState.hpBorderGeoJson, {
@@ -3482,7 +3604,7 @@
           fillOpacity: 0.95
         }).addTo(appState.poiPickerMap);
       }
-      appState.poiPickerMap.setView([lat, lng], Math.max(appState.poiPickerMap.getZoom(), 13));
+      appState.poiPickerMap.setView([lat, lng], Math.max(appState.poiPickerMap.getZoom(), 16));
     }
   }
 
