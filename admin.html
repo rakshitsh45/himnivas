@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
   <link rel="stylesheet" href="./theme.css?v=9" />
 </head>
 <body>
@@ -85,6 +85,7 @@
 
         <nav class="main-nav" aria-label="Admin Tabs">
           <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments &amp; Coupons</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Students</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Recent Leads</button>
@@ -101,6 +102,7 @@
 
       <div class="mobile-nav container" aria-label="Mobile Admin Tabs">
         <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Students</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Leads</button>
@@ -155,6 +157,11 @@
           <strong id="kpi-pois" class="admin-kpi-value">0</strong>
           <small class="admin-kpi-sub">User-added coachings &amp; libraries</small>
         </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Listing Revenue</span>
+          <strong id="kpi-revenue" class="admin-kpi-value">₹0</strong>
+          <small id="kpi-revenue-sub" class="admin-kpi-sub">0 pending UPI · 0/25 coupon used</small>
+        </div>
       </section>
 
       <!-- TAB: LISTINGS -->
@@ -171,6 +178,83 @@
           <input type="search" id="admin-listing-search" class="text-input admin-search-input" placeholder="Search title, area, owner name or phone..." />
         </div>
         <div id="admin-listings-list" class="admin-cards-stack"></div>
+      </section>
+
+      <!-- TAB: PAYMENTS & COUPONS -->
+      <section id="admin-tab-payments" class="admin-tab-panel hidden">
+        <div class="admin-settings-grid">
+          <article class="admin-item-card">
+            <h2 class="admin-section-heading" style="margin-bottom:10px;">Pricing &amp; UPI Payment Settings</h2>
+            <form id="admin-pricing-form" class="contact-form-grid">
+              <div class="form-field contact-field-full">
+                <label class="admin-switch-label" for="admin-fee-enabled">
+                  <input type="checkbox" id="admin-fee-enabled" />
+                  <span>Paid Listing Gate Enabled (₹99 One-time / ₹69 Monthly)</span>
+                </label>
+              </div>
+              <div class="form-field">
+                <label for="admin-onetime-price" class="field-label">One-Time Listing Price (₹)</label>
+                <input type="number" id="admin-onetime-price" class="text-input" min="0" max="50000" required />
+              </div>
+              <div class="form-field">
+                <label for="admin-monthly-price" class="field-label">Monthly Listing Price (₹/mo)</label>
+                <input type="number" id="admin-monthly-price" class="text-input" min="0" max="50000" required />
+              </div>
+              <div class="form-field">
+                <label for="admin-upi-id" class="field-label">Your Receiving UPI ID</label>
+                <input type="text" id="admin-upi-id" class="text-input" placeholder="e.g. rakshit@okaxis" maxlength="80" />
+              </div>
+              <div class="form-field">
+                <label for="admin-upi-name" class="field-label">UPI Payee Name</label>
+                <input type="text" id="admin-upi-name" class="text-input" placeholder="HimNivas" maxlength="60" />
+              </div>
+              <div class="form-field contact-field-full">
+                <label for="admin-razorpay-key" class="field-label">Razorpay Key ID (Optional, leave blank for UPI-only)</label>
+                <input type="text" id="admin-razorpay-key" class="text-input" placeholder="rzp_live_..." maxlength="80" />
+              </div>
+              <div class="contact-field-full">
+                <button type="submit" id="btn-save-pricing" class="btn btn-primary btn-sm">Save Payment Settings</button>
+              </div>
+            </form>
+          </article>
+
+          <article class="admin-item-card">
+            <h2 class="admin-section-heading" style="margin-bottom:10px;">Launch Coupon Manager (First 25 Free)</h2>
+            <form id="admin-coupon-form" class="contact-form-grid">
+              <div class="form-field">
+                <label for="admin-coupon-code" class="field-label">Coupon Code</label>
+                <input type="text" id="admin-coupon-code" class="text-input" value="HIMFREE25" maxlength="24" style="text-transform:uppercase;" required />
+              </div>
+              <div class="form-field">
+                <label for="admin-coupon-months" class="field-label">Free Months</label>
+                <input type="number" id="admin-coupon-months" class="text-input" value="2" min="1" max="24" required />
+              </div>
+              <div class="form-field">
+                <label for="admin-coupon-max" class="field-label">Max Users Limit</label>
+                <input type="number" id="admin-coupon-max" class="text-input" value="25" min="1" max="1000" required />
+              </div>
+              <div class="form-field" style="display:flex;align-items:flex-end;">
+                <label class="admin-switch-label" for="admin-coupon-active">
+                  <input type="checkbox" id="admin-coupon-active" checked />
+                  <span>Coupon Active</span>
+                </label>
+              </div>
+              <div class="form-field contact-field-full">
+                <label for="admin-coupon-desc" class="field-label">Description</label>
+                <input type="text" id="admin-coupon-desc" class="text-input" value="First 25 Owners: Free listing + 2 months zero listing pay" maxlength="120" />
+              </div>
+              <div class="contact-field-full">
+                <button type="submit" id="btn-save-coupon" class="btn btn-secondary btn-sm">Save / Update Coupon</button>
+              </div>
+            </form>
+            <div id="admin-coupons-list" class="admin-cards-stack" style="margin-top:14px;"></div>
+          </article>
+        </div>
+
+        <div class="admin-toolbar" style="margin-top:18px;">
+          <h2 class="admin-section-heading">Owner Listing Payments &amp; Coupon Orders</h2>
+        </div>
+        <div id="admin-payments-list" class="admin-cards-stack"></div>
       </section>
 
       <!-- TAB: USERS & OWNERS -->
@@ -238,6 +322,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=1"></script>
+  <script src="./admin.js?v=2"></script>
 </body>
 </html>

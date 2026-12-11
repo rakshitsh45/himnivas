@@ -209,7 +209,40 @@
       }
     },
 
-    async addListing(listing) {
+    async loadPricingConfig() {
+      const cloud = this.getCloudConfig();
+      if (!cloud.configured) return null;
+      try {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/get_listing_pricing_config`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: '{}'
+        });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
+
+    async validateCoupon(code, phone = '') {
+      const cloud = this.getCloudConfig();
+      if (!cloud.configured) return { valid: false, error: 'Cloud backend unavailable.' };
+      try {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/validate_listing_coupon`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({ p_code: code, p_phone: phone })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) return { valid: false, error: out.message || 'Coupon validation failed.' };
+        return out;
+      } catch {
+        return { valid: false, error: 'Network error validating coupon.' };
+      }
+    },
+
+    async addListing(listing, paymentMeta = {}) {
       let saved = listing;
       const user = this.getAuthUser();
       const cloud = this.getCloudConfig();
@@ -242,7 +275,11 @@
           p_last_verified_text: listing.lastVerifiedText,
           p_note: listing.note,
           p_created_by_phone: listing.createdByPhone || listing.ownerPhone,
-          p_session_token: user ? (user.sessionToken || '') : ''
+          p_session_token: user ? (user.sessionToken || '') : '',
+          p_plan_type: paymentMeta.planType || 'one_time_99',
+          p_coupon_code: paymentMeta.couponCode || '',
+          p_payment_method: paymentMeta.paymentMethod || 'upi',
+          p_payment_ref: paymentMeta.paymentRef || ''
         };
         const res = await fetch(`${cloud.url}/rest/v1/rpc/create_listing_with_contact`, {
           method: 'POST',
@@ -259,7 +296,9 @@
           photos: uploadedUrls,
           contactClicks: 0,
           status: rpcOut.status || 'approved',
-          isVerified: false
+          isVerified: false,
+          listingPlan: rpcOut.plan || paymentMeta.planType || 'one_time_99',
+          paymentStatus: rpcOut.paymentStatus || 'paid'
         };
       } else if (this.serverAvailable) {
         try {
@@ -635,7 +674,22 @@
     poiPickerMap: null,
     poiPickerMarker: null,
     poiCustomCoords: null,
-    tileErrorShown: false
+    tileErrorShown: false,
+    pricing: {
+      listingFeeEnabled: true,
+      oneTimePriceInr: 99,
+      monthlyPriceInr: 69,
+      upiId: '',
+      upiPayeeName: 'HimNivas',
+      razorpayKeyId: '',
+      defaultCouponCode: 'HIMFREE25',
+      couponSlotsLeft: 25,
+      couponMaxUses: 25,
+      couponFreeMonths: 2
+    },
+    selectedPlan: 'one_time_99',
+    appliedCoupon: null,
+    pendingListingDraft: null
   };
 
   const dom = {};
@@ -708,6 +762,7 @@
     dom.poiCountAll = document.getElementById('poi-count-all');
     dom.btnLayerStreet = document.getElementById('btn-layer-street');
     dom.btnLayerSatellite = document.getElementById('btn-layer-satellite');
+    dom.btnMapMyLocation = document.getElementById('btn-map-my-location');
     dom.btnRecenterMap = document.getElementById('btn-recenter-map');
     dom.mapBox = document.getElementById('map');
     dom.mapFallbackBanner = document.getElementById('map-fallback-banner');
@@ -730,6 +785,32 @@
     dom.ownerFormError = document.getElementById('owner-form-error');
     dom.onboardGuestNotice = document.getElementById('onboard-guest-notice');
     dom.btnOnboardSignin = document.getElementById('btn-onboard-signin');
+    dom.ownerPlanSection = document.getElementById('owner-plan-section');
+    dom.labelPlanOnetime = document.getElementById('label-plan-onetime');
+    dom.labelPlanMonthly = document.getElementById('label-plan-monthly');
+    dom.ownerCouponInput = document.getElementById('owner-coupon-input');
+    dom.btnApplyCoupon = document.getElementById('btn-apply-coupon');
+    dom.btnClearCoupon = document.getElementById('btn-clear-coupon');
+    dom.couponLiveHint = document.getElementById('coupon-live-hint');
+    dom.btnOwnerSubmit = document.getElementById('btn-owner-submit');
+
+    dom.ownerPaymentModal = document.getElementById('owner-payment-modal');
+    dom.paymentModalSubtitle = document.getElementById('payment-modal-subtitle');
+    dom.paymentPlanTitle = document.getElementById('payment-plan-title');
+    dom.paymentAmountTag = document.getElementById('payment-amount-tag');
+    dom.modalCouponInput = document.getElementById('modal-coupon-input');
+    dom.btnModalApplyCoupon = document.getElementById('btn-modal-apply-coupon');
+    dom.modalCouponStatus = document.getElementById('modal-coupon-status');
+    dom.paymentUpiInstructions = document.getElementById('payment-upi-instructions');
+    dom.btnUpiDeepLink = document.getElementById('btn-upi-deep-link');
+    dom.btnCopyUpiId = document.getElementById('btn-copy-upi-id');
+    dom.btnRazorpayPay = document.getElementById('btn-razorpay-pay');
+    dom.ownerPaymentForm = document.getElementById('owner-payment-form');
+    dom.paymentUtrInput = document.getElementById('payment-utr-input');
+    dom.paymentFormError = document.getElementById('payment-form-error');
+    dom.btnSubmitPaymentUtr = document.getElementById('btn-submit-payment-utr');
+    dom.btnClosePaymentModal = document.getElementById('btn-close-payment-modal');
+    dom.btnCancelPaymentModal = document.getElementById('btn-cancel-payment-modal');
 
     dom.ownerEditModal = document.getElementById('owner-edit-modal');
     dom.editModalSubtitle = document.getElementById('edit-modal-subtitle');
@@ -1310,6 +1391,27 @@
       renderHpPois();
     });
 
+    // Floating GPS Locate button directly inside the Leaflet map canvas
+    const LocateControl = L.Control.extend({
+      options: { position: 'topleft' },
+      onAdd() {
+        const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+        const link = L.DomUtil.create('a', 'leaflet-locate-btn', container);
+        link.href = '#';
+        link.title = 'Use My Location (Auto-detect)';
+        link.setAttribute('role', 'button');
+        link.setAttribute('aria-label', 'Use My Location');
+        link.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8" stroke-opacity="0.45"/></svg>';
+        L.DomEvent.disableClickPropagation(container);
+        L.DomEvent.on(link, 'click', (ev) => {
+          L.DomEvent.preventDefault(ev);
+          autoDetectLocation(false);
+        });
+        return container;
+      }
+    });
+    map.addControl(new LocateControl());
+
     map.on('click', (e) => {
       const { lat, lng } = e.latlng;
       if (!isInsideHimachal(lat, lng)) {
@@ -1682,26 +1784,38 @@
     appState.markersLayer.clearLayers();
 
     if (appState.referencePoint.type !== 'none') {
-      const { lat, lng, name } = appState.referencePoint;
+      const { lat, lng, name, type } = appState.referencePoint;
+      const isGps = type === 'gps';
       if (appState.filters.radiusKm !== 'all') {
         L.circle([lat, lng], {
           radius: Number(appState.filters.radiusKm) * 1000,
-          color: '#1B4332',
+          color: isGps ? '#2563EB' : '#1B4332',
           weight: 1.5,
           dashArray: '5 5',
-          fillColor: '#10b981',
-          fillOpacity: 0.05,
+          fillColor: isGps ? '#3B82F6' : '#10b981',
+          fillOpacity: 0.06,
+          interactive: false
+        }).addTo(appState.markersLayer);
+      }
+      if (isGps) {
+        L.circleMarker([lat, lng], {
+          radius: 18,
+          fillColor: '#3B82F6',
+          color: '#3B82F6',
+          weight: 1,
+          opacity: 0.35,
+          fillOpacity: 0.16,
           interactive: false
         }).addTo(appState.markersLayer);
       }
       const customPin = L.circleMarker([lat, lng], {
         radius: 10,
-        fillColor: '#10b981',
+        fillColor: isGps ? '#2563EB' : '#10b981',
         color: '#ffffff',
         weight: 3,
         fillOpacity: 0.98
       });
-      customPin.bindPopup(`<strong>${escapeHtml(name)}</strong><br/><span>Selected reference point</span>`);
+      customPin.bindPopup(`<strong>${escapeHtml(name)}</strong><br/><span>${isGps ? 'Live GPS Location' : 'Selected reference point'}</span>`);
       customPin.addTo(appState.markersLayer);
     }
 
@@ -1748,6 +1862,15 @@
     renderMapMarkers(computed);
   }
 
+  function setMapGpsBtnBusy(busy, active = false) {
+    if (dom.btnLiveGps) dom.btnLiveGps.disabled = busy;
+    if (dom.btnMapMyLocation) {
+      dom.btnMapMyLocation.disabled = busy;
+      dom.btnMapMyLocation.textContent = busy ? 'Locating...' : active ? 'My Location ✓' : 'Use My Location';
+      dom.btnMapMyLocation.classList.toggle('gps-active', active);
+    }
+  }
+
   function autoDetectLocation(silent = true) {
     if (!navigator.geolocation) {
       if (!silent) showToast('GPS is unavailable in this browser. Search your city above.', 'error');
@@ -1755,21 +1878,36 @@
     }
     if (!silent) {
       dom.gpsBtnLabel.textContent = 'Locating...';
-      dom.btnLiveGps.disabled = true;
+      setMapGpsBtnBusy(true, false);
     }
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude } = pos.coords;
-        dom.btnLiveGps.disabled = false;
+        const insideHp = isInsideHimachal(latitude, longitude);
 
-        if (silent && !isInsideHimachal(latitude, longitude)) {
+        if (!insideHp) {
+          setMapGpsBtnBusy(false, false);
           dom.gpsBtnLabel.textContent = 'Detect My Location';
           dom.btnLiveGps.classList.remove('gps-active');
-          dom.locationStatus.textContent = 'Pick your Himachal town / campus above (you appear outside HP)';
+          if (silent) {
+            dom.locationStatus.textContent = 'Pick your Himachal town / campus above (you appear outside HP)';
+            return;
+          }
+          appState.referencePoint = {
+            type: 'gps',
+            name: 'Your GPS Location',
+            lat: latitude,
+            lng: longitude
+          };
+          setRadiusFilter('all');
+          dom.locationStatus.classList.remove('is-error');
+          dom.locationStatus.innerHTML = `Detected GPS outside Himachal (<code>${latitude.toFixed(3)}, ${longitude.toFixed(3)}</code>) · Showing all HP stays`;
+          showToast('Location detected outside Himachal — showing all HP stays.', 'info');
           return;
         }
 
+        setMapGpsBtnBusy(false, true);
         appState.referencePoint = {
           type: 'gps',
           name: 'Your Live Location',
@@ -1787,7 +1925,7 @@
         if (!silent) showToast('Showing rooms near your live location!', 'success');
       },
       (err) => {
-        dom.btnLiveGps.disabled = false;
+        setMapGpsBtnBusy(false, false);
         dom.gpsBtnLabel.textContent = 'Detect My Location';
         dom.btnLiveGps.classList.remove('gps-active');
         if (!silent) {
@@ -1894,6 +2032,178 @@
     }, 180);
   }
 
+  function refreshPricingUI() {
+    const p = appState.pricing || {};
+    const oneTime = Number(p.oneTimePriceInr ?? 99);
+    const monthly = Number(p.monthlyPriceInr ?? 69);
+
+    if (dom.labelPlanOnetime) dom.labelPlanOnetime.textContent = `₹${oneTime} One-Time Listing`;
+    if (dom.labelPlanMonthly) dom.labelPlanMonthly.textContent = `₹${monthly} / Month Plan`;
+
+    document.querySelectorAll('.plan-option-card').forEach((card) => {
+      const radio = card.querySelector('input[type="radio"]');
+      card.classList.toggle('selected', Boolean(radio && radio.checked));
+    });
+
+    if (dom.ownerPlanSection) {
+      dom.ownerPlanSection.classList.toggle('hidden', p.listingFeeEnabled === false);
+    }
+
+    if (dom.couponLiveHint) {
+      if (appState.appliedCoupon) {
+        dom.couponLiveHint.innerHTML = `<strong style="color:#166534;">✓ Coupon ${escapeHtml(appState.appliedCoupon.code)} applied!</strong> Free listing + ${appState.appliedCoupon.freeMonths} months zero listing pay (${appState.appliedCoupon.remainingSlots} launch slots left).`;
+      } else if (p.defaultCouponCode && p.couponSlotsLeft > 0) {
+        dom.couponLiveHint.innerHTML = `Launch Offer: First ${p.couponMaxUses} owners get <strong>FREE listing + ${p.couponFreeMonths} months zero pay</strong> with code <strong>${escapeHtml(p.defaultCouponCode)}</strong> (${p.couponSlotsLeft}/${p.couponMaxUses} slots left).`;
+      } else if (p.defaultCouponCode && p.couponSlotsLeft === 0) {
+        dom.couponLiveHint.textContent = 'All 25 launch free slots are claimed. Choose ₹99 One-Time or ₹69/Month.';
+      }
+    }
+
+    if (dom.btnClearCoupon) {
+      dom.btnClearCoupon.classList.toggle('hidden', !appState.appliedCoupon);
+    }
+
+    if (dom.btnOwnerSubmit) {
+      if (p.listingFeeEnabled === false) {
+        dom.btnOwnerSubmit.textContent = 'Publish Listing Now';
+      } else if (appState.appliedCoupon) {
+        dom.btnOwnerSubmit.textContent = `Publish Free (${appState.appliedCoupon.freeMonths} Months Offer!)`;
+      } else {
+        const amt = appState.selectedPlan === 'monthly_69' ? monthly : oneTime;
+        dom.btnOwnerSubmit.textContent = appState.selectedPlan === 'monthly_69'
+          ? `Proceed to Pay ₹${amt}/mo & Publish`
+          : `Proceed to Pay ₹${amt} & Publish`;
+      }
+    }
+  }
+
+  async function refreshPricingConfig() {
+    const cfg = await DataService.loadPricingConfig();
+    if (cfg) {
+      appState.pricing = { ...appState.pricing, ...cfg };
+      refreshPricingUI();
+    }
+  }
+
+  function closeOwnerPaymentModal() {
+    appState.pendingListingDraft = null;
+    if (dom.ownerPaymentModal) dom.ownerPaymentModal.classList.add('hidden');
+  }
+
+  function openOwnerPaymentModal() {
+    const draft = appState.pendingListingDraft;
+    if (!draft || !dom.ownerPaymentModal) return;
+    const p = appState.pricing || {};
+    const isMonthly = appState.selectedPlan === 'monthly_69';
+    const amount = isMonthly ? Number(p.monthlyPriceInr ?? 69) : Number(p.oneTimePriceInr ?? 99);
+
+    dom.paymentModalSubtitle.textContent = `${draft.title} · ${draft.area}`;
+    dom.paymentPlanTitle.textContent = isMonthly ? `₹${amount} / Month Listing Plan` : `₹${amount} One-Time Listing`;
+    dom.paymentAmountTag.textContent = isMonthly ? `₹${amount}/mo` : `₹${amount}`;
+    if (dom.modalCouponInput) dom.modalCouponInput.value = '';
+    if (dom.modalCouponStatus) {
+      dom.modalCouponStatus.textContent = p.couponSlotsLeft > 0
+        ? `Tip: Apply ${p.defaultCouponCode || 'HIMFREE25'} (${p.couponSlotsLeft} free slots left for 2 months!).`
+        : '';
+    }
+    if (dom.paymentUtrInput) dom.paymentUtrInput.value = '';
+    if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
+
+    const upiId = (p.upiId || '').trim();
+    const payee = (p.upiPayeeName || 'HimNivas').trim();
+    if (upiId) {
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${amount}&cu=INR&tn=${encodeURIComponent('HimNivas Listing ' + draft.title.slice(0, 24))}`;
+      dom.paymentUpiInstructions.innerHTML = `Pay <strong>₹${amount}</strong> to UPI ID: <code>${escapeHtml(upiId)}</code> (${escapeHtml(payee)}), then enter your UTR number below.`;
+      if (dom.btnUpiDeepLink) {
+        dom.btnUpiDeepLink.href = upiUrl;
+        dom.btnUpiDeepLink.classList.remove('hidden');
+      }
+      if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.remove('hidden');
+    } else {
+      dom.paymentUpiInstructions.innerHTML = p.couponSlotsLeft > 0
+        ? `UPI ID is being configured — use launch coupon <strong>${escapeHtml(p.defaultCouponCode || 'HIMFREE25')}</strong> above to publish FREE for 2 months, or contact <code>rakshitfiverr@gmail.com</code>.`
+        : `Contact <code>rakshitfiverr@gmail.com</code> for UPI details, then enter your Transaction Ref below.`;
+      if (dom.btnUpiDeepLink) dom.btnUpiDeepLink.classList.add('hidden');
+      if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.add('hidden');
+    }
+
+    if (dom.btnRazorpayPay) {
+      dom.btnRazorpayPay.classList.toggle('hidden', !p.razorpayKeyId);
+    }
+
+    dom.ownerPaymentModal.classList.remove('hidden');
+  }
+
+  async function finalizeOwnerListingPublish(listingDraft, paymentMeta, btnEl, defaultBtnLabel) {
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Publishing...';
+    }
+    let savedListing = listingDraft;
+    try {
+      savedListing = await DataService.addListing(listingDraft, paymentMeta);
+    } catch (err) {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = defaultBtnLabel;
+      }
+      throw err;
+    }
+
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = defaultBtnLabel;
+    }
+
+    const savedLat = listingDraft.lat;
+    const savedLng = listingDraft.lng;
+    const savedArea = listingDraft.area;
+
+    closeOwnerPaymentModal();
+    dom.ownerForm.reset();
+    appState.ownerDraftPhotos = [];
+    appState.ownerCustomCoords = null;
+    appState.appliedCoupon = null;
+    if (dom.ownerCouponInput) dom.ownerCouponInput.value = '';
+    renderOwnerPhotoPreviews();
+    document.getElementById('owner-beds').value = '2';
+    document.getElementById('owner-electricity').value = 'Sub-meter ₹7/unit';
+    document.getElementById('owner-gate-rule').value = '9:30 PM Gate · Room heater allowed';
+    document.getElementById('owner-geyser').checked = true;
+    document.getElementById('owner-wifi').checked = true;
+    document.getElementById('owner-heater').checked = true;
+    document.getElementById('owner-offmaps').checked = true;
+    const oneTimeRadio = document.querySelector('input[name="owner-listing-plan"][value="one_time_99"]');
+    if (oneTimeRadio) oneTimeRadio.checked = true;
+    appState.selectedPlan = 'one_time_99';
+    await refreshPricingConfig();
+
+    appState.referencePoint = { type: 'pin', name: savedArea, lat: savedLat, lng: savedLng };
+    dom.citySearchInput.value = savedArea;
+    dom.locationStatus.classList.remove('is-error');
+    dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(savedArea)}</strong>`;
+
+    resetAllFilters();
+    appState.highlightedId = savedListing.status === 'pending' ? null : listingDraft.id;
+    switchTab('discover');
+    refreshView();
+    if (appState.mapInstance) {
+      appState.mapInstance.setView([savedLat, savedLng], 13, { animate: true });
+    }
+    if (savedListing.status === 'pending') {
+      showToast(`"${listingDraft.title}" submitted! It will go live once payment/listing is verified.`, 'success');
+    } else {
+      showToast(`"${listingDraft.title}" is now live!`, 'success');
+    }
+
+    if (savedListing.status !== 'pending') {
+      setTimeout(() => {
+        const card = document.getElementById(`card-${listingDraft.id}`);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    }
+  }
+
   async function handleOwnerSubmit(e) {
     e.preventDefault();
     dom.ownerFormError.classList.add('hidden');
@@ -1926,7 +2236,6 @@
     const ownerPhoneCheck = validateIndianMobile(ownerPhone);
     if (!ownerPhoneCheck.valid) return showErr(ownerPhoneCheck.reason);
 
-    // If owner entered town name but didn't manually click map, try auto-geocoding within Himachal before saving
     if (!appState.ownerCustomCoords) {
       try {
         const hit = await geocodePlace(areaCity);
@@ -1945,12 +2254,8 @@
 
     const authUser = DataService.getAuthUser();
     if (!authUser || authUser.phone === 'guest' || !authUser.sessionToken) {
+      openLoginModal();
       return showErr('Please sign in with your verified Indian mobile number before publishing a listing.');
-    }
-    const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Publishing...';
     }
 
     const newListing = {
@@ -1984,60 +2289,30 @@
       contactClicks: 0
     };
 
-    let savedListing = newListing;
-    try {
-      savedListing = await DataService.addListing(newListing);
-    } catch (err) {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Publish Listing Now';
+    const feeEnabled = appState.pricing?.listingFeeEnabled !== false;
+    if (!feeEnabled || appState.appliedCoupon) {
+      const btn = dom.btnOwnerSubmit || dom.ownerForm.querySelector('button[type="submit"]');
+      const prevLabel = btn ? btn.textContent : 'Publish Listing Now';
+      try {
+        await finalizeOwnerListingPublish(
+          newListing,
+          {
+            planType: appState.appliedCoupon ? 'coupon_free_2m' : 'free',
+            couponCode: appState.appliedCoupon ? appState.appliedCoupon.code : '',
+            paymentMethod: appState.appliedCoupon ? 'coupon' : 'free',
+            paymentRef: appState.appliedCoupon ? appState.appliedCoupon.code : ''
+          },
+          btn,
+          prevLabel
+        );
+      } catch (err) {
+        showErr((err && err.message) || 'Could not save listing — please try again.');
       }
-      return showErr((err && err.message) || 'Could not save listing — please check your internet connection and try again.');
+      return;
     }
 
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Publish Listing Now';
-    }
-
-    const savedLat = newListing.lat;
-    const savedLng = newListing.lng;
-    const savedArea = newListing.area;
-
-    dom.ownerForm.reset();
-    appState.ownerDraftPhotos = [];
-    appState.ownerCustomCoords = null;
-    renderOwnerPhotoPreviews();
-    document.getElementById('owner-beds').value = '2';
-    document.getElementById('owner-electricity').value = 'Sub-meter ₹7/unit';
-    document.getElementById('owner-gate-rule').value = '9:30 PM Gate · Room heater allowed';
-    document.getElementById('owner-geyser').checked = true;
-    document.getElementById('owner-wifi').checked = true;
-    document.getElementById('owner-heater').checked = true;
-    document.getElementById('owner-offmaps').checked = true;
-
-    appState.referencePoint = { type: 'pin', name: savedArea, lat: savedLat, lng: savedLng };
-    dom.citySearchInput.value = savedArea;
-    dom.locationStatus.classList.remove('is-error');
-    dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(savedArea)}</strong>`;
-
-    resetAllFilters();
-    appState.highlightedId = savedListing.status === 'pending' ? null : newListing.id;
-    switchTab('discover');
-    refreshView();
-    if (appState.mapInstance) {
-      appState.mapInstance.setView([savedLat, savedLng], 13, { animate: true });
-    }
-    if (savedListing.status === 'pending') {
-      showToast(`"${newListing.title}" submitted! It will go live once approved by HimNivas.`, 'success');
-    } else {
-      showToast(`"${newListing.title}" is now live!`, 'success');
-    }
-
-    setTimeout(() => {
-      const card = document.getElementById(`card-${newListing.id}`);
-      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 150);
+    appState.pendingListingDraft = newListing;
+    openOwnerPaymentModal();
   }
 
   let otpCooldownTimer = null;
@@ -2389,11 +2664,190 @@
 
     dom.btnLayerStreet.addEventListener('click', () => setMapLayer('street'));
     dom.btnLayerSatellite.addEventListener('click', () => setMapLayer('satellite'));
+    if (dom.btnMapMyLocation) {
+      dom.btnMapMyLocation.addEventListener('click', () => autoDetectLocation(false));
+    }
     dom.btnRecenterMap.addEventListener('click', () => {
       if (appState.mapInstance) {
         appState.mapInstance.setView([HIMACHAL_CENTER.lat, HIMACHAL_CENTER.lng], HIMACHAL_CENTER.zoom, { animate: true });
       }
     });
+
+    document.querySelectorAll('input[name="owner-listing-plan"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        appState.selectedPlan = radio.value;
+        refreshPricingUI();
+      });
+    });
+
+    if (dom.btnApplyCoupon) {
+      dom.btnApplyCoupon.addEventListener('click', async () => {
+        const code = (dom.ownerCouponInput?.value || '').trim().toUpperCase();
+        if (!code) return showToast('Enter coupon code (e.g. HIMFREE25).', 'error');
+        const user = DataService.getAuthUser();
+        const phone = user && user.phone !== 'guest' ? user.phone : '';
+        dom.btnApplyCoupon.disabled = true;
+        const out = await DataService.validateCoupon(code, phone);
+        dom.btnApplyCoupon.disabled = false;
+        if (!out.valid) {
+          appState.appliedCoupon = null;
+          refreshPricingUI();
+          return showToast(out.error || 'Invalid coupon code.', 'error');
+        }
+        appState.appliedCoupon = out;
+        if (dom.ownerCouponInput) dom.ownerCouponInput.value = out.code;
+        refreshPricingUI();
+        showToast(`Coupon ${out.code} applied! ${out.freeMonths} months free listing.`, 'success');
+      });
+    }
+
+    if (dom.btnClearCoupon) {
+      dom.btnClearCoupon.addEventListener('click', () => {
+        appState.appliedCoupon = null;
+        if (dom.ownerCouponInput) dom.ownerCouponInput.value = '';
+        refreshPricingUI();
+      });
+    }
+
+    if (dom.btnClosePaymentModal) dom.btnClosePaymentModal.addEventListener('click', closeOwnerPaymentModal);
+    if (dom.btnCancelPaymentModal) dom.btnCancelPaymentModal.addEventListener('click', closeOwnerPaymentModal);
+    if (dom.ownerPaymentModal) {
+      dom.ownerPaymentModal.addEventListener('click', (e) => {
+        if (e.target === dom.ownerPaymentModal) closeOwnerPaymentModal();
+      });
+    }
+
+    if (dom.btnCopyUpiId) {
+      dom.btnCopyUpiId.addEventListener('click', () => {
+        const upi = (appState.pricing?.upiId || '').trim();
+        if (!upi) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(upi).then(() => showToast(`Copied UPI ID: ${upi}`, 'success'));
+        } else {
+          showToast(`UPI ID: ${upi}`);
+        }
+      });
+    }
+
+    if (dom.btnModalApplyCoupon) {
+      dom.btnModalApplyCoupon.addEventListener('click', async () => {
+        const draft = appState.pendingListingDraft;
+        if (!draft) return;
+        const code = (dom.modalCouponInput?.value || '').trim().toUpperCase();
+        if (!code) {
+          dom.modalCouponStatus.textContent = 'Enter a coupon code (e.g. HIMFREE25).';
+          return;
+        }
+        const user = DataService.getAuthUser();
+        dom.btnModalApplyCoupon.disabled = true;
+        const out = await DataService.validateCoupon(code, user?.phone || '');
+        if (!out.valid) {
+          dom.btnModalApplyCoupon.disabled = false;
+          dom.modalCouponStatus.textContent = out.error || 'Invalid coupon.';
+          return;
+        }
+        try {
+          await finalizeOwnerListingPublish(
+            draft,
+            {
+              planType: 'coupon_free_2m',
+              couponCode: out.code,
+              paymentMethod: 'coupon',
+              paymentRef: out.code
+            },
+            dom.btnModalApplyCoupon,
+            'Apply & Publish Free'
+          );
+        } catch (err) {
+          dom.btnModalApplyCoupon.disabled = false;
+          dom.btnModalApplyCoupon.textContent = 'Apply & Publish Free';
+          dom.modalCouponStatus.textContent = (err && err.message) || 'Could not apply coupon.';
+        }
+      });
+    }
+
+    if (dom.ownerPaymentForm) {
+      dom.ownerPaymentForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const draft = appState.pendingListingDraft;
+        if (!draft) return;
+        dom.paymentFormError.classList.add('hidden');
+        const utr = (dom.paymentUtrInput?.value || '').trim();
+        if (utr.length < 6) {
+          dom.paymentFormError.textContent = 'Enter a valid UPI UTR / Transaction Reference (min 6 characters).';
+          dom.paymentFormError.classList.remove('hidden');
+          return;
+        }
+        try {
+          await finalizeOwnerListingPublish(
+            draft,
+            {
+              planType: appState.selectedPlan,
+              couponCode: '',
+              paymentMethod: 'upi',
+              paymentRef: utr
+            },
+            dom.btnSubmitPaymentUtr,
+            'Submit Payment & Publish'
+          );
+        } catch (err) {
+          dom.paymentFormError.textContent = (err && err.message) || 'Could not save listing payment.';
+          dom.paymentFormError.classList.remove('hidden');
+        }
+      });
+    }
+
+    if (dom.btnRazorpayPay) {
+      dom.btnRazorpayPay.addEventListener('click', () => {
+        const draft = appState.pendingListingDraft;
+        const p = appState.pricing || {};
+        if (!draft || !p.razorpayKeyId) return;
+        const isMonthly = appState.selectedPlan === 'monthly_69';
+        const amountInr = isMonthly ? Number(p.monthlyPriceInr ?? 69) : Number(p.oneTimePriceInr ?? 99);
+
+        const openRzp = () => {
+          const rzp = new window.Razorpay({
+            key: p.razorpayKeyId,
+            amount: amountInr * 100,
+            currency: 'INR',
+            name: 'HimNivas',
+            description: isMonthly ? 'Monthly Listing Plan (₹69/mo)' : 'One-Time Listing Fee (₹99)',
+            prefill: {
+              name: draft.ownerName,
+              contact: `+91${draft.ownerPhone}`
+            },
+            handler: async (response) => {
+              try {
+                await finalizeOwnerListingPublish(
+                  draft,
+                  {
+                    planType: appState.selectedPlan,
+                    couponCode: '',
+                    paymentMethod: 'razorpay',
+                    paymentRef: response.razorpay_payment_id
+                  },
+                  dom.btnRazorpayPay,
+                  'Pay Online (Razorpay)'
+                );
+              } catch (err) {
+                showToast((err && err.message) || 'Payment saved error.', 'error');
+              }
+            }
+          });
+          rzp.open();
+        };
+
+        if (window.Razorpay) {
+          openRzp();
+        } else {
+          const s = document.createElement('script');
+          s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          s.onload = openRzp;
+          s.onerror = () => showToast('Could not load Razorpay. Please use UPI payment.', 'error');
+          document.head.appendChild(s);
+        }
+      });
+    }
 
     dom.btnOwnerGeocode.addEventListener('click', async () => {
       const q = dom.ownerCity.value.trim();
@@ -2936,6 +3390,7 @@
     cacheDom();
     initMap();
     loadHpGeoData();
+    refreshPricingConfig();
     bindEvents();
     syncAuthScreen();
     registerServiceWorker();

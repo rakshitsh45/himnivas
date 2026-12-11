@@ -893,3 +893,456 @@ end;
 $$;
 
 grant execute on function public.admin_delete_poi(text, text, text) to anon, authenticated;
+
+-- ============================================================================
+-- Listing Plans (₹99 One-Time / ₹69 Monthly), UPI Payments & First-25 Coupons
+-- ============================================================================
+
+alter table public.platform_settings
+  add column if not exists listing_fee_enabled boolean not null default true,
+  add column if not exists one_time_price_inr integer not null default 99,
+  add column if not exists monthly_price_inr integer not null default 69,
+  add column if not exists upi_id text not null default '',
+  add column if not exists upi_payee_name text not null default 'HimNivas',
+  add column if not exists razorpay_key_id text not null default '';
+
+alter table public.listings
+  add column if not exists listing_plan text not null default 'free',
+  add column if not exists plan_expires_at timestamptz,
+  add column if not exists payment_status text not null default 'paid',
+  add column if not exists coupon_used text not null default '';
+
+create table if not exists public.coupons (
+  code text primary key,
+  description text not null default '',
+  free_months integer not null default 2,
+  max_uses integer not null default 25,
+  used_count integer not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+alter table public.coupons enable row level security;
+
+insert into public.coupons (code, description, free_months, max_uses, used_count, is_active)
+values (
+  'HIMFREE25',
+  'First 25 Owners: Free listing + 2 months zero listing pay',
+  2,
+  25,
+  0,
+  true
+)
+on conflict (code) do nothing;
+
+create table if not exists public.coupon_redemptions (
+  id bigint generated always as identity primary key,
+  coupon_code text not null references public.coupons(code) on delete cascade,
+  owner_phone text not null,
+  listing_id text not null,
+  redeemed_at timestamptz not null default now(),
+  unique (coupon_code, owner_phone)
+);
+
+alter table public.coupon_redemptions enable row level security;
+
+create table if not exists public.listing_payments (
+  id text primary key,
+  listing_id text not null references public.listings(id) on delete cascade,
+  owner_phone text not null,
+  plan_type text not null check (plan_type in ('one_time_99', 'monthly_69', 'coupon_free_2m', 'free')),
+  amount_inr integer not null default 0,
+  coupon_code text not null default '',
+  payment_method text not null default 'upi',
+  payment_ref text not null default '',
+  payment_status text not null default 'pending_verification' check (payment_status in ('paid', 'pending_verification', 'free_coupon', 'rejected')),
+  valid_until timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table public.listing_payments enable row level security;
+
+create index if not exists idx_listing_payments_listing_id on public.listing_payments (listing_id);
+create index if not exists idx_listing_payments_created_at on public.listing_payments (created_at desc);
+create index if not exists idx_coupon_redemptions_coupon_code on public.coupon_redemptions (coupon_code);
+
+create or replace function public.get_listing_pricing_config()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_cfg public.platform_settings%rowtype;
+  v_coupon public.coupons%rowtype;
+begin
+  select * into v_cfg from public.platform_settings where id = 'default';
+  select * into v_coupon from public.coupons where code = 'HIMFREE25' and is_active = true;
+
+  return jsonb_build_object(
+    'listingFeeEnabled', coalesce(v_cfg.listing_fee_enabled, true),
+    'oneTimePriceInr', coalesce(v_cfg.one_time_price_inr, 99),
+    'monthlyPriceInr', coalesce(v_cfg.monthly_price_inr, 69),
+    'upiId', coalesce(v_cfg.upi_id, ''),
+    'upiPayeeName', coalesce(nullif(v_cfg.upi_payee_name, ''), 'HimNivas'),
+    'razorpayKeyId', coalesce(v_cfg.razorpay_key_id, ''),
+    'defaultCouponCode', case when v_coupon.code is not null then v_coupon.code else '' end,
+    'couponSlotsLeft', case when v_coupon.code is not null then greatest(0, v_coupon.max_uses - v_coupon.used_count) else 0 end,
+    'couponMaxUses', coalesce(v_coupon.max_uses, 25),
+    'couponFreeMonths', coalesce(v_coupon.free_months, 2)
+  );
+end;
+$$;
+
+grant execute on function public.get_listing_pricing_config() to anon, authenticated;
+
+create or replace function public.validate_listing_coupon(p_code text, p_phone text default '')
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_code, '')));
+  v_phone text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_coupon public.coupons%rowtype;
+  v_already boolean := false;
+begin
+  if v_code = '' then
+    return jsonb_build_object('valid', false, 'error', 'Enter a coupon code.');
+  end if;
+
+  select * into v_coupon from public.coupons where code = v_code;
+  if not found or not v_coupon.is_active then
+    return jsonb_build_object('valid', false, 'error', 'Invalid or inactive coupon code.');
+  end if;
+
+  if v_coupon.used_count >= v_coupon.max_uses then
+    return jsonb_build_object('valid', false, 'error', format('Coupon %s has reached all %s free slots.', v_code, v_coupon.max_uses));
+  end if;
+
+  if v_phone <> '' then
+    select exists (
+      select 1 from public.coupon_redemptions
+      where coupon_code = v_code and owner_phone = v_phone
+    ) into v_already;
+    if v_already then
+      return jsonb_build_object('valid', false, 'error', 'You have already used this launch coupon on your mobile number.');
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'valid', true,
+    'code', v_coupon.code,
+    'description', v_coupon.description,
+    'freeMonths', v_coupon.free_months,
+    'maxUses', v_coupon.max_uses,
+    'usedCount', v_coupon.used_count,
+    'remainingSlots', greatest(0, v_coupon.max_uses - v_coupon.used_count)
+  );
+end;
+$$;
+
+grant execute on function public.validate_listing_coupon(text, text) to anon, authenticated;
+
+drop function if exists public.create_listing_with_contact(
+  text, text, text, text, double precision, double precision, text, text,
+  integer, integer, integer, text, text, jsonb, text, text, text[],
+  boolean, boolean, boolean, text, text, text, text
+);
+
+create or replace function public.create_listing_with_contact(
+  p_id text,
+  p_title text,
+  p_area text,
+  p_nearest_landmark_id text,
+  p_lat double precision,
+  p_lng double precision,
+  p_gender text,
+  p_room_type text,
+  p_rent integer,
+  p_deposit integer,
+  p_vacant_beds integer,
+  p_electricity text,
+  p_gate_rule text,
+  p_amenities jsonb,
+  p_owner_name text,
+  p_owner_phone text,
+  p_photos text[],
+  p_is_off_maps boolean,
+  p_is_featured boolean,
+  p_verified_vacant_today boolean,
+  p_last_verified_text text,
+  p_note text,
+  p_created_by_phone text default '',
+  p_session_token text default '',
+  p_plan_type text default 'one_time_99',
+  p_coupon_code text default '',
+  p_payment_method text default 'upi',
+  p_payment_ref text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_owner_clean text := regexp_replace(coalesce(p_owner_phone, ''), '\D', '', 'g');
+  v_creator_clean text := coalesce(nullif(regexp_replace(coalesce(p_created_by_phone, ''), '\D', '', 'g'), ''), v_owner_clean);
+  v_cfg public.platform_settings%rowtype;
+  v_auto_approve boolean := true;
+  v_fee_enabled boolean := true;
+  v_coupon_code text := upper(trim(coalesce(p_coupon_code, '')));
+  v_coupon public.coupons%rowtype;
+  v_plan text := coalesce(nullif(trim(p_plan_type), ''), 'one_time_99');
+  v_method text := lower(coalesce(nullif(trim(p_payment_method), ''), 'upi'));
+  v_ref text := trim(coalesce(p_payment_ref, ''));
+  v_amount integer := 0;
+  v_pay_status text := 'paid';
+  v_list_status text := 'approved';
+  v_expires_at timestamptz := null;
+  v_pay_id text := 'pay-' || floor(extract(epoch from now()) * 1000)::bigint::text;
+begin
+  if not public.validate_indian_mobile(v_owner_clean) then
+    raise exception 'Invalid owner WhatsApp/mobile number. Must be a real 10-digit Indian mobile number.';
+  end if;
+
+  if not public.verify_user_session(v_creator_clean, p_session_token) then
+    raise exception 'Verified mobile login session required to publish a property.';
+  end if;
+
+  if p_lat < 30.25 or p_lat > 33.45 or p_lng < 75.45 or p_lng > 79.15 then
+    raise exception 'HimNivas currently accepts properties inside Himachal Pradesh only.';
+  end if;
+
+  select * into v_cfg from public.platform_settings where id = 'default';
+  v_auto_approve := coalesce(v_cfg.auto_approve_listings, true);
+  v_fee_enabled := coalesce(v_cfg.listing_fee_enabled, true);
+
+  if not v_fee_enabled then
+    v_plan := 'free';
+    v_amount := 0;
+    v_method := 'free';
+    v_pay_status := 'paid';
+    v_list_status := case when v_auto_approve then 'approved' else 'pending' end;
+  elsif v_coupon_code <> '' then
+    select * into v_coupon from public.coupons where code = v_coupon_code for update;
+    if not found or not v_coupon.is_active then
+      raise exception 'Invalid or inactive coupon code.';
+    end if;
+    if v_coupon.used_count >= v_coupon.max_uses then
+      raise exception 'Coupon % has reached its limit of % users.', v_coupon_code, v_coupon.max_uses;
+    end if;
+    if exists (select 1 from public.coupon_redemptions where coupon_code = v_coupon_code and owner_phone = v_creator_clean) then
+      raise exception 'You have already used coupon % on your mobile number.', v_coupon_code;
+    end if;
+
+    update public.coupons set used_count = used_count + 1 where code = v_coupon_code;
+    insert into public.coupon_redemptions (coupon_code, owner_phone, listing_id)
+    values (v_coupon_code, v_creator_clean, p_id);
+
+    v_plan := 'coupon_free_2m';
+    v_amount := 0;
+    v_method := 'coupon';
+    v_ref := v_coupon_code;
+    v_pay_status := 'free_coupon';
+    v_expires_at := now() + make_interval(months => v_coupon.free_months);
+    v_list_status := case when v_auto_approve then 'approved' else 'pending' end;
+  else
+    if v_plan not in ('one_time_99', 'monthly_69') then
+      raise exception 'Select a valid listing plan (₹99 One-Time or ₹69/Month).';
+    end if;
+    if length(v_ref) < 6 then
+      raise exception 'Please enter a valid UPI UTR / Payment Reference ID (min 6 characters).';
+    end if;
+
+    v_amount := case when v_plan = 'monthly_69' then coalesce(v_cfg.monthly_price_inr, 69) else coalesce(v_cfg.one_time_price_inr, 99) end;
+    v_expires_at := case when v_plan = 'monthly_69' then now() + interval '30 days' else null end;
+
+    if v_method = 'razorpay' and v_ref like 'pay_%' then
+      v_pay_status := 'paid';
+      v_list_status := case when v_auto_approve then 'approved' else 'pending' end;
+    else
+      v_method := 'upi';
+      v_pay_status := 'pending_verification';
+      v_list_status := 'pending';
+    end if;
+  end if;
+
+  insert into public.listings (
+    id, title, area, nearest_landmark_id, lat, lng, gender, room_type,
+    rent, deposit, vacant_beds, electricity, gate_rule, amenities,
+    owner_name, owner_phone, created_by_phone,
+    photos, is_off_maps, is_featured, verified_vacant_today, last_verified_text, note,
+    status, is_verified, listing_plan, plan_expires_at, payment_status, coupon_used
+  ) values (
+    p_id, trim(p_title), trim(p_area), coalesce(p_nearest_landmark_id, 'custom'), p_lat, p_lng, p_gender, p_room_type,
+    p_rent, p_deposit, p_vacant_beds, trim(p_electricity), trim(p_gate_rule), coalesce(p_amenities, '{}'::jsonb),
+    trim(p_owner_name), v_owner_clean, v_creator_clean,
+    coalesce(p_photos, '{}'::text[]), coalesce(p_is_off_maps, true), false,
+    (p_vacant_beds > 0), coalesce(p_last_verified_text, 'Verified Live'), coalesce(p_note, ''),
+    v_list_status, false, v_plan, v_expires_at, v_pay_status, v_coupon_code
+  );
+
+  insert into public.listing_contacts (listing_id, owner_name, owner_phone)
+  values (p_id, trim(p_owner_name), v_owner_clean)
+  on conflict (listing_id) do update
+    set owner_name = excluded.owner_name,
+        owner_phone = excluded.owner_phone;
+
+  insert into public.listing_payments (
+    id, listing_id, owner_phone, plan_type, amount_inr, coupon_code, payment_method, payment_ref, payment_status, valid_until
+  ) values (
+    v_pay_id, p_id, v_creator_clean, v_plan, v_amount, v_coupon_code, v_method, v_ref, v_pay_status, v_expires_at
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', p_id,
+    'status', v_list_status,
+    'plan', v_plan,
+    'amountInr', v_amount,
+    'paymentStatus', v_pay_status,
+    'validUntil', v_expires_at
+  );
+end;
+$$;
+
+grant execute on function public.create_listing_with_contact(
+  text, text, text, text, double precision, double precision, text, text,
+  integer, integer, integer, text, text, jsonb, text, text, text[],
+  boolean, boolean, boolean, text, text, text, text, text, text, text, text
+) to anon, authenticated;
+
+create or replace function public.admin_update_pricing_settings(
+  p_phone text,
+  p_session_token text,
+  p_listing_fee_enabled boolean,
+  p_one_time_price_inr integer,
+  p_monthly_price_inr integer,
+  p_upi_id text,
+  p_upi_payee_name text,
+  p_razorpay_key_id text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if p_one_time_price_inr < 0 or p_monthly_price_inr < 0 then
+    return jsonb_build_object('ok', false, 'error', 'Prices cannot be negative.');
+  end if;
+
+  update public.platform_settings
+  set
+    listing_fee_enabled = coalesce(p_listing_fee_enabled, true),
+    one_time_price_inr = p_one_time_price_inr,
+    monthly_price_inr = p_monthly_price_inr,
+    upi_id = trim(coalesce(p_upi_id, '')),
+    upi_payee_name = coalesce(nullif(trim(coalesce(p_upi_payee_name, '')), ''), 'HimNivas'),
+    razorpay_key_id = trim(coalesce(p_razorpay_key_id, '')),
+    updated_at = now()
+  where id = 'default';
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+grant execute on function public.admin_update_pricing_settings(text, text, boolean, integer, integer, text, text, text) to anon, authenticated;
+
+create or replace function public.admin_review_payment(
+  p_phone text,
+  p_session_token text,
+  p_payment_id text,
+  p_action text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_pay public.listing_payments%rowtype;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if p_action not in ('verify', 'reject') then
+    return jsonb_build_object('ok', false, 'error', 'Invalid action.');
+  end if;
+
+  select * into v_pay from public.listing_payments where id = p_payment_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Payment record not found.');
+  end if;
+
+  if p_action = 'verify' then
+    update public.listing_payments set payment_status = 'paid' where id = p_payment_id;
+    update public.listings
+    set payment_status = 'paid',
+        status = 'approved'
+    where id = v_pay.listing_id;
+  else
+    update public.listing_payments set payment_status = 'rejected' where id = p_payment_id;
+    update public.listings
+    set payment_status = 'rejected',
+        status = 'hidden'
+    where id = v_pay.listing_id;
+  end if;
+
+  return jsonb_build_object('ok', true, 'id', p_payment_id, 'action', p_action);
+end;
+$$;
+
+grant execute on function public.admin_review_payment(text, text, text, text) to anon, authenticated;
+
+create or replace function public.admin_upsert_coupon(
+  p_phone text,
+  p_session_token text,
+  p_code text,
+  p_description text,
+  p_free_months integer,
+  p_max_uses integer,
+  p_is_active boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_code, '')));
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if length(v_code) < 3 then
+    return jsonb_build_object('ok', false, 'error', 'Coupon code must be at least 3 characters.');
+  end if;
+
+  insert into public.coupons (code, description, free_months, max_uses, is_active)
+  values (
+    v_code,
+    trim(coalesce(p_description, '')),
+    greatest(1, coalesce(p_free_months, 2)),
+    greatest(1, coalesce(p_max_uses, 25)),
+    coalesce(p_is_active, true)
+  )
+  on conflict (code) do update
+    set description = excluded.description,
+        free_months = excluded.free_months,
+        max_uses = excluded.max_uses,
+        is_active = excluded.is_active;
+
+  return jsonb_build_object('ok', true, 'code', v_code);
+end;
+$$;
+
+grant execute on function public.admin_upsert_coupon(text, text, text, text, integer, integer, boolean) to anon, authenticated;

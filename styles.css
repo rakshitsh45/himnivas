@@ -2749,3 +2749,113 @@ a.nav-tab {
     height: 150px;
   }
 }
+
+/* ==================== MAP LOCATE BUTTON & PAYMENT PORTAL ==================== */
+.leaflet-locate-btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 32px !important;
+  height: 32px !important;
+  background: #ffffff !important;
+  color: var(--pine-800, #1B4332) !important;
+  cursor: pointer;
+}
+
+.leaflet-locate-btn:hover {
+  background: var(--mist-100, #E9F5EE) !important;
+}
+
+.plan-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+@media (min-width: 640px) {
+  .plan-cards-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.plan-option-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong, #E2E7DF);
+  background: var(--snow, #FAFBF9);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.plan-option-card input[type="radio"] {
+  margin-top: 3px;
+  accent-color: var(--pine-800, #1B4332);
+  cursor: pointer;
+}
+
+.plan-option-card strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--pine-800, #1B4332);
+}
+
+.plan-option-card span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.plan-option-card.selected {
+  border-color: var(--pine-800, #1B4332);
+  background: var(--mist-100, #E9F5EE);
+}
+
+.coupon-apply-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--apricot-50, #FFFBEB);
+  border: 1px dashed #F59E0B;
+}
+
+.payment-summary-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--mist-100, #E9F5EE);
+  border: 1px solid var(--brand-border, #B7E4C7);
+  margin-bottom: 14px;
+}
+
+.payment-amount-tag {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--pine-800, #1B4332);
+}
+
+.payment-upi-box {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--snow, #FAFBF9);
+  border: 1px solid var(--border-strong, #E2E7DF);
+}
+
+.admin-settings-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 900px) {
+  .admin-settings-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

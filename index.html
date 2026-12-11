@@ -48,7 +48,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
   <link rel="stylesheet" href="./theme.css?v=9" />
 </head>
 <body>
@@ -386,6 +386,7 @@
                   <button type="button" id="btn-layer-street" class="layer-btn active">Map</button>
                   <button type="button" id="btn-layer-satellite" class="layer-btn">Satellite</button>
                 </div>
+                <button type="button" id="btn-map-my-location" class="btn btn-secondary btn-sm nowrap-btn">Use My Location</button>
                 <button type="button" id="btn-recenter-map" class="btn btn-secondary btn-sm nowrap-btn">Full Himachal</button>
                 <button type="button" id="btn-suggest-poi" class="btn btn-secondary btn-sm nowrap-btn">+ Add Coaching / Library</button>
               </div>
@@ -433,16 +434,16 @@
             <div class="owner-cta-glow" aria-hidden="true"></div>
             <div class="owner-cta-copy">
               <h2>Own a PG or rental room anywhere in Himachal Pradesh?</h2>
-              <p>Always 100% free for students. List your property for free or upgrade to our <strong>₹299/mo Owner Featured Plan</strong> to rank at the top in your HP town.</p>
+              <p>Always 100% free for students. List your property for just <strong>₹99 One-Time</strong> or <strong>₹69/month</strong> — and our <strong>first 25 owners</strong> get <strong>2 months FREE</strong> with coupon <strong>HIMFREE25</strong>.</p>
               <div class="owner-cta-actions">
-                <button type="button" id="btn-banner-list" class="btn-amber-pill">List property free</button>
-                <span class="owner-cta-time">Featured owner plan: ₹299/mo</span>
+                <button type="button" id="btn-banner-list" class="btn-amber-pill">List property (First 25 Free)</button>
+                <span class="owner-cta-time">₹99 one-time · ₹69/mo · Code: HIMFREE25</span>
               </div>
             </div>
             <ul class="owner-cta-steps">
               <li><span>01</span> Pin your Himachal town &amp; upload room photos</li>
               <li><span>02</span> Students find you free with zero brokerage</li>
-              <li><span>03</span> Upgrade to ₹299/mo Featured Plan anytime</li>
+              <li><span>03</span> First 25 owners pay ₹0 for 2 months (HIMFREE25)</li>
             </ul>
           </section>
         </div>
@@ -451,9 +452,9 @@
       <!-- ==================== TAB 2: OWNER ONBOARDING ==================== -->
       <section id="tab-onboard" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
         <div class="card section-intro-card">
-          <span class="tag-pill tag-indigo">Owner Portal · Free Basic + ₹299/mo Featured Plan</span>
+          <span class="tag-pill tag-indigo">Owner Portal · ₹99 One-Time or ₹69/mo · First 25 Owners Free (2 Months)</span>
           <h2>List your PG, Room or 1RK in Himachal Pradesh</h2>
-          <p>Students browse and call you 100% free of cost. Pin your town or village on the Himachal map, upload room photos, and optionally choose the ₹299/mo Owner Featured Subscription.</p>
+          <p>Students browse and call you 100% free of cost. Pin your town or village on the Himachal map, upload room photos, and apply coupon <strong>HIMFREE25</strong> if you are among the first 25 owners.</p>
         </div>
 
         <div id="onboard-guest-notice" class="card guest-onboard-notice hidden" role="status">
@@ -584,14 +585,42 @@
                   <span>Not listed on Google Maps (Exclusive Room)</span>
                 </label>
               </div>
-              <small class="field-help">Basic listing is 100% free. Want top city rank (₹299/mo Featured Plan)? Contact HimNivas support after publishing.</small>
+            </div>
+
+            <div class="form-field form-field-full" id="owner-plan-section">
+              <span class="field-label">Listing Plan &amp; Launch Offer *</span>
+              <div class="plan-cards-grid">
+                <label class="plan-option-card selected" data-plan-card="one_time_99">
+                  <input type="radio" name="owner-listing-plan" value="one_time_99" checked />
+                  <div>
+                    <strong id="label-plan-onetime">₹99 One-Time Listing</strong>
+                    <span>Pay ₹99 once to publish your PG or room on HimNivas.</span>
+                  </div>
+                </label>
+                <label class="plan-option-card" data-plan-card="monthly_69">
+                  <input type="radio" name="owner-listing-plan" value="monthly_69" />
+                  <div>
+                    <strong id="label-plan-monthly">₹69 / Month Plan</strong>
+                    <span>Monthly active listing plan (₹69 per 30 days).</span>
+                  </div>
+                </label>
+              </div>
+
+              <div class="coupon-apply-box">
+                <div class="email-otp-row">
+                  <input type="text" id="owner-coupon-input" class="text-input" placeholder="Have a coupon? Try HIMFREE25" maxlength="24" style="text-transform:uppercase;" />
+                  <button type="button" id="btn-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply Coupon</button>
+                  <button type="button" id="btn-clear-coupon" class="btn btn-ghost btn-sm nowrap-btn hidden">Remove</button>
+                </div>
+                <p id="coupon-live-hint" class="field-help">Launch Offer: First 25 owners get <strong>FREE listing + 2 months zero pay</strong> with code <strong>HIMFREE25</strong>.</p>
+              </div>
             </div>
           </div>
 
           <div id="owner-form-error" class="form-error hidden" role="alert"></div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-lg">Publish Listing Now</button>
+            <button type="submit" id="btn-owner-submit" class="btn btn-primary btn-lg">Proceed to Publish (₹99)</button>
           </div>
         </form>
       </section>
@@ -623,8 +652,8 @@
         <div>
           <h4>For owners</h4>
           <ul>
-            <li><button type="button" class="footer-link-btn" data-nav="onboard">List your property (Free)</button></li>
-            <li><button type="button" class="footer-link-btn" data-nav="onboard">₹299/mo Featured Plan</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav="onboard">List your property (₹99 / ₹69 mo)</button></li>
+            <li><button type="button" class="footer-link-btn" data-nav="onboard">First 25 Free: HIMFREE25</button></li>
           </ul>
         </div>
         <div>
@@ -646,6 +675,59 @@
         © 2026 HimNivas · Chamba, Himachal Pradesh · Student Rentals
       </div>
     </footer>
+  </div>
+
+  <!-- ==================== OWNER PAYMENT PORTAL MODAL ==================== -->
+  <div id="owner-payment-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Owner Listing Payment Portal">
+    <div class="card modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>HimNivas Owner Payment Portal</h3>
+          <p id="payment-modal-subtitle" class="muted">Complete listing fee or apply your launch coupon.</p>
+        </div>
+        <button type="button" id="btn-close-payment-modal" class="lightbox-close modal-close-inline" aria-label="Close payment portal">&times;</button>
+      </div>
+
+      <div class="payment-summary-box">
+        <div>
+          <span class="field-help" style="display:block;">Selected Plan</span>
+          <strong id="payment-plan-title">₹99 One-Time Listing</strong>
+        </div>
+        <div class="payment-amount-tag" id="payment-amount-tag">₹99</div>
+      </div>
+
+      <div class="coupon-apply-box" style="margin-bottom:14px;">
+        <label for="modal-coupon-input" class="field-label">Have Launch Coupon (First 25 Owners Free for 2 Months)?</label>
+        <div class="email-otp-row">
+          <input type="text" id="modal-coupon-input" class="text-input" placeholder="Enter HIMFREE25" maxlength="24" style="text-transform:uppercase;" />
+          <button type="button" id="btn-modal-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply &amp; Publish Free</button>
+        </div>
+        <p id="modal-coupon-status" class="field-help"></p>
+      </div>
+
+      <div id="payment-upi-section" class="payment-upi-box">
+        <strong style="display:block; margin-bottom:6px;">Pay via UPI (GPay / PhonePe / Paytm / BHIM)</strong>
+        <p id="payment-upi-instructions" class="field-help"></p>
+        <div id="payment-upi-actions" class="contact-actions-row" style="margin:10px 0;">
+          <a id="btn-upi-deep-link" href="#" class="btn btn-primary btn-sm">Pay via UPI App</a>
+          <button type="button" id="btn-copy-upi-id" class="btn btn-secondary btn-sm">Copy UPI ID</button>
+          <button type="button" id="btn-razorpay-pay" class="btn btn-secondary btn-sm hidden">Pay Online (Razorpay)</button>
+        </div>
+
+        <form id="owner-payment-form" class="modal-form" novalidate>
+          <div class="form-field">
+            <label for="payment-utr-input" class="field-label">UPI Transaction ID / 12-Digit UTR Number *</label>
+            <input type="text" id="payment-utr-input" class="text-input" placeholder="e.g. 432198765432" minlength="6" maxlength="40" required />
+            <small class="field-help">After paying via UPI, enter the UTR / Ref number above. Founder verifies and activates your listing quickly.</small>
+          </div>
+          <div id="payment-form-error" class="form-error hidden" role="alert"></div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-payment-modal" class="btn btn-secondary">Cancel</button>
+            <button type="submit" id="btn-submit-payment-utr" class="btn btn-primary">Submit Payment &amp; Publish</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== PHOTO LIGHTBOX MODAL ==================== -->
@@ -755,6 +837,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=11"></script>
+  <script src="./app.js?v=12"></script>
 </body>
 </html>

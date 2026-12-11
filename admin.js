@@ -19,12 +19,14 @@
     userQuery: '',
     editingListingId: null,
     dashboard: {
-      settings: { autoApproveListings: true },
+      settings: { autoApproveListings: true, listingFeeEnabled: true, oneTimePriceInr: 99, monthlyPriceInr: 69, upiId: '', upiPayeeName: 'HimNivas', razorpayKeyId: '' },
       stats: {},
       listings: [],
       users: [],
       communityPois: [],
-      recentLeads: []
+      recentLeads: [],
+      payments: [],
+      coupons: []
     }
   };
 
@@ -283,7 +285,9 @@
         listings: Array.isArray(data.listings) ? data.listings : [],
         users: Array.isArray(data.users) ? data.users : [],
         communityPois: Array.isArray(data.communityPois) ? data.communityPois : [],
-        recentLeads: Array.isArray(data.recentLeads) ? data.recentLeads : []
+        recentLeads: Array.isArray(data.recentLeads) ? data.recentLeads : [],
+        payments: Array.isArray(data.payments) ? data.payments : [],
+        coupons: Array.isArray(data.coupons) ? data.coupons : []
       };
 
       dom.loginScreen.classList.add('hidden');
@@ -302,6 +306,7 @@
   function renderAll() {
     renderSettingsAndKpis();
     renderListings();
+    renderPaymentsAndCoupons();
     renderUsers();
     renderPois();
     renderLeads();
@@ -336,6 +341,10 @@
     dom.kpiLeads.textContent = String(s.totalContactClicks ?? 0);
     dom.kpiLeadsSub.textContent = `${s.whatsappClicks ?? 0} WhatsApp · ${s.callClicks ?? 0} Call`;
     dom.kpiPois.textContent = String(s.communityPoisCount ?? 0);
+    if (dom.kpiRevenue) {
+      dom.kpiRevenue.textContent = formatRupees(s.totalRevenueInr ?? 0);
+      dom.kpiRevenueSub.textContent = `${s.pendingPaymentsCount ?? 0} pending UPI · ${s.couponUsesCount ?? 0}/${s.couponMaxUses ?? 25} coupon used`;
+    }
 
     // Update filter pill counts
     const listings = state.dashboard.listings;
@@ -408,6 +417,8 @@
                   <span class="admin-status-badge ${statusClass}">${statusLabel}</span>
                   ${item.isFeatured ? '<span class="admin-status-badge badge-featured">Featured</span>' : ''}
                   ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
+                  ${item.couponUsed ? `<span class="admin-status-badge badge-verified">Coupon: ${escapeHtml(item.couponUsed)}</span>` : ''}
+                  ${item.paymentStatus === 'pending_verification' ? '<span class="admin-status-badge badge-pending">UPI Pending</span>' : ''}
                   ${Number(item.vacantBeds) <= 0 ? '<span class="admin-status-badge badge-full">Full (0 beds)</span>' : ''}
                 </div>
               </div>
@@ -437,6 +448,80 @@
         </article>
       `;
     }).join('');
+  }
+
+  function renderPaymentsAndCoupons() {
+    const cfg = state.dashboard.settings || {};
+    if (dom.adminFeeEnabled) dom.adminFeeEnabled.checked = cfg.listingFeeEnabled !== false;
+    if (dom.adminOnetimePrice) dom.adminOnetimePrice.value = String(cfg.oneTimePriceInr ?? 99);
+    if (dom.adminMonthlyPrice) dom.adminMonthlyPrice.value = String(cfg.monthlyPriceInr ?? 69);
+    if (dom.adminUpiId) dom.adminUpiId.value = cfg.upiId || '';
+    if (dom.adminUpiName) dom.adminUpiName.value = cfg.upiPayeeName || 'HimNivas';
+    if (dom.adminRazorpayKey) dom.adminRazorpayKey.value = cfg.razorpayKeyId || '';
+
+    const coupons = state.dashboard.coupons || [];
+    if (dom.adminCouponsList) {
+      dom.adminCouponsList.innerHTML = coupons.length
+        ? coupons.map((c) => `
+            <div class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <h3>${escapeHtml(c.code)}</h3>
+                  <p class="admin-item-meta">${escapeHtml(c.description)}</p>
+                  <p class="admin-item-submeta">${Number(c.freeMonths)} months free · Used: <strong>${Number(c.usedCount)} / ${Number(c.maxUses)}</strong></p>
+                </div>
+                <span class="admin-status-badge ${c.isActive ? 'badge-approved' : 'badge-hidden'}">${c.isActive ? 'Active' : 'Paused'}</span>
+              </div>
+            </div>
+          `).join('')
+        : '<div class="admin-empty">No coupons configured.</div>';
+    }
+
+    const payments = state.dashboard.payments || [];
+    if (dom.adminPaymentsList) {
+      dom.adminPaymentsList.innerHTML = payments.length
+        ? payments.map((p) => {
+            const stClass = p.paymentStatus === 'paid' || p.paymentStatus === 'free_coupon'
+              ? 'badge-approved'
+              : p.paymentStatus === 'rejected'
+                ? 'badge-full'
+                : 'badge-pending';
+            const stText = p.paymentStatus === 'pending_verification'
+              ? 'Pending UPI Verification'
+              : p.paymentStatus === 'free_coupon'
+                ? `Free Coupon (${p.couponCode || 'HIMFREE25'})`
+                : p.paymentStatus === 'paid'
+                  ? 'Paid & Verified'
+                  : 'Rejected';
+            const reviewBtns = p.paymentStatus === 'pending_verification'
+              ? `<div class="admin-item-actions">
+                   <button type="button" class="btn btn-primary btn-sm" data-pay-action="verify" data-pay-id="${escapeHtml(p.id)}">Verify Payment &amp; Approve Listing</button>
+                   <button type="button" class="btn btn-danger-outline btn-sm" data-pay-action="reject" data-pay-id="${escapeHtml(p.id)}">Reject &amp; Hide</button>
+                 </div>`
+              : '';
+            return `
+              <article class="admin-item-card admin-compact-card">
+                <div class="admin-item-top">
+                  <div>
+                    <h3>${escapeHtml(p.listingTitle)} ${p.area ? `(${escapeHtml(p.area)})` : ''}</h3>
+                    <p class="admin-item-meta">
+                      Plan: <strong>${escapeHtml(p.planType)}</strong> · Amount: <strong>${formatRupees(p.amountInr)}</strong> ·
+                      Method: <strong>${escapeHtml(p.paymentMethod.toUpperCase())}</strong> ·
+                      Ref / UTR: <code>${escapeHtml(p.paymentRef || '—')}</code>
+                    </p>
+                    <p class="admin-item-submeta">
+                      Owner: +91 ${escapeHtml(p.ownerPhone)} · Created: ${escapeHtml(formatDate(p.createdAt))}
+                      ${p.validUntil ? ` · Valid Until: ${escapeHtml(formatDate(p.validUntil))}` : ' · One-Time'}
+                    </p>
+                  </div>
+                  <span class="admin-status-badge ${stClass}">${stText}</span>
+                </div>
+                ${reviewBtns}
+              </article>
+            `;
+          }).join('')
+        : '<div class="admin-empty">No owner listing payments or coupon redemptions yet.</div>';
+    }
   }
 
   function renderUsers() {
@@ -647,14 +732,36 @@
     dom.kpiLeads = document.getElementById('kpi-leads');
     dom.kpiLeadsSub = document.getElementById('kpi-leads-sub');
     dom.kpiPois = document.getElementById('kpi-pois');
+    dom.kpiRevenue = document.getElementById('kpi-revenue');
+    dom.kpiRevenueSub = document.getElementById('kpi-revenue-sub');
 
     dom.tabButtons = Array.from(document.querySelectorAll('.admin-tab-btn'));
     dom.tabPanels = {
       listings: document.getElementById('admin-tab-listings'),
+      payments: document.getElementById('admin-tab-payments'),
       users: document.getElementById('admin-tab-users'),
       pois: document.getElementById('admin-tab-pois'),
       leads: document.getElementById('admin-tab-leads')
     };
+
+    dom.adminPricingForm = document.getElementById('admin-pricing-form');
+    dom.adminFeeEnabled = document.getElementById('admin-fee-enabled');
+    dom.adminOnetimePrice = document.getElementById('admin-onetime-price');
+    dom.adminMonthlyPrice = document.getElementById('admin-monthly-price');
+    dom.adminUpiId = document.getElementById('admin-upi-id');
+    dom.adminUpiName = document.getElementById('admin-upi-name');
+    dom.adminRazorpayKey = document.getElementById('admin-razorpay-key');
+    dom.btnSavePricing = document.getElementById('btn-save-pricing');
+
+    dom.adminCouponForm = document.getElementById('admin-coupon-form');
+    dom.adminCouponCode = document.getElementById('admin-coupon-code');
+    dom.adminCouponMonths = document.getElementById('admin-coupon-months');
+    dom.adminCouponMax = document.getElementById('admin-coupon-max');
+    dom.adminCouponActive = document.getElementById('admin-coupon-active');
+    dom.adminCouponDesc = document.getElementById('admin-coupon-desc');
+    dom.btnSaveCoupon = document.getElementById('btn-save-coupon');
+    dom.adminCouponsList = document.getElementById('admin-coupons-list');
+    dom.adminPaymentsList = document.getElementById('admin-payments-list');
 
     dom.listingFilterButtons = Array.from(document.querySelectorAll('[data-status-filter]'));
     dom.listingSearch = document.getElementById('admin-listing-search');
@@ -793,6 +900,84 @@
         showToast(err.message || 'Could not delete pin', 'error');
       }
     });
+
+    if (dom.adminPricingForm) {
+      dom.adminPricingForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!state.authUser) return;
+        dom.btnSavePricing.disabled = true;
+        try {
+          const res = await callRpc('admin_update_pricing_settings', {
+            p_phone: state.authUser.phone,
+            p_session_token: state.authUser.sessionToken,
+            p_listing_fee_enabled: dom.adminFeeEnabled.checked,
+            p_one_time_price_inr: parseInt(dom.adminOnetimePrice.value, 10) || 99,
+            p_monthly_price_inr: parseInt(dom.adminMonthlyPrice.value, 10) || 69,
+            p_upi_id: dom.adminUpiId.value.trim(),
+            p_upi_payee_name: dom.adminUpiName.value.trim() || 'HimNivas',
+            p_razorpay_key_id: dom.adminRazorpayKey.value.trim()
+          });
+          if (!res.ok) throw new Error(res.error || 'Failed to save pricing');
+          showToast('Payment & UPI settings saved!', 'success');
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message || 'Could not save pricing settings', 'error');
+        } finally {
+          dom.btnSavePricing.disabled = false;
+        }
+      });
+    }
+
+    if (dom.adminCouponForm) {
+      dom.adminCouponForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!state.authUser) return;
+        dom.btnSaveCoupon.disabled = true;
+        try {
+          const res = await callRpc('admin_upsert_coupon', {
+            p_phone: state.authUser.phone,
+            p_session_token: state.authUser.sessionToken,
+            p_code: dom.adminCouponCode.value.trim().toUpperCase(),
+            p_description: dom.adminCouponDesc.value.trim(),
+            p_free_months: parseInt(dom.adminCouponMonths.value, 10) || 2,
+            p_max_uses: parseInt(dom.adminCouponMax.value, 10) || 25,
+            p_is_active: dom.adminCouponActive.checked
+          });
+          if (!res.ok) throw new Error(res.error || 'Failed to save coupon');
+          showToast(`Coupon ${res.code} saved!`, 'success');
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message || 'Could not save coupon', 'error');
+        } finally {
+          dom.btnSaveCoupon.disabled = false;
+        }
+      });
+    }
+
+    if (dom.adminPaymentsList) {
+      dom.adminPaymentsList.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-pay-action][data-pay-id]');
+        if (!btn || !state.authUser) return;
+        const action = btn.dataset.payAction;
+        const payId = btn.dataset.payId;
+        if (action === 'reject' && !window.confirm('Reject this payment and hide its listing?')) return;
+        btn.disabled = true;
+        try {
+          const res = await callRpc('admin_review_payment', {
+            p_phone: state.authUser.phone,
+            p_session_token: state.authUser.sessionToken,
+            p_payment_id: payId,
+            p_action: action
+          });
+          if (!res.ok) throw new Error(res.error || 'Payment review failed');
+          showToast(action === 'verify' ? 'Payment verified & listing approved!' : 'Payment rejected & listing hidden.', 'success');
+          await loadDashboard();
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || 'Could not review payment', 'error');
+        }
+      });
+    }
 
     const closeEditModal = () => {
       state.editingListingId = null;
