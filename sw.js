@@ -1,4 +1,4 @@
-const CACHE_NAME = 'himnivas-v21';
+const CACHE_NAME = 'himnivas-v22';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,9 @@ const STATIC_ASSETS = [
   './favicon-48x48.png',
   './favicon-96x96.png',
   './favicon-192x192.png',
+  './icon-512x512.png',
+  './icon-maskable-192x192.png',
+  './icon-maskable-512x512.png',
   './icon.svg',
   './icon.png'
 ];
@@ -40,7 +43,11 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin === self.location.origin) {
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
+    if (
+      url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/uploads/') ||
+      url.pathname.startsWith('/.well-known/')
+    ) return;
     // Network-first bypassing stale HTTP cache so new releases load immediately
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
@@ -51,7 +58,15 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() =>
+          caches.match(event.request).then((cached) => {
+            if (cached) return cached;
+            if (event.request.mode === 'navigate') {
+              return caches.match('./index.html').then((shell) => shell || caches.match('./'));
+            }
+            return undefined;
+          })
+        )
     );
   }
 });
