@@ -1,8 +1,12 @@
-const CACHE_NAME = 'himnivas-v11';
+const CACHE_NAME = 'himnivas-v12';
 const STATIC_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=9',
+  './about.html',
+  './contact.html',
+  './privacy.html',
+  './terms.html',
+  './styles.css?v=10',
   './theme.css?v=9',
   './config.js?v=9',
   './app.js?v=9',
