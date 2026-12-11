@@ -1,11 +1,11 @@
-const CACHE_NAME = 'himnivas-v6';
+const CACHE_NAME = 'himnivas-v7';
 const STATIC_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './theme.css',
-  './config.js',
-  './app.js',
+  './styles.css?v=7',
+  './theme.css?v=7',
+  './config.js?v=7',
+  './app.js?v=7',
   './hp-institutes.json',
   './manifest.json',
   './icon.svg',
@@ -31,12 +31,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // Only cache same-origin static assets; let map tiles & CDN behave normally
   if (url.origin === self.location.origin) {
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
-    // Network-first so local updates appear immediately, with offline cache fallback
+    // Network-first bypassing stale HTTP cache so new releases load immediately
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.status === 200) {
             const copy = response.clone();
