@@ -346,23 +346,26 @@
       dom.kpiRevenueSub.textContent = `${s.pendingPaymentsCount ?? 0} pending UPI · ${s.couponUsesCount ?? 0}/${s.couponMaxUses ?? 25} coupon used`;
     }
 
-    // Update filter pill counts
     const listings = state.dashboard.listings;
     const counts = {
       all: listings.length,
       pending: listings.filter((l) => l.status === 'pending').length,
       approved: listings.filter((l) => l.status === 'approved').length,
-      hidden: listings.filter((l) => l.status === 'hidden').length,
+      rejected: listings.filter((l) => l.status === 'rejected').length,
+      inactive: listings.filter((l) => l.status === 'inactive' || l.status === 'hidden').length,
+      draft: listings.filter((l) => l.status === 'draft').length,
       featured: listings.filter((l) => l.isFeatured).length,
       full: listings.filter((l) => Number(l.vacantBeds) <= 0).length
     };
     const labels = {
       all: 'All',
-      pending: 'Pending',
+      pending: 'Pending Review',
       approved: 'Approved',
-      hidden: 'Hidden',
+      rejected: 'Rejected',
+      inactive: 'Inactive',
+      draft: 'Draft',
       featured: 'Featured',
-      full: 'Full (0 Beds)'
+      full: 'Full (0 Units)'
     };
     dom.listingFilterButtons.forEach((btn) => {
       const key = btn.dataset.statusFilter;
@@ -371,16 +374,30 @@
     });
   }
 
+  function formatCategoryLabel(cat) {
+    const map = {
+      individual_room: 'Individual Room',
+      pg: 'PG Accommodation',
+      hostel: 'Hostel',
+      flat: 'Flat / Apartment',
+      independent_house: 'Independent House',
+      homestay: 'Homestay / Guest House'
+    };
+    return map[cat] || cat || 'Property';
+  }
+
   function renderListings() {
     const q = state.listingQuery.trim().toLowerCase();
     const filtered = state.dashboard.listings.filter((item) => {
       if (state.listingFilter === 'pending' && item.status !== 'pending') return false;
       if (state.listingFilter === 'approved' && item.status !== 'approved') return false;
-      if (state.listingFilter === 'hidden' && item.status !== 'hidden') return false;
+      if (state.listingFilter === 'rejected' && item.status !== 'rejected') return false;
+      if (state.listingFilter === 'inactive' && item.status !== 'inactive' && item.status !== 'hidden') return false;
+      if (state.listingFilter === 'draft' && item.status !== 'draft') return false;
       if (state.listingFilter === 'featured' && !item.isFeatured) return false;
       if (state.listingFilter === 'full' && Number(item.vacantBeds) > 0) return false;
       if (q) {
-        const hay = `${item.title} ${item.area} ${item.ownerName} ${item.ownerPhone} ${item.createdByPhone}`.toLowerCase();
+        const hay = `${item.propertyCode || ''} ${item.id} ${item.title} ${item.area} ${item.ownerName} ${item.ownerPhone} ${item.createdByPhone}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -391,19 +408,30 @@
       return;
     }
 
+    const statusBadgeMap = {
+      approved: { cls: 'badge-approved', label: 'Approved · Live' },
+      pending: { cls: 'badge-pending', label: 'Pending Review' },
+      rejected: { cls: 'badge-rejected', label: 'Rejected' },
+      inactive: { cls: 'badge-hidden', label: 'Inactive' },
+      hidden: { cls: 'badge-hidden', label: 'Inactive' },
+      draft: { cls: 'badge-draft', label: 'Draft' }
+    };
+
     dom.listingsList.innerHTML = filtered.map((item) => {
       const photo = Array.isArray(item.photos) && item.photos[0] ? item.photos[0] : './icon.png';
-      const statusClass = item.status === 'approved' ? 'badge-approved' : item.status === 'hidden' ? 'badge-hidden' : 'badge-pending';
-      const statusLabel = item.status === 'approved' ? 'Live / Approved' : item.status === 'hidden' ? 'Hidden' : 'Pending Approval';
+      const st = statusBadgeMap[item.status] || statusBadgeMap.pending;
+      const catLabel = formatCategoryLabel(item.propertyCategory);
+      const priceSuffix = item.priceUnit === 'night' ? '/night' : '/mo';
+      const inspectBtn = `<button type="button" class="btn btn-primary btn-sm" data-action="inspect" data-id="${escapeHtml(item.id)}">Review Details</button>`;
       const approveBtn = item.status !== 'approved'
-        ? `<button type="button" class="btn btn-primary btn-sm" data-action="approve" data-id="${escapeHtml(item.id)}">Approve</button>`
+        ? `<button type="button" class="btn btn-secondary btn-sm" data-action="approve" data-id="${escapeHtml(item.id)}">Approve</button>`
         : '';
-      const hideBtn = item.status !== 'hidden'
-        ? `<button type="button" class="btn btn-secondary btn-sm" data-action="hide" data-id="${escapeHtml(item.id)}">Hide</button>`
-        : `<button type="button" class="btn btn-secondary btn-sm" data-action="approve" data-id="${escapeHtml(item.id)}">Unhide</button>`;
+      const hideBtn = item.status !== 'inactive' && item.status !== 'hidden'
+        ? `<button type="button" class="btn btn-secondary btn-sm" data-action="inactive" data-id="${escapeHtml(item.id)}">Set Inactive</button>`
+        : `<button type="button" class="btn btn-secondary btn-sm" data-action="approve" data-id="${escapeHtml(item.id)}">Activate</button>`;
       const featureBtn = `<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-feature" data-id="${escapeHtml(item.id)}">${item.isFeatured ? 'Unfeature' : 'Make Featured'}</button>`;
       const verifyBtn = `<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-verify" data-id="${escapeHtml(item.id)}">${item.isVerified ? 'Remove Verified' : 'Mark Verified'}</button>`;
-      const editBtn = `<button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(item.id)}">Edit Rent/Beds</button>`;
+      const editBtn = `<button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${escapeHtml(item.id)}">Edit Rent/Units</button>`;
       const delBtn = `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete" data-id="${escapeHtml(item.id)}">Delete</button>`;
 
       return `
@@ -412,33 +440,41 @@
             <img src="${escapeHtml(photo)}" alt="${escapeHtml(item.title)}" class="admin-thumb" loading="lazy" />
             <div class="admin-item-body">
               <div class="admin-item-top">
-                <h3>${escapeHtml(item.title)}</h3>
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                    <span class="prop-id-pill">${escapeHtml(item.propertyCode || item.id)}</span>
+                    <span class="pg-chip-indigo">${escapeHtml(catLabel)}</span>
+                  </div>
+                  <h3>${escapeHtml(item.title)}</h3>
+                </div>
                 <div class="admin-badge-row">
-                  <span class="admin-status-badge ${statusClass}">${statusLabel}</span>
+                  <span class="admin-status-badge ${st.cls}">${st.label}</span>
                   ${item.isFeatured ? '<span class="admin-status-badge badge-featured">Featured</span>' : ''}
                   ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
                   ${item.couponUsed ? `<span class="admin-status-badge badge-verified">Coupon: ${escapeHtml(item.couponUsed)}</span>` : ''}
                   ${item.paymentStatus === 'pending_verification' ? '<span class="admin-status-badge badge-pending">UPI Pending</span>' : ''}
                   ${item.planExpiresAt ? `<span class="admin-status-badge badge-hidden">Renews: ${escapeHtml(formatDate(item.planExpiresAt))}</span>` : ''}
-                  ${Number(item.vacantBeds) <= 0 ? '<span class="admin-status-badge badge-full">Full (0 beds)</span>' : ''}
+                  ${Number(item.vacantBeds) <= 0 ? '<span class="admin-status-badge badge-full">Full (0 units)</span>' : ''}
                 </div>
               </div>
               <p class="admin-item-meta">
                 <strong>${escapeHtml(item.area)}</strong> · ${escapeHtml(item.gender)} · ${escapeHtml(item.roomType)} ·
-                Rent: <strong>${formatRupees(item.rent)}/mo</strong> (Deposit: ${formatRupees(item.deposit)}) ·
-                Vacant Beds: <strong>${Number(item.vacantBeds)}</strong> ·
+                Price: <strong>${formatRupees(item.rent)}${priceSuffix}</strong> (Deposit: ${formatRupees(item.deposit)}) ·
+                Units: <strong>${Number(item.vacantBeds)} / ${Number(item.totalUnits || item.vacantBeds)}</strong> ·
                 Leads: <strong>${Number(item.contactClicks || 0)}</strong>
               </p>
               <p class="admin-item-meta">
-                Owner: <strong>${escapeHtml(item.ownerName || 'Owner')}</strong>
+                Owner: <strong>${escapeHtml(item.ownerName || 'Owner')}</strong> (${escapeHtml(item.ownerType || 'Individual')})
                 (<a href="tel:+91${escapeHtml(item.ownerPhone)}">+91 ${escapeHtml(item.ownerPhone)}</a> ·
-                <a href="https://wa.me/91${escapeHtml(item.ownerPhone)}" target="_blank" rel="noopener">WhatsApp</a>) ·
+                <a href="https://wa.me/91${escapeHtml(item.whatsappNumber || item.ownerPhone)}" target="_blank" rel="noopener">WhatsApp</a>) ·
                 Listed: ${escapeHtml(formatDate(item.createdAt))}
               </p>
               <p class="admin-item-submeta">${escapeHtml(item.electricity)} · ${escapeHtml(item.gateRule)}</p>
+              ${item.status === 'rejected' && item.rejectionReason ? `<p class="admin-item-submeta" style="color:#991B1B;font-weight:600;">Rejection: ${escapeHtml(item.rejectionReason)}</p>` : ''}
             </div>
           </div>
           <div class="admin-item-actions">
+            ${inspectBtn}
             ${approveBtn}
             ${hideBtn}
             ${featureBtn}
@@ -649,9 +685,85 @@
     });
   }
 
-  async function handleListingAction(action, id) {
+  function openInspectModal(item) {
+    if (!dom.inspectModal || !dom.inspectBody) return;
+    state.inspectingListingId = item.id;
+    dom.inspectTitle.textContent = item.title;
+    dom.inspectSubtitle.textContent = `${item.propertyCode || item.id} · ${formatCategoryLabel(item.propertyCategory)} · Status: ${item.status}`;
+    if (dom.rejectReasonInput) dom.rejectReasonInput.value = item.rejectionReason || '';
+
+    const catDetailsHtml = Object.entries(item.categoryDetails || {}).map(([k, v]) => {
+      const lbl = k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+      const val = Array.isArray(v) ? v.join(', ') || 'None' : String(v ?? '—');
+      return `<div class="review-kv-item"><span>${escapeHtml(lbl)}</span><strong>${escapeHtml(val)}</strong></div>`;
+    }).join('');
+
+    const includedAmenities = Object.entries(item.amenities || {})
+      .filter(([, val]) => Boolean(val))
+      .map(([k]) => k)
+      .join(', ');
+
+    const photoMeta = Array.isArray(item.photoMeta) && item.photoMeta.length
+      ? item.photoMeta
+      : (Array.isArray(item.photos) ? item.photos.map((u) => ({ url: u, category: 'Property' })) : []);
+
+    dom.inspectBody.innerHTML = `
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Property &amp; Category Details</h4></div>
+        <div class="review-kv-grid">
+          <div class="review-kv-item"><span>Category</span><strong>${escapeHtml(formatCategoryLabel(item.propertyCategory))}</strong></div>
+          <div class="review-kv-item"><span>Price</span><strong>${formatRupees(item.rent)} ${item.priceUnit === 'night' ? '/night' : '/mo'}</strong></div>
+          <div class="review-kv-item"><span>Deposit</span><strong>${formatRupees(item.deposit)}</strong></div>
+          <div class="review-kv-item"><span>Units / Beds</span><strong>${Number(item.vacantBeds)} / ${Number(item.totalUnits || item.vacantBeds)} (${escapeHtml(item.availabilityStatus || 'available')})</strong></div>
+          <div class="review-kv-item"><span>Available From</span><strong>${escapeHtml(item.availableFrom || 'Immediate')}</strong></div>
+          <div class="review-kv-item"><span>Min Stay</span><strong>${escapeHtml(item.minStay || '1 Month')}</strong></div>
+          ${catDetailsHtml}
+        </div>
+        ${item.description ? `<p style="margin-top:8px;font-size:0.84rem;"><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : ''}
+        <p style="margin-top:6px;font-size:0.82rem;"><strong>Amenities:</strong> ${escapeHtml(includedAmenities || 'None')}</p>
+      </div>
+
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Location &amp; Private Address (Verification Only)</h4></div>
+        <div class="review-kv-grid">
+          <div class="review-kv-item"><span>District / City / Locality</span><strong>${escapeHtml([item.locality, item.city, item.district].filter(Boolean).join(', ') || item.area)}</strong></div>
+          <div class="review-kv-item"><span>Landmark</span><strong>${escapeHtml(item.nearbyLandmark || '—')}</strong></div>
+          <div class="review-kv-item"><span>Nearby College</span><strong>${escapeHtml(item.nearbyCollege || '—')}</strong></div>
+          <div class="review-kv-item"><span>Private Full Address</span><strong>${escapeHtml(item.fullAddress || 'Not provided')}</strong></div>
+        </div>
+      </div>
+
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Owner Information</h4></div>
+        <div class="review-kv-grid">
+          <div class="review-kv-item"><span>Name &amp; Type</span><strong>${escapeHtml(item.ownerName)} (${escapeHtml(item.ownerType || 'Individual')})</strong></div>
+          <div class="review-kv-item"><span>Mobile</span><strong>+91 ${escapeHtml(item.ownerPhone)}</strong></div>
+          <div class="review-kv-item"><span>WhatsApp</span><strong>+91 ${escapeHtml(item.whatsappNumber || item.ownerPhone)}</strong></div>
+          <div class="review-kv-item"><span>Email</span><strong>${escapeHtml(item.ownerEmail || '—')}</strong></div>
+        </div>
+      </div>
+
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Uploaded Photos (${photoMeta.length})</h4></div>
+        ${photoMeta.length ? `<div class="admin-inspect-gallery">${photoMeta.map((p, idx) => `
+          <a href="${escapeHtml(p.url || p)}" target="_blank" rel="noopener" class="admin-inspect-photo">
+            <img src="${escapeHtml(p.url || p)}" alt="Photo ${idx + 1}" />
+            <span>${escapeHtml(p.category || `Photo ${idx + 1}`)}</span>
+          </a>
+        `).join('')}</div>` : '<p class="muted" style="font-size:0.83rem;">No photos uploaded.</p>'}
+      </div>
+    `;
+    dom.inspectModal.classList.remove('hidden');
+  }
+
+  async function handleListingAction(action, id, rejectionReason = null) {
     const item = state.dashboard.listings.find((l) => l.id === id);
     if (!item || !state.authUser) return;
+
+    if (action === 'inspect') {
+      openInspectModal(item);
+      return;
+    }
 
     if (action === 'edit') {
       state.editingListingId = id;
@@ -688,11 +800,13 @@
       p_is_featured: null,
       p_is_verified: null,
       p_rent: null,
-      p_vacant_beds: null
+      p_vacant_beds: null,
+      p_rejection_reason: rejectionReason
     };
 
     if (action === 'approve') patch.p_status = 'approved';
-    if (action === 'hide') patch.p_status = 'hidden';
+    if (action === 'reject') patch.p_status = 'rejected';
+    if (action === 'inactive' || action === 'hide') patch.p_status = 'inactive';
     if (action === 'toggle-feature') patch.p_is_featured = !item.isFeatured;
     if (action === 'toggle-verify') patch.p_is_verified = !item.isVerified;
 
@@ -799,6 +913,17 @@
     dom.editError = document.getElementById('admin-edit-error');
     dom.btnCloseEdit = document.getElementById('btn-close-admin-edit');
     dom.btnCancelEdit = document.getElementById('btn-cancel-admin-edit');
+
+    dom.inspectModal = document.getElementById('admin-inspect-modal');
+    dom.inspectTitle = document.getElementById('admin-inspect-title');
+    dom.inspectSubtitle = document.getElementById('admin-inspect-subtitle');
+    dom.inspectBody = document.getElementById('admin-inspect-body');
+    dom.rejectReasonInput = document.getElementById('admin-reject-reason');
+    dom.btnCloseInspect = document.getElementById('btn-close-admin-inspect');
+    dom.btnCancelInspect = document.getElementById('btn-cancel-admin-inspect');
+    dom.btnInspectApprove = document.getElementById('btn-inspect-approve');
+    dom.btnInspectReject = document.getElementById('btn-inspect-reject');
+    dom.btnInspectInactive = document.getElementById('btn-inspect-inactive');
 
     dom.toastContainer = document.getElementById('toast-container');
   }
@@ -1079,6 +1204,38 @@
       });
     }
 
+    const closeInspectModal = () => {
+      state.inspectingListingId = null;
+      if (dom.inspectModal) dom.inspectModal.classList.add('hidden');
+    };
+    if (dom.btnCloseInspect) dom.btnCloseInspect.addEventListener('click', closeInspectModal);
+    if (dom.btnCancelInspect) dom.btnCancelInspect.addEventListener('click', closeInspectModal);
+    if (dom.btnInspectApprove) {
+      dom.btnInspectApprove.addEventListener('click', async () => {
+        if (!state.inspectingListingId) return;
+        const id = state.inspectingListingId;
+        closeInspectModal();
+        await handleListingAction('approve', id);
+      });
+    }
+    if (dom.btnInspectReject) {
+      dom.btnInspectReject.addEventListener('click', async () => {
+        if (!state.inspectingListingId) return;
+        const id = state.inspectingListingId;
+        const reason = (dom.rejectReasonInput?.value || '').trim();
+        closeInspectModal();
+        await handleListingAction('reject', id, reason || 'Rejected by admin review.');
+      });
+    }
+    if (dom.btnInspectInactive) {
+      dom.btnInspectInactive.addEventListener('click', async () => {
+        if (!state.inspectingListingId) return;
+        const id = state.inspectingListingId;
+        closeInspectModal();
+        await handleListingAction('inactive', id);
+      });
+    }
+
     const closeEditModal = () => {
       state.editingListingId = null;
       dom.editModal.classList.add('hidden');
@@ -1091,13 +1248,13 @@
       if (!state.authUser || !state.editingListingId) return;
       const rent = Number(dom.editRent.value);
       const beds = Number(dom.editBeds.value);
-      if (!Number.isFinite(rent) || rent < 500 || rent > 100000) {
-        dom.editError.textContent = 'Rent must be between ₹500 and ₹1,00,000.';
+      if (!Number.isFinite(rent) || rent < 300 || rent > 200000) {
+        dom.editError.textContent = 'Rent must be between ₹300 and ₹2,00,000.';
         dom.editError.classList.remove('hidden');
         return;
       }
-      if (!Number.isFinite(beds) || beds < 0 || beds > 100) {
-        dom.editError.textContent = 'Vacant beds must be between 0 and 100.';
+      if (!Number.isFinite(beds) || beds < 0 || beds > 500) {
+        dom.editError.textContent = 'Available units/beds must be between 0 and 500.';
         dom.editError.classList.remove('hidden');
         return;
       }

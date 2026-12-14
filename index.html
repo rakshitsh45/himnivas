@@ -64,8 +64,8 @@
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=16" />
-  <link rel="stylesheet" href="./theme.css?v=10" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./theme.css?v=11" />
 </head>
 <body>
   <!-- ==================== SIGN-IN MODAL SCREEN ==================== -->
@@ -155,6 +155,9 @@
           <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard" aria-controls="tab-onboard" aria-selected="false">
             List your property
           </button>
+          <button type="button" class="nav-tab nav-tab-outline" data-tab="dashboard" aria-controls="tab-dashboard" aria-selected="false">
+            My Properties
+          </button>
         </nav>
 
         <div class="header-right-actions">
@@ -173,6 +176,7 @@
       <div class="mobile-nav container" aria-label="Mobile Navigation">
         <button type="button" class="nav-tab active" data-tab="discover">Find a PG</button>
         <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard">List property</button>
+        <button type="button" class="nav-tab nav-tab-outline" data-tab="dashboard">My Properties</button>
       </div>
     </header>
 
@@ -330,8 +334,10 @@
               <button type="button" class="filter-pill active" data-value="all">All Types</button>
               <button type="button" class="filter-pill" data-value="Shared PG">Shared PG</button>
               <button type="button" class="filter-pill" data-value="Single Room">Single Room</button>
+              <button type="button" class="filter-pill" data-value="Hostel">Hostel</button>
               <button type="button" class="filter-pill" data-value="1RK">1RK</button>
               <button type="button" class="filter-pill" data-value="1BHK">1BHK</button>
+              <button type="button" class="filter-pill" data-value="Homestay">Homestay</button>
             </div>
 
             <label class="toggle-chip">
@@ -466,178 +472,537 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 2: OWNER ONBOARDING ==================== -->
+      <!-- ==================== TAB 2: OWNER ONBOARDING (MULTI-STEP WIZARD) ==================== -->
       <section id="tab-onboard" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
-        <div class="card section-intro-card">
-          <span class="tag-pill tag-indigo">Owner Portal · ₹99 Publish + ₹69/mo Renewal · First 25 Free (2 Months)</span>
-          <h2>List your PG, Room or 1RK in Himachal Pradesh</h2>
-          <p>Students browse and call you 100% free of cost. Publishing costs ₹99 one-time (1st month included) and ₹69/month from next month — or apply coupon <strong>HIMFREE25</strong> if you are among the first 25 owners.</p>
+        <div class="card section-intro-card onboard-hero-card">
+          <div class="onboard-hero-top">
+            <div>
+              <span class="tag-pill tag-indigo">Owner Portal · ₹99 Publish + ₹69/mo Renewal · First 25 Free (2 Months)</span>
+              <h2 id="onboard-heading">List your Property in Himachal Pradesh</h2>
+              <p>Students browse and contact you 100% free of cost. Publishing costs ₹99 one-time (1st month included) and ₹69/month from next month — or apply coupon <strong>HIMFREE25</strong> if you are among the first 25 owners.</p>
+            </div>
+            <div class="onboard-draft-status-wrap">
+              <span id="draft-status-pill" class="draft-status-pill hidden">Draft saved</span>
+              <button type="button" id="btn-start-new-listing" class="btn btn-secondary btn-sm hidden">Start Fresh</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="editing-mode-banner" class="card guest-onboard-notice hidden" role="status">
+          <div>
+            <strong id="editing-mode-title">Editing Property</strong>
+            <p id="editing-mode-desc">Update your property details below and save your changes.</p>
+          </div>
+          <button type="button" id="btn-cancel-edit-mode" class="btn btn-secondary btn-sm nowrap-btn">Cancel Edit</button>
         </div>
 
         <div id="onboard-guest-notice" class="card guest-onboard-notice hidden" role="status">
           <div>
             <strong>Mobile Login Required to Publish</strong>
-            <p>Browsing is 100% free, and verifying your Indian mobile takes 10 seconds to keep fake listings out.</p>
+            <p>You can prepare your listing or save a local draft now; verifying your Indian mobile takes 10 seconds before publishing.</p>
           </div>
           <button type="button" id="btn-onboard-signin" class="btn btn-primary btn-sm nowrap-btn">Sign In with Mobile</button>
         </div>
 
-        <form id="owner-form" class="card owner-form" novalidate>
-          <div class="form-grid">
-            <div class="form-field form-field-full">
-              <label for="owner-pg-name" class="field-label">PG / Property Name *</label>
-              <input type="text" id="owner-pg-name" class="text-input" placeholder="e.g. Dhauladhar Boys PG / Pineview Residency" required maxlength="80" />
+        <!-- Step Progress Indicator -->
+        <div class="card wizard-progress-card" aria-label="Listing form progress">
+          <div class="wizard-progress-meta">
+            <span id="wizard-step-label" class="wizard-step-counter">Step 1 of 6 · Category &amp; Details</span>
+            <span id="wizard-step-pct" class="wizard-step-pct">17%</span>
+          </div>
+          <div class="wizard-progress-track" aria-hidden="true">
+            <div id="wizard-progress-fill" class="wizard-progress-fill" style="width: 16.6%;"></div>
+          </div>
+          <div id="wizard-steps-nav" class="wizard-steps-nav no-scrollbar" role="tablist" aria-label="Form steps">
+            <button type="button" class="wizard-step-pill active" data-step="1"><span class="wsp-num">1</span><span class="wsp-txt">Category</span></button>
+            <button type="button" class="wizard-step-pill" data-step="2"><span class="wsp-num">2</span><span class="wsp-txt">Rent &amp; Units</span></button>
+            <button type="button" class="wizard-step-pill" data-step="3"><span class="wsp-num">3</span><span class="wsp-txt">Location</span></button>
+            <button type="button" class="wizard-step-pill" data-step="4"><span class="wsp-num">4</span><span class="wsp-txt">Photos &amp; Perks</span></button>
+            <button type="button" class="wizard-step-pill" data-step="5"><span class="wsp-num">5</span><span class="wsp-txt">Owner &amp; Plan</span></button>
+            <button type="button" class="wizard-step-pill" data-step="6"><span class="wsp-num">6</span><span class="wsp-txt">Review</span></button>
+          </div>
+        </div>
+
+        <form id="owner-form" class="card owner-form wizard-form" novalidate>
+          <!-- STEP 1: CATEGORY SELECTION + DYNAMIC DETAILS + DESCRIPTION -->
+          <div class="wizard-step-panel active" data-step-panel="1">
+            <div class="wizard-panel-head">
+              <h3>1. Select Your Property Category</h3>
+              <p class="muted">Choose the accommodation type that best matches your property. A PG with 30 beds counts as one property listing.</p>
+            </div>
+
+            <div id="property-category-grid" class="category-cards-grid" role="radiogroup" aria-label="Property Category">
+              <button type="button" class="category-card" data-category="individual_room" role="radio" aria-checked="false">
+                <span class="cat-card-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v11"/><path d="M21 18V9a2 2 0 0 0-2-2H5"/><path d="M3 14h18"/><path d="M7 10h2"/></svg>
+                </span>
+                <strong>Individual Room</strong>
+                <span>Single, double or triple sharing private rooms</span>
+              </button>
+
+              <button type="button" class="category-card" data-category="pg" role="radio" aria-checked="false">
+                <span class="cat-card-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h1"/><path d="M9 13h1"/><path d="M9 17h1"/></svg>
+                </span>
+                <strong>PG Accommodation</strong>
+                <span>Paying guest beds with sharing &amp; mess options</span>
+              </button>
+
+              <button type="button" class="category-card" data-category="hostel" role="radio" aria-checked="false">
+                <span class="cat-card-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 14h20"/><path d="M6 8v6"/><path d="M6 14v4"/></svg>
+                </span>
+                <strong>Hostel</strong>
+                <span>Student &amp; working hostels with beds &amp; dorms</span>
+              </button>
+
+              <button type="button" class="category-card" data-category="flat" role="radio" aria-checked="false">
+                <span class="cat-card-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M8 10h.01"/><path d="M16 10h.01"/><path d="M8 14h.01"/><path d="M16 14h.01"/></svg>
+                </span>
+                <strong>Flat / Apartment</strong>
+                <span>1RK, 1BHK, 2BHK, 3BHK+ independent flats</span>
+              </button>
+
+              <button type="button" class="category-card" data-category="independent_house" role="radio" aria-checked="false">
+                <span class="cat-card-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                </span>
+                <strong>Independent House</strong>
+                <span>Standalone house or full floor with garden/terrace</span>
+              </button>
+
+              <button type="button" class="category-card" data-category="homestay" role="radio" aria-checked="false">
+                <span class="cat-card-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/><path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19"/></svg>
+                </span>
+                <strong>Homestay / Guest House</strong>
+                <span>Mountain stays &amp; guest houses with nightly rates</span>
+              </button>
+            </div>
+            <div id="err-category" class="field-error hidden"></div>
+
+            <div id="category-empty-prompt" class="category-empty-prompt">
+              Select a property category above to unlock category-specific details.
+            </div>
+
+            <div id="dynamic-category-form-wrap" class="dynamic-category-form-wrap hidden">
+              <div class="wizard-subhead">
+                <span id="selected-category-badge" class="tag-pill tag-indigo">PG Accommodation</span>
+                <h4 id="dynamic-form-subtitle">Property Details</h4>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-field form-field-full">
+                  <label for="owner-pg-name" id="label-owner-title" class="field-label">Property Name *</label>
+                  <input type="text" id="owner-pg-name" class="text-input" placeholder="e.g. Dhauladhar Boys PG / Pineview Residency" required maxlength="90" />
+                  <small class="field-error hidden" id="err-title"></small>
+                </div>
+              </div>
+
+              <div id="category-specific-fields" class="form-grid" style="margin-top:12px;"></div>
+
+              <div class="form-field form-field-full" style="margin-top:14px;">
+                <div class="otp-label-row">
+                  <label for="owner-description" class="field-label">Property Description *</label>
+                  <span id="description-char-count" class="char-counter">0 / 1000</span>
+                </div>
+                <textarea
+                  id="owner-description"
+                  class="text-input textarea-input"
+                  rows="4"
+                  minlength="20"
+                  maxlength="1000"
+                  placeholder="Example: Sunlit corner PG just 5 mins walk from HPU Summer Hill gate. Includes 24x7 hot water geyser, high-speed Wi-Fi, home-cooked Himachali meals, and peaceful valley view. Ideal for serious students."
+                  required
+                ></textarea>
+                <small class="field-help">Describe room comfort, sunlight, nearby buses/markets, water &amp; winter heating facilities (min 20 characters).</small>
+                <small class="field-error hidden" id="err-description"></small>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 2: PRICING & AVAILABILITY -->
+          <div class="wizard-step-panel hidden" data-step-panel="2">
+            <div class="wizard-panel-head">
+              <h3>2. Pricing, Rules &amp; Availability</h3>
+              <p class="muted">Clear pricing and live availability build 3x more trust with students and families.</p>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="owner-rent" id="label-owner-rent" class="field-label">Monthly Rent (₹) *</label>
+                <input type="number" id="owner-rent" class="text-input" min="300" max="200000" step="100" placeholder="e.g. 5500" required />
+                <small class="field-error hidden" id="err-rent"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-deposit" class="field-label">Security Deposit (₹) *</label>
+                <input type="number" id="owner-deposit" class="text-input" min="0" max="500000" step="500" placeholder="e.g. 5000 (0 if none)" value="0" required />
+                <small class="field-error hidden" id="err-deposit"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-electricity" class="field-label">Electricity &amp; Heater Terms *</label>
+                <input type="text" id="owner-electricity" class="text-input" placeholder="e.g. Sub-meter ₹7/unit or Included" value="Sub-meter ₹7/unit" required maxlength="80" />
+                <small class="field-error hidden" id="err-electricity"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-gate-rule" id="label-owner-gate-rule" class="field-label">Gate Timing &amp; House Rules *</label>
+                <input type="text" id="owner-gate-rule" class="text-input" placeholder="e.g. 9:30 PM Gate · Room heater allowed" value="9:30 PM Gate · Room heater allowed" required maxlength="120" />
+                <small class="field-error hidden" id="err-gate-rule"></small>
+              </div>
+            </div>
+
+            <div class="wizard-section-divider">
+              <h4>Availability &amp; Capacity</h4>
+              <p class="muted">You can update available beds/units anytime from your Owner Dashboard.</p>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="owner-available-from" class="field-label">Available From Date *</label>
+                <input type="date" id="owner-available-from" class="text-input" required />
+                <small class="field-error hidden" id="err-available-from"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-availability-status" class="field-label">Availability Status *</label>
+                <select id="owner-availability-status" class="select-input" required>
+                  <option value="available">Available Now</option>
+                  <option value="limited">Limited Units / Filling Fast</option>
+                  <option value="coming_soon">Available Soon</option>
+                  <option value="full">Full / Waitlist Only</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-total-units" id="label-total-units" class="field-label">Total Units / Beds *</label>
+                <input type="number" id="owner-total-units" class="text-input" min="1" max="500" step="1" value="4" required />
+                <small class="field-help">Total beds/rooms in this single property.</small>
+                <small class="field-error hidden" id="err-total-units"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-beds" id="label-available-units" class="field-label">Currently Available Units / Beds *</label>
+                <input type="number" id="owner-beds" class="text-input" min="0" max="500" step="1" value="2" required />
+                <small class="field-error hidden" id="err-beds"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-min-stay" class="field-label">Minimum Stay Duration *</label>
+                <select id="owner-min-stay" class="select-input" required>
+                  <option value="No Minimum">No Minimum</option>
+                  <option value="1 Night">1 Night</option>
+                  <option value="1 Week">1 Week</option>
+                  <option value="1 Month" selected>1 Month</option>
+                  <option value="3 Months">3 Months</option>
+                  <option value="6 Months">6 Months</option>
+                  <option value="11 Months">11 Months</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 3: LOCATION & INTERACTIVE MAP -->
+          <div class="wizard-step-panel hidden" data-step-panel="3">
+            <div class="wizard-panel-head">
+              <h3>3. Property Location &amp; Map Pin</h3>
+              <p class="muted">Students see your locality &amp; distance to colleges. Your complete street address stays private.</p>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="owner-district" class="field-label">Himachal District *</label>
+                <select id="owner-district" class="select-input" required>
+                  <option value="">Select District</option>
+                  <option value="Bilaspur">Bilaspur</option>
+                  <option value="Chamba">Chamba</option>
+                  <option value="Hamirpur">Hamirpur</option>
+                  <option value="Kangra">Kangra</option>
+                  <option value="Kinnaur">Kinnaur</option>
+                  <option value="Kullu">Kullu</option>
+                  <option value="Lahaul and Spiti">Lahaul and Spiti</option>
+                  <option value="Mandi">Mandi</option>
+                  <option value="Shimla">Shimla</option>
+                  <option value="Sirmaur">Sirmaur</option>
+                  <option value="Solan">Solan</option>
+                  <option value="Una">Una</option>
+                </select>
+                <small class="field-error hidden" id="err-district"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-city" class="field-label">City / Town *</label>
+                <input type="text" id="owner-city" class="text-input" list="hp-towns-list" placeholder="e.g. Shimla, Hamirpur, Palampur" required maxlength="60" />
+                <small class="field-error hidden" id="err-city"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-locality" class="field-label">Locality / Mohalla / Sector *</label>
+                <input type="text" id="owner-locality" class="text-input" placeholder="e.g. Summer Hill, Anu, Sanjauli" required maxlength="80" />
+                <small class="field-error hidden" id="err-locality"></small>
+              </div>
+
+              <div class="form-field">
+                <label for="owner-landmark" class="field-label">Nearby Landmark *</label>
+                <input type="text" id="owner-landmark" class="text-input" placeholder="e.g. Near HPU Main Gate / Old Bus Stand" required maxlength="90" />
+                <small class="field-error hidden" id="err-landmark"></small>
+              </div>
+
+              <div class="form-field form-field-full poi-ac-host">
+                <label for="owner-college" class="field-label">Nearby College / University / Coaching <span class="label-hint">(Optional — helps students searching by campus)</span></label>
+                <input type="text" id="owner-college" class="text-input" placeholder="Start typing e.g. NIT Hamirpur, HPU Shimla, IIT Mandi..." maxlength="100" autocomplete="off" />
+                <div id="owner-college-autocomplete" class="poi-ac-list hidden" role="listbox" aria-label="Himachal colleges"></div>
+              </div>
+
+              <div class="form-field form-field-full">
+                <div class="otp-label-row">
+                  <label for="owner-full-address" class="field-label">Complete Address *</label>
+                  <span class="privacy-badge">Private · Not shown publicly</span>
+                </div>
+                <textarea id="owner-full-address" class="text-input textarea-input" rows="2" placeholder="House/Building No., Street/Lane, Ward/Sector, Pin Code (kept private for verification &amp; confirmed guests only)" required maxlength="240"></textarea>
+                <small class="field-help">We never display your exact house/building number publicly on discovery cards.</small>
+                <small class="field-error hidden" id="err-full-address"></small>
+              </div>
+
+              <div class="form-field form-field-full custom-location-box">
+                <div class="custom-loc-header">
+                  <div style="flex:1;min-width:200px;">
+                    <strong style="font-size:0.86rem;color:var(--pine-800);">Pin Property on Interactive Himachal Map *</strong>
+                    <p class="field-help" id="owner-pin-status" style="margin-top:2px;">Click "Find on Map", tap "Use My GPS", or click directly on the map below:</p>
+                  </div>
+                  <button type="button" id="btn-owner-geocode" class="btn btn-secondary btn-sm">Find on Map</button>
+                  <button type="button" id="btn-owner-gps" class="btn btn-secondary btn-sm">Use My GPS</button>
+                </div>
+                <div id="owner-picker-map" class="owner-picker-map"></div>
+                <small class="field-error hidden" id="err-map-pin"></small>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 4: PHOTOS & AMENITIES -->
+          <div class="wizard-step-panel hidden" data-step-panel="4">
+            <div class="wizard-panel-head">
+              <h3>4. Property Photos &amp; Amenities</h3>
+              <p class="muted">Upload clear photos of rooms, bathrooms, kitchen &amp; exterior, then pick available amenities.</p>
             </div>
 
             <div class="form-field form-field-full">
-              <label for="owner-photos" class="field-label">
-                Room &amp; Building Photos <span class="label-hint">(Up to 4 photos — builds 3x more student trust)</span>
-              </label>
-              <label for="owner-photos" class="photo-upload-dropzone">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+              <div class="otp-label-row">
+                <label for="owner-photos" class="field-label">
+                  Upload Photos by Area <span class="label-hint">(Up to 10 photos · JPG, PNG, WebP · max 12 MB each)</span>
+                </label>
+                <span id="photo-count-badge" class="tag-pill">0 / 10 photos</span>
+              </div>
+
+              <div id="photo-upload-category-pills" class="photo-cat-pills" role="group" aria-label="Select photo area before upload">
+                <button type="button" class="photo-cat-pill active" data-photo-cat="Bedrooms">Bedrooms</button>
+                <button type="button" class="photo-cat-pill" data-photo-cat="Bathrooms">Bathrooms</button>
+                <button type="button" class="photo-cat-pill" data-photo-cat="Kitchen">Kitchen</button>
+                <button type="button" class="photo-cat-pill" data-photo-cat="Common Areas">Common Areas</button>
+                <button type="button" class="photo-cat-pill" data-photo-cat="Building Exterior">Building Exterior</button>
+                <button type="button" class="photo-cat-pill" data-photo-cat="Balcony / Terrace">Balcony / Terrace</button>
+              </div>
+
+              <label for="owner-photos" class="photo-upload-dropzone" id="owner-photo-dropzone">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
                 <div>
-                  <strong>Tap to select room photos from phone or gallery</strong>
-                  <span>Auto-compressed in browser (JPG/PNG/WebP, max 4 images)</span>
+                  <strong id="photo-dropzone-title">Tap or drag photos here (Tag: Bedrooms)</strong>
+                  <span>Auto-optimized before upload · Reorder anytime · Photo #1 becomes cover</span>
                 </div>
-                <input type="file" id="owner-photos" class="sr-only-input" accept="image/*" multiple />
+                <input type="file" id="owner-photos" class="sr-only-input" accept="image/jpeg,image/png,image/webp,image/heic,image/*" multiple />
               </label>
-              <div id="owner-photo-previews" class="photo-preview-grid hidden" aria-live="polite"></div>
-            </div>
 
-            <div class="form-field form-field-full custom-location-box">
-              <div class="custom-loc-header">
-                <div class="form-field" style="flex:1;margin:0;min-width:200px;">
-                  <label for="owner-city" class="field-label">Your Himachal Town, Locality &amp; Nearby College *</label>
-                  <input type="text" id="owner-city" class="text-input" list="hp-towns-list" placeholder="e.g. Summer Hill, Shimla / Anu, Hamirpur / Palampur" required maxlength="80" />
+              <div id="photo-upload-progress" class="upload-progress-box hidden" aria-live="polite">
+                <div class="upload-progress-top">
+                  <span id="photo-progress-label">Optimizing images...</span>
+                  <span id="photo-progress-pct">0%</span>
                 </div>
-                <button type="button" id="btn-owner-geocode" class="btn btn-secondary btn-sm">Find on Map</button>
-                <button type="button" id="btn-owner-gps" class="btn btn-secondary btn-sm">Use My GPS</button>
+                <div class="upload-progress-bar">
+                  <div id="photo-progress-fill" class="upload-progress-fill" style="width: 0%;"></div>
+                </div>
               </div>
-              <p class="field-help" id="owner-pin-status">Search your Himachal town above, tap Use My GPS, or click directly on the map below to pin your exact property location:</p>
-              <div id="owner-picker-map" class="owner-picker-map"></div>
+
+              <div id="owner-photo-previews" class="photo-preview-grid-rich hidden" aria-live="polite"></div>
+              <small class="field-error hidden" id="err-photos"></small>
             </div>
 
-            <div class="form-field">
-              <label for="owner-gender" class="field-label">Allowed For *</label>
-              <select id="owner-gender" class="select-input" required>
-                <option value="Boys">Boys</option>
-                <option value="Girls">Girls</option>
-                <option value="Co-ed / Any">Co-ed / Any</option>
-              </select>
+            <div class="wizard-section-divider" style="margin-top:18px;">
+              <h4 id="amenities-heading">Amenities &amp; Facilities</h4>
+              <p class="muted">Tailored to your selected property category — tap to toggle included facilities.</p>
             </div>
 
-            <div class="form-field">
-              <label for="owner-room-type" class="field-label">Room Type *</label>
-              <select id="owner-room-type" class="select-input" required>
-                <option value="Shared PG">Shared PG</option>
-                <option value="Single Room">Single Room</option>
-                <option value="1RK">1RK</option>
-                <option value="1BHK">1BHK</option>
-              </select>
+            <div id="owner-amenities-container"></div>
+          </div>
+
+          <!-- STEP 5: OWNER DETAILS, VISIBILITY & PLAN -->
+          <div class="wizard-step-panel hidden" data-step-panel="5">
+            <div class="wizard-panel-head">
+              <h3>5. Owner Details &amp; Listing Plan</h3>
+              <p class="muted">Verified contact info lets interested tenants call or WhatsApp you directly with zero brokerage.</p>
             </div>
 
-            <div class="form-field">
-              <label for="owner-rent" class="field-label">Monthly Rent (₹) *</label>
-              <input type="number" id="owner-rent" class="text-input" min="1500" max="50000" step="100" placeholder="e.g. 5500" required />
-            </div>
-
-            <div class="form-field">
-              <label for="owner-deposit" class="field-label">Security Deposit (₹) *</label>
-              <input type="number" id="owner-deposit" class="text-input" min="0" max="100000" step="500" placeholder="e.g. 5000" required />
-            </div>
-
-            <div class="form-field">
-              <label for="owner-beds" class="field-label">Vacant Beds / Units *</label>
-              <input type="number" id="owner-beds" class="text-input" min="0" max="50" step="1" value="2" required />
-            </div>
-
-            <div class="form-field">
-              <label for="owner-electricity" class="field-label">Electricity &amp; Heater Terms *</label>
-              <input type="text" id="owner-electricity" class="text-input" placeholder="e.g. Sub-meter ₹7/unit or Included" value="Sub-meter ₹7/unit" required maxlength="60" />
-            </div>
-
-            <div class="form-field form-field-full">
-              <label for="owner-gate-rule" class="field-label">Gate Timing &amp; Winter Heater Rule *</label>
-              <input type="text" id="owner-gate-rule" class="text-input" placeholder="e.g. 9:30 PM Gate · Room heater allowed" value="9:30 PM Gate · Room heater allowed" required maxlength="90" />
-            </div>
-
-            <div class="form-field form-field-full">
-              <span class="field-label">Himachal Amenities</span>
-              <div class="toggle-grid">
-                <label class="toggle-chip">
-                  <input type="checkbox" id="owner-geyser" checked />
-                  <span>Geyser (Hot Water)</span>
-                </label>
-                <label class="toggle-chip">
-                  <input type="checkbox" id="owner-mess" />
-                  <span>Mess / Food</span>
-                </label>
-                <label class="toggle-chip">
-                  <input type="checkbox" id="owner-wifi" checked />
-                  <span>Wi-Fi</span>
-                </label>
-                <label class="toggle-chip">
-                  <input type="checkbox" id="owner-heater" checked />
-                  <span>Heater Allowed</span>
-                </label>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="owner-name" class="field-label">Owner / Caretaker Name *</label>
+                <input type="text" id="owner-name" class="text-input" placeholder="e.g. Rajesh Verma" required maxlength="60" />
+                <small class="field-error hidden" id="err-owner-name"></small>
               </div>
-            </div>
 
-            <div class="form-field">
-              <label for="owner-name" class="field-label">Owner / Caretaker Name *</label>
-              <input type="text" id="owner-name" class="text-input" placeholder="e.g. Rajesh Verma" required maxlength="50" />
-            </div>
-
-            <div class="form-field">
-              <label for="owner-phone" class="field-label">10-Digit WhatsApp Number *</label>
-              <input type="tel" id="owner-phone" class="text-input" placeholder="e.g. 9816012345" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required />
-              <small class="field-help">Shown directly to students for free calls &amp; WhatsApp.</small>
-            </div>
-
-            <div class="form-field form-field-full">
-              <span class="field-label">Visibility</span>
-              <div class="toggle-grid">
-                <label class="toggle-chip">
-                  <input type="checkbox" id="owner-offmaps" checked />
-                  <span>Not listed on Google Maps (Exclusive Room)</span>
-                </label>
+              <div class="form-field">
+                <label for="owner-type" class="field-label">Owner Type *</label>
+                <select id="owner-type" class="select-input" required>
+                  <option value="Individual">Individual Owner</option>
+                  <option value="Property Manager">Property Manager / Caretaker</option>
+                  <option value="Dealer">Dealer / Agent</option>
+                </select>
               </div>
-            </div>
 
-            <div class="form-field form-field-full" id="owner-plan-section">
-              <span class="field-label">Owner Listing Pricing &amp; Launch Offer</span>
-              <div class="plan-cards-grid">
-                <div class="plan-option-card selected">
-                  <div>
-                    <strong id="label-plan-onetime">Step 1: ₹99 One-Time Publish Fee</strong>
-                    <span>Paid once when publishing your PG (includes first 30 days active).</span>
+              <div class="form-field">
+                <label for="owner-phone" class="field-label">10-Digit Mobile Number *</label>
+                <div class="phone-input-wrap">
+                  <span class="phone-prefix">+91</span>
+                  <input type="tel" id="owner-phone" class="text-input phone-input" placeholder="e.g. 9816012345" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required />
+                </div>
+                <small class="field-error hidden" id="err-owner-phone"></small>
+              </div>
+
+              <div class="form-field">
+                <div class="otp-label-row">
+                  <label for="owner-whatsapp" class="field-label">WhatsApp Number *</label>
+                  <label class="inline-check-label">
+                    <input type="checkbox" id="owner-whatsapp-same" checked />
+                    <span>Same as mobile</span>
+                  </label>
+                </div>
+                <div class="phone-input-wrap">
+                  <span class="phone-prefix">+91</span>
+                  <input type="tel" id="owner-whatsapp" class="text-input phone-input" placeholder="10-digit WhatsApp number" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required />
+                </div>
+                <small class="field-error hidden" id="err-owner-whatsapp"></small>
+              </div>
+
+              <div class="form-field form-field-full">
+                <label for="owner-email" class="field-label">Email Address <span class="label-hint">(Optional — for receipts &amp; alerts)</span></label>
+                <input type="email" id="owner-email" class="text-input" placeholder="e.g. owner@example.com" maxlength="100" />
+                <small class="field-error hidden" id="err-owner-email"></small>
+              </div>
+
+              <div class="form-field form-field-full">
+                <span class="field-label">Map Visibility</span>
+                <div class="toggle-grid">
+                  <label class="toggle-chip">
+                    <input type="checkbox" id="owner-offmaps" checked />
+                    <span>Not listed on Google Maps (Exclusive HimNivas Property)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-field form-field-full" id="owner-plan-section">
+                <span class="field-label">Owner Listing Pricing &amp; Launch Offer</span>
+                <div class="plan-cards-grid">
+                  <div class="plan-option-card selected">
+                    <div>
+                      <strong id="label-plan-onetime">Step 1: ₹99 One-Time Publish Fee</strong>
+                      <span>Paid once when publishing your property (includes first 30 days active).</span>
+                    </div>
+                  </div>
+                  <div class="plan-option-card">
+                    <div>
+                      <strong id="label-plan-monthly">Step 2: ₹69 / Month From Next Month</strong>
+                      <span>Monthly renewal from Month 2 onwards to keep your listing live.</span>
+                    </div>
                   </div>
                 </div>
-                <div class="plan-option-card">
-                  <div>
-                    <strong id="label-plan-monthly">Step 2: ₹69 / Month From Next Month</strong>
-                    <span>Monthly renewal from Month 2 onwards to keep your listing live.</span>
+
+                <div class="coupon-apply-box">
+                  <div class="email-otp-row">
+                    <input type="text" id="owner-coupon-input" class="text-input" placeholder="Have a coupon? Try HIMFREE25" maxlength="24" style="text-transform:uppercase;" />
+                    <button type="button" id="btn-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply Coupon</button>
+                    <button type="button" id="btn-clear-coupon" class="btn btn-ghost btn-sm nowrap-btn hidden">Remove</button>
                   </div>
+                  <p id="coupon-live-hint" class="field-help">Launch Offer: First 25 owners get <strong>FREE listing + 2 months zero pay</strong> with code <strong>HIMFREE25</strong>.</p>
                 </div>
               </div>
 
-              <div class="coupon-apply-box">
-                <div class="email-otp-row">
-                  <input type="text" id="owner-coupon-input" class="text-input" placeholder="Have a coupon? Try HIMFREE25" maxlength="24" style="text-transform:uppercase;" />
-                  <button type="button" id="btn-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply Coupon</button>
-                  <button type="button" id="btn-clear-coupon" class="btn btn-ghost btn-sm nowrap-btn hidden">Remove</button>
-                </div>
-                <p id="coupon-live-hint" class="field-help">Launch Offer: First 25 owners get <strong>FREE listing + 2 months zero pay</strong> with code <strong>HIMFREE25</strong>.</p>
+              <div class="form-field form-field-full">
+                <label class="auth-confirm-box" for="owner-auth-confirm">
+                  <input type="checkbox" id="owner-auth-confirm" required />
+                  <span>
+                    <strong>Owner Authorization Confirmation *</strong><br />
+                    I confirm that I am the rightful owner or authorized manager/caretaker of this property, all property details, pricing, and photos provided are genuine, and I accept the HimNivas <a href="./terms.html" target="_blank" rel="noopener">Terms of Service</a>.
+                  </span>
+                </label>
+                <small class="field-error hidden" id="err-auth-confirm"></small>
               </div>
             </div>
+          </div>
+
+          <!-- STEP 6: REVIEW LISTING -->
+          <div class="wizard-step-panel hidden" data-step-panel="6">
+            <div class="wizard-panel-head">
+              <h3>6. Review Your Property Listing</h3>
+              <p class="muted">Verify every detail below before publishing. You can jump back to any step to make quick edits.</p>
+            </div>
+
+            <div id="listing-review-container" class="review-summary-stack"></div>
           </div>
 
           <div id="owner-form-error" class="form-error hidden" role="alert"></div>
 
-          <div class="form-actions">
-            <button type="submit" id="btn-owner-submit" class="btn btn-primary btn-lg">Proceed to Pay ₹99 &amp; Publish</button>
+          <!-- Wizard Footer Navigation -->
+          <div class="wizard-nav-footer">
+            <div class="wizard-nav-left">
+              <button type="button" id="btn-wizard-prev" class="btn btn-secondary hidden">Back</button>
+              <button type="button" id="btn-save-draft" class="btn btn-ghost">Save Draft</button>
+            </div>
+            <div class="wizard-nav-right">
+              <button type="button" id="btn-wizard-next" class="btn btn-primary">Next Step</button>
+              <button type="submit" id="btn-owner-submit" class="btn btn-primary btn-lg hidden">Proceed to Pay ₹99 &amp; Publish</button>
+            </div>
           </div>
         </form>
+      </section>
+
+      <!-- ==================== TAB 3: OWNER DASHBOARD (MY PROPERTIES) ==================== -->
+      <section id="tab-dashboard" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
+        <div class="card section-intro-card owner-dash-header">
+          <div class="owner-dash-top">
+            <div>
+              <span class="tag-pill tag-indigo">Owner Dashboard · Multi-Property Management</span>
+              <h2>Your Listed Properties</h2>
+              <p>Manage multiple properties under one owner account, track status, update live beds/units, or resume saved drafts.</p>
+            </div>
+            <button type="button" id="btn-dash-add-new" class="btn btn-primary">+ List New Property</button>
+          </div>
+          <div id="owner-profile-strip" class="owner-profile-strip hidden"></div>
+        </div>
+
+        <div id="dashboard-guest-notice" class="card guest-onboard-notice hidden" role="status">
+          <div>
+            <strong>Sign in to view your Owner Dashboard</strong>
+            <p>Verify your 10-digit Indian mobile number to manage listings, drafts, availability &amp; renewals.</p>
+          </div>
+          <button type="button" id="btn-dash-signin" class="btn btn-primary btn-sm nowrap-btn">Sign In with Mobile</button>
+        </div>
+
+        <div id="owner-dashboard-content" class="hidden">
+          <div class="owner-dash-toolbar">
+            <div id="owner-dash-filters" class="pill-inline-group no-scrollbar" style="overflow-x:auto;max-width:100%;">
+              <button type="button" class="filter-pill active" data-dash-filter="all">All</button>
+              <button type="button" class="filter-pill" data-dash-filter="approved">Approved</button>
+              <button type="button" class="filter-pill" data-dash-filter="pending">Pending Review</button>
+              <button type="button" class="filter-pill" data-dash-filter="draft">Drafts</button>
+              <button type="button" class="filter-pill" data-dash-filter="inactive">Inactive</button>
+              <button type="button" class="filter-pill" data-dash-filter="rejected">Rejected</button>
+            </div>
+            <button type="button" id="btn-dash-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+          </div>
+
+          <div id="owner-dash-list" class="owner-dash-grid"></div>
+        </div>
       </section>
     </main>
 
@@ -773,23 +1138,52 @@
       <form id="owner-edit-form" class="modal-form" novalidate>
         <div class="form-grid">
           <div class="form-field">
-            <label for="edit-rent" class="field-label">Monthly Rent (₹)</label>
-            <input type="number" id="edit-rent" class="text-input" min="1000" max="100000" step="100" required />
+            <label for="edit-rent" id="label-edit-rent" class="field-label">Monthly Rent (₹)</label>
+            <input type="number" id="edit-rent" class="text-input" min="300" max="200000" step="100" required />
           </div>
           <div class="form-field">
             <div class="otp-label-row">
-              <label for="edit-beds" class="field-label">Vacant Beds</label>
+              <label for="edit-beds" class="field-label">Available Units / Beds</label>
               <button type="button" id="btn-edit-mark-full" class="btn-link">Mark Full (0)</button>
             </div>
-            <input type="number" id="edit-beds" class="text-input" min="0" max="100" step="1" required />
+            <input type="number" id="edit-beds" class="text-input" min="0" max="500" step="1" required />
+          </div>
+          <div class="form-field">
+            <label for="edit-total-units" class="field-label">Total Units / Beds</label>
+            <input type="number" id="edit-total-units" class="text-input" min="1" max="500" step="1" required />
+          </div>
+          <div class="form-field">
+            <label for="edit-availability-status" class="field-label">Availability Status</label>
+            <select id="edit-availability-status" class="select-input">
+              <option value="available">Available Now</option>
+              <option value="limited">Limited Units</option>
+              <option value="coming_soon">Available Soon</option>
+              <option value="full">Full / Waitlist</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="edit-available-from" class="field-label">Available From</label>
+            <input type="date" id="edit-available-from" class="text-input" />
+          </div>
+          <div class="form-field">
+            <label for="edit-min-stay" class="field-label">Minimum Stay</label>
+            <select id="edit-min-stay" class="select-input">
+              <option value="No Minimum">No Minimum</option>
+              <option value="1 Night">1 Night</option>
+              <option value="1 Week">1 Week</option>
+              <option value="1 Month">1 Month</option>
+              <option value="3 Months">3 Months</option>
+              <option value="6 Months">6 Months</option>
+              <option value="11 Months">11 Months</option>
+            </select>
           </div>
           <div class="form-field form-field-full">
             <label for="edit-electricity" class="field-label">Electricity &amp; Heater Terms</label>
-            <input type="text" id="edit-electricity" class="text-input" maxlength="60" required />
+            <input type="text" id="edit-electricity" class="text-input" maxlength="80" required />
           </div>
           <div class="form-field form-field-full">
-            <label for="edit-gate-rule" class="field-label">Gate Timing &amp; Winter Heater Rule</label>
-            <input type="text" id="edit-gate-rule" class="text-input" maxlength="90" required />
+            <label for="edit-gate-rule" class="field-label">Gate Timing &amp; House Rule</label>
+            <input type="text" id="edit-gate-rule" class="text-input" maxlength="120" required />
           </div>
         </div>
         <div id="edit-form-error" class="form-error hidden" role="alert"></div>
@@ -854,6 +1248,6 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js" crossorigin=""></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=16"></script>
+  <script src="./app.js?v=17"></script>
 </body>
 </html>

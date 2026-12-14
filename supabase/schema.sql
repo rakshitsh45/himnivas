@@ -1515,3 +1515,116 @@ end;
 $$;
 
 grant execute on function public.admin_delete_user(text, text, text) to anon, authenticated;
+
+
+-- ============================================================================
+-- Multi-Category Property Listing Upgrade, Separate Owners & Future Booking Schema
+-- ============================================================================
+
+create table if not exists public.owners (
+  id uuid primary key default gen_random_uuid(),
+  user_phone text unique not null references public.users(phone) on delete cascade,
+  owner_name text not null,
+  mobile_number text not null,
+  whatsapp_number text not null default '',
+  email text not null default '',
+  owner_type text not null default 'Individual' check (owner_type in ('Individual', 'Property Manager', 'Dealer')),
+  is_verified boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.owners enable row level security;
+
+alter table public.listings drop constraint if exists listings_status_check;
+alter table public.listings add constraint listings_status_check
+  check (status in ('draft', 'pending', 'approved', 'rejected', 'inactive', 'hidden'));
+
+alter table public.listings
+  add column if not exists owner_id uuid references public.owners(id) on delete set null,
+  add column if not exists property_code text,
+  add column if not exists property_category text not null default 'pg',
+  add column if not exists description text not null default '',
+  add column if not exists district text not null default '',
+  add column if not exists city text not null default '',
+  add column if not exists locality text not null default '',
+  add column if not exists nearby_landmark text not null default '',
+  add column if not exists nearby_college text not null default '',
+  add column if not exists price_unit text not null default 'month',
+  add column if not exists total_units integer not null default 1,
+  add column if not exists available_from date,
+  add column if not exists availability_status text not null default 'available',
+  add column if not exists min_stay text not null default '1 Month',
+  add column if not exists category_details jsonb not null default '{}'::jsonb,
+  add column if not exists photo_meta jsonb not null default '[]'::jsonb,
+  add column if not exists owner_type text not null default 'Individual',
+  add column if not exists whatsapp_number text not null default '',
+  add column if not exists authorization_confirmed boolean not null default false,
+  add column if not exists rejection_reason text not null default '',
+  add column if not exists updated_at timestamptz not null default now();
+
+create unique index if not exists idx_listings_property_code on public.listings (property_code) where property_code is not null;
+create index if not exists idx_listings_owner_id on public.listings (owner_id);
+create index if not exists idx_listings_category on public.listings (property_category);
+
+alter table public.listing_contacts
+  add column if not exists owner_id uuid references public.owners(id) on delete set null,
+  add column if not exists full_address text not null default '',
+  add column if not exists owner_email text not null default '',
+  add column if not exists whatsapp_number text not null default '',
+  add column if not exists owner_type text not null default 'Individual';
+
+create index if not exists idx_listing_contacts_owner_id on public.listing_contacts (owner_id);
+
+create table if not exists public.property_units (
+  id text primary key,
+  listing_id text not null references public.listings(id) on delete cascade,
+  unit_label text not null default 'Primary Unit',
+  unit_category text not null default 'pg',
+  sharing_type text not null default '',
+  total_capacity integer not null default 1,
+  available_capacity integer not null default 1,
+  price_per_month integer not null default 0,
+  price_per_night integer not null default 0,
+  deposit_amount integer not null default 0,
+  availability_status text not null default 'available',
+  available_from date,
+  min_stay text not null default '1 Month',
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_property_units_listing_id on public.property_units (listing_id);
+alter table public.property_units enable row level security;
+
+create policy "Public read active units of approved listings"
+  on public.property_units for select
+  to anon, authenticated
+  using (
+    is_active = true
+    and exists (
+      select 1 from public.listings l
+      where l.id = listing_id and l.status = 'approved'
+    )
+  );
+
+create table if not exists public.bookings (
+  id uuid primary key default gen_random_uuid(),
+  listing_id text not null references public.listings(id) on delete cascade,
+  unit_id text references public.property_units(id) on delete set null,
+  guest_phone text references public.users(phone) on delete set null,
+  check_in_date date,
+  check_out_date date,
+  units_requested integer not null default 1,
+  quoted_amount_inr integer not null default 0,
+  booking_status text not null default 'inquiry' check (booking_status in ('inquiry', 'pending', 'confirmed', 'cancelled', 'completed')),
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_bookings_listing_id on public.bookings (listing_id);
+create index if not exists idx_bookings_guest_phone on public.bookings (guest_phone);
+create index if not exists idx_bookings_unit_id on public.bookings (unit_id);
+alter table public.bookings enable row level security;

@@ -180,7 +180,15 @@ while ($listener.IsListening) {
 
       $record = @{
         id                  = $item.id
+        propertyCode        = $item.propertyCode
+        propertyCategory    = $item.propertyCategory
         title               = $item.title
+        description         = $item.description
+        district            = $item.district
+        city                = $item.city
+        locality            = $item.locality
+        nearbyLandmark      = $item.nearbyLandmark
+        nearbyCollege       = $item.nearbyCollege
         isDemo              = $false
         isOffMaps           = [bool]$item.isOffMaps
         isFeatured          = [bool]$item.isFeatured
@@ -193,13 +201,21 @@ while ($listener.IsListening) {
         gender              = $item.gender
         roomType            = $item.roomType
         rent                = [int]$item.rent
+        priceUnit           = $item.priceUnit
         deposit             = [int]$item.deposit
+        totalUnits          = [int]$item.totalUnits
         vacantBeds          = [int]$item.vacantBeds
+        availableFrom       = $item.availableFrom
+        availabilityStatus  = $item.availabilityStatus
+        minStay             = $item.minStay
         electricity         = $item.electricity
         gateRule            = $item.gateRule
         amenities           = $item.amenities
+        categoryDetails     = $item.categoryDetails
         ownerName           = $item.ownerName
         ownerPhone          = $item.ownerPhone
+        whatsappNumber      = $item.whatsappNumber
+        ownerType           = $item.ownerType
         photos              = $savedPhotos
         note                = $item.note
       }

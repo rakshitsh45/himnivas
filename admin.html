@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=16" />
-  <link rel="stylesheet" href="./theme.css?v=10" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./theme.css?v=11" />
 </head>
 <body>
   <!-- ==================== FOUNDER LOGIN GATE ==================== -->
@@ -186,13 +186,15 @@
         <div class="admin-toolbar">
           <div class="admin-filter-pills" id="admin-listing-filters">
             <button type="button" class="filter-chip active" data-status-filter="all">All</button>
-            <button type="button" class="filter-chip" data-status-filter="pending">Pending</button>
+            <button type="button" class="filter-chip" data-status-filter="pending">Pending Review</button>
             <button type="button" class="filter-chip" data-status-filter="approved">Approved</button>
-            <button type="button" class="filter-chip" data-status-filter="hidden">Hidden</button>
+            <button type="button" class="filter-chip" data-status-filter="rejected">Rejected</button>
+            <button type="button" class="filter-chip" data-status-filter="inactive">Inactive</button>
+            <button type="button" class="filter-chip" data-status-filter="draft">Draft</button>
             <button type="button" class="filter-chip" data-status-filter="featured">Featured</button>
-            <button type="button" class="filter-chip" data-status-filter="full">Full (0 Beds)</button>
+            <button type="button" class="filter-chip" data-status-filter="full">Full (0 Units)</button>
           </div>
-          <input type="search" id="admin-listing-search" class="text-input admin-search-input" placeholder="Search title, area, owner name or phone..." />
+          <input type="search" id="admin-listing-search" class="text-input admin-search-input" placeholder="Search ID, title, area, owner name or phone..." />
         </div>
         <div id="admin-listings-list" class="admin-cards-stack"></div>
       </section>
@@ -343,6 +345,30 @@
     </main>
   </div>
 
+  <!-- ==================== ADMIN INSPECT & VERIFY PROPERTY MODAL ==================== -->
+  <div id="admin-inspect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Review property details">
+    <div class="card modal-card" style="max-width:720px;">
+      <div class="modal-head">
+        <div>
+          <h3 id="admin-inspect-title">Review Property Submission</h3>
+          <p id="admin-inspect-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-admin-inspect" class="lightbox-close modal-close-inline" aria-label="Close">&times;</button>
+      </div>
+      <div id="admin-inspect-body" class="review-summary-stack"></div>
+      <div class="form-field" style="margin-top:12px;">
+        <label for="admin-reject-reason" class="field-label">Rejection Reason (Optional — shown to owner if rejected)</label>
+        <input type="text" id="admin-reject-reason" class="text-input" maxlength="200" placeholder="e.g. Photos unclear or address incomplete — please update and resubmit" />
+      </div>
+      <div class="modal-actions" style="flex-wrap:wrap;">
+        <button type="button" id="btn-inspect-approve" class="btn btn-primary btn-sm">Approve Listing</button>
+        <button type="button" id="btn-inspect-reject" class="btn btn-danger-outline btn-sm">Reject</button>
+        <button type="button" id="btn-inspect-inactive" class="btn btn-secondary btn-sm">Mark Inactive</button>
+        <button type="button" id="btn-cancel-admin-inspect" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== ADMIN QUICK EDIT MODAL ==================== -->
   <div id="admin-edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Edit listing rent and beds">
     <div class="card modal-card">
@@ -356,12 +382,12 @@
       <form id="admin-edit-form" class="modal-form" novalidate>
         <div class="form-grid">
           <div class="form-field">
-            <label for="admin-edit-rent" class="field-label">Monthly Rent (₹)</label>
-            <input type="number" id="admin-edit-rent" class="text-input" min="500" max="100000" step="100" required />
+            <label for="admin-edit-rent" class="field-label">Monthly Rent / Nightly Price (₹)</label>
+            <input type="number" id="admin-edit-rent" class="text-input" min="300" max="200000" step="100" required />
           </div>
           <div class="form-field">
-            <label for="admin-edit-beds" class="field-label">Vacant Beds</label>
-            <input type="number" id="admin-edit-beds" class="text-input" min="0" max="100" step="1" required />
+            <label for="admin-edit-beds" class="field-label">Available Units / Beds</label>
+            <input type="number" id="admin-edit-beds" class="text-input" min="0" max="500" step="1" required />
           </div>
         </div>
         <div id="admin-edit-error" class="form-error hidden" role="alert"></div>
@@ -376,6 +402,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=4"></script>
+  <script src="./admin.js?v=5"></script>
 </body>
 </html>
