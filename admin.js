@@ -57,6 +57,15 @@
       .replace(/'/g, '&#39;');
   }
 
+  function sanitizeMediaUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return './icon.png';
+    if (raw.startsWith('https://') || raw.startsWith('./') || raw.startsWith('/')) return raw;
+    if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);/i.test(raw)) return raw;
+    if (raw.startsWith('http://localhost') || raw.startsWith('http://127.0.0.1')) return raw;
+    return './icon.png';
+  }
+
   function formatDate(iso) {
     if (!iso) return '—';
     const d = new Date(iso);
@@ -437,7 +446,7 @@
       return `
         <article class="admin-item-card">
           <div class="admin-item-main">
-            <img src="${escapeHtml(photo)}" alt="${escapeHtml(item.title)}" class="admin-thumb" loading="lazy" />
+            <img src="${escapeHtml(sanitizeMediaUrl(photo))}" alt="${escapeHtml(item.title)}" class="admin-thumb" loading="lazy" />
             <div class="admin-item-body">
               <div class="admin-item-top">
                 <div>
@@ -746,8 +755,8 @@
       <div class="review-section-card">
         <div class="review-section-head"><h4>Uploaded Photos (${photoMeta.length})</h4></div>
         ${photoMeta.length ? `<div class="admin-inspect-gallery">${photoMeta.map((p, idx) => `
-          <a href="${escapeHtml(p.url || p)}" target="_blank" rel="noopener" class="admin-inspect-photo">
-            <img src="${escapeHtml(p.url || p)}" alt="Photo ${idx + 1}" />
+          <a href="${escapeHtml(sanitizeMediaUrl(p.url || p))}" target="_blank" rel="noopener" class="admin-inspect-photo">
+            <img src="${escapeHtml(sanitizeMediaUrl(p.url || p))}" alt="Photo ${idx + 1}" />
             <span>${escapeHtml(p.category || `Photo ${idx + 1}`)}</span>
           </a>
         `).join('')}</div>` : '<p class="muted" style="font-size:0.83rem;">No photos uploaded.</p>'}

@@ -1628,3 +1628,114 @@ create index if not exists idx_bookings_listing_id on public.bookings (listing_i
 create index if not exists idx_bookings_guest_phone on public.bookings (guest_phone);
 create index if not exists idx_bookings_unit_id on public.bookings (unit_id);
 alter table public.bookings enable row level security;
+
+
+-- ============================================================================
+-- Synced Live RPCs, Security Hardening, Session Expiry, Storage Lockdown & Reports
+-- ============================================================================
+
+alter table public.users
+  add column if not exists session_expires_at timestamptz;
+
+create or replace function public.generate_property_code(p_category text default 'pg')
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_prefix text;
+  v_code text;
+begin
+  v_prefix := case coalesce(p_category, 'pg')
+    when 'individual_room' then 'IR'
+    when 'pg' then 'PG'
+    when 'hostel' then 'HS'
+    when 'flat' then 'FL'
+    when 'independent_house' then 'IH'
+    when 'homestay' then 'HM'
+    else 'PR'
+  end;
+  loop
+    v_code := 'HN-' || v_prefix || '-' || lpad(floor(random() * 900000 + 100000)::bigint::text, 6, '0');
+    exit when not exists (select 1 from public.listings where property_code = v_code);
+  end loop;
+  return v_code;
+end;
+$$;
+
+revoke all on function public.generate_property_code(text) from public, anon, authenticated;
+
+create or replace function public.is_listing_owner(
+  p_created_by_phone text,
+  p_owner_phone text,
+  p_caller_phone text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if p_caller_phone = '' then
+    return false;
+  end if;
+  if p_created_by_phone = p_caller_phone then
+    return true;
+  end if;
+  if p_owner_phone = p_caller_phone and exists (
+    select 1 from public.users u
+    where u.phone = p_created_by_phone and u.is_admin = true
+  ) then
+    return true;
+  end if;
+  return false;
+end;
+$$;
+
+revoke all on function public.is_listing_owner(text, text, text) from public, anon, authenticated;
+
+drop policy if exists "Public upload room photos" on storage.objects;
+drop policy if exists "Public update room photos" on storage.objects;
+
+create table if not exists public.listing_reports (
+  id bigint generated always as identity primary key,
+  listing_id text not null references public.listings(id) on delete cascade,
+  reason text not null,
+  details text not null default '',
+  reporter_phone text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_listing_reports_listing_id on public.listing_reports (listing_id);
+alter table public.listing_reports enable row level security;
+
+create or replace function public.report_listing(
+  p_listing_id text,
+  p_reason text,
+  p_details text default '',
+  p_reporter_phone text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_reason text := trim(coalesce(p_reason, ''));
+  v_details text := left(trim(coalesce(p_details, '')), 500);
+  v_phone text := regexp_replace(coalesce(p_reporter_phone, ''), '\D', '', 'g');
+begin
+  if length(v_reason) < 3 then
+    return jsonb_build_object('ok', false, 'error', 'Please select a reason for reporting.');
+  end if;
+  if not exists (select 1 from public.listings where id = p_listing_id and status = 'approved') then
+    return jsonb_build_object('ok', false, 'error', 'Listing not found.');
+  end if;
+  insert into public.listing_reports (listing_id, reason, details, reporter_phone)
+  values (p_listing_id, v_reason, v_details, v_phone);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+grant execute on function public.report_listing(text, text, text, text) to anon, authenticated;

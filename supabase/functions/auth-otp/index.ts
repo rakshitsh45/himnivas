@@ -1,15 +1,26 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ALLOWED_ORIGINS = new Set([
+  "https://himnivas.in",
+  "https://www.himnivas.in",
+]);
 
-function json(body: unknown, status = 200) {
+function getCorsHeaders(req: Request) {
+  const origin = req.headers.get("origin") || "";
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowedOrigin = ALLOWED_ORIGINS.has(origin) || isLocal ? origin : "https://himnivas.in";
+  return {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Vary": "Origin",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
+
+function json(req: Request, body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
   });
 }
 
@@ -186,10 +197,10 @@ async function dispatchSms(provider: NonNullable<ReturnType<typeof getSmsProvide
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response("ok", { headers: getCorsHeaders(req) });
   }
   if (req.method !== "POST") {
-    return json({ ok: false, error: "Method not allowed" }, 405);
+    return json(req, { ok: false, error: "Method not allowed" }, 405);
   }
 
   try {
@@ -197,10 +208,10 @@ Deno.serve(async (req: Request) => {
     const action = String(body?.action || "");
     const provider = getSmsProvider();
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-    const pepper = serviceKey.slice(0, 24);
+    const pepper = Deno.env.get("OTP_PEPPER")?.trim() || serviceKey.slice(0, 24);
 
     if (action === "status") {
-      return json({
+      return json(req, {
         ok: true,
         smsConfigured: Boolean(provider),
         provider: provider ? provider.type : null,
@@ -211,13 +222,13 @@ Deno.serve(async (req: Request) => {
       const name = String(body?.name || "").trim();
       const phoneCheck = validateIndianMobile(String(body?.phone || ""));
       if (name.length < 2) {
-        return json({ ok: false, error: "Please enter your full name (minimum 2 characters)." });
+        return json(req, { ok: false, error: "Please enter your full name (minimum 2 characters)." });
       }
       if (!phoneCheck.valid) {
-        return json({ ok: false, code: "INVALID_MOBILE", error: phoneCheck.reason });
+        return json(req, { ok: false, code: "INVALID_MOBILE", error: phoneCheck.reason });
       }
       if (!provider) {
-        return json({
+        return json(req, {
           ok: false,
           smsConfigured: false,
           code: "SMS_PROVIDER_REQUIRED",
@@ -235,7 +246,7 @@ Deno.serve(async (req: Request) => {
 
       const rpcData = (rpc.data || {}) as Record<string, unknown>;
       if (!rpc.ok || !rpcData.ok) {
-        return json({
+        return json(req, {
           ok: false,
           error: String(rpcData.error || "Could not create OTP challenge."),
           retryAfter: rpcData.retryAfter,
@@ -244,7 +255,7 @@ Deno.serve(async (req: Request) => {
 
       await dispatchSms(provider, phoneCheck.clean, otp);
 
-      return json({
+      return json(req, {
         ok: true,
         smsConfigured: true,
         mode: "sms",
@@ -258,10 +269,10 @@ Deno.serve(async (req: Request) => {
       const phoneCheck = validateIndianMobile(String(body?.phone || ""));
       const otp = String(body?.otp || "").replace(/\D/g, "");
       if (!phoneCheck.valid) {
-        return json({ verified: false, error: phoneCheck.reason });
+        return json(req, { verified: false, error: phoneCheck.reason });
       }
       if (!/^\d{6}$/.test(otp)) {
-        return json({ verified: false, error: "Please enter the valid 6-digit OTP." });
+        return json(req, { verified: false, error: "Please enter the valid 6-digit OTP." });
       }
 
       const otpHash = await sha256Hex(`${phoneCheck.clean}:${otp}:${pepper}`);
@@ -273,11 +284,11 @@ Deno.serve(async (req: Request) => {
       });
 
       const rpcData = (rpc.data || {}) as Record<string, unknown>;
-      return json(rpcData);
+      return json(req, rpcData);
     }
 
-    return json({ ok: false, error: "Unsupported action" }, 400);
+    return json(req, { ok: false, error: "Unsupported action" }, 400);
   } catch (err) {
-    return json({ ok: false, error: err instanceof Error ? err.message : "Server error" }, 500);
+    return json(req, { ok: false, error: err instanceof Error ? err.message : "Server error" }, 500);
   }
 });
