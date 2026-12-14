@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "in.himnivas.app",
+    "sha256_cert_fingerprints": [
+      "6E:27:0C:B4:EE:2D:5F:62:BD:5D:82:64:2D:D1:33:F8:D4:51:36:7B:13:E3:3E:36:04:1E:7C:A1:C2:F6:6F:A3"
+    ]
+  }
+}]
