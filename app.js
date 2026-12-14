@@ -1,6 +1,6 @@
 /**
- * HimNivas — Himachal Pradesh Student PG & Room Rent Discovery
- * 100% free for students · Owner-supported Featured Subscriptions
+ * HimNivas — Himachal Pradesh Rentals, Flats, Rooms, PGs & Homestays Discovery
+ * 100% free for renters, families & professionals · Owner-supported Featured Subscriptions
  * Backed by Supabase (PostgreSQL + Storage + Secure RPCs) with local fallback.
  */
 
@@ -66,7 +66,7 @@
       badge: 'PG Accommodation',
       titleLabel: 'PG Name *',
       titlePlaceholder: 'e.g. Dhauladhar Boys PG / Pineview Girls PG',
-      descPlaceholder: 'Example: Clean student PG 400m from NIT Hamirpur gate. Offers single & double sharing beds, home-cooked Himachali meals, 24x7 geyser, high-speed Wi-Fi & study desk.',
+      descPlaceholder: 'Example: Clean PG & shared accommodation near main road & offices. Offers single & double sharing beds, home-cooked Himachali meals, 24x7 geyser, high-speed Wi-Fi & workspace.',
       priceLabel: 'Monthly Rent per Bed (₹) *',
       priceUnit: 'month',
       totalUnitsLabel: 'Total Capacity (Beds) *',
@@ -78,8 +78,8 @@
       label: 'Hostel',
       badge: 'Hostel',
       titleLabel: 'Hostel Name *',
-      titlePlaceholder: 'e.g. Shivalik Student Hostel / Alpine Backpacker Hostel',
-      descPlaceholder: 'Example: Spacious student & working-professional hostel near Sanjauli. Features 6-bed dorms & private rooms, CCTV security, laundry, high-speed Wi-Fi and daily/monthly stay plans.',
+      titlePlaceholder: 'e.g. Shivalik Residency Hostel / Alpine Backpacker Hostel',
+      descPlaceholder: 'Example: Spacious hostel for working professionals, travelers & students near Sanjauli. Features 6-bed dorms & private rooms, CCTV security, laundry, high-speed Wi-Fi and daily/monthly stay plans.',
       priceLabel: 'Monthly Rent / Base Rate (₹) *',
       priceUnit: 'month',
       totalUnitsLabel: 'Total Beds *',
@@ -1663,7 +1663,7 @@
     dom.resultsCount.textContent = `${items.length} Stay${items.length === 1 ? '' : 's'} ${hasLocation ? 'near you' : 'across Himachal'}`;
     dom.resultsSubtitle.textContent = hasLocation
       ? `Sorted from ${appState.referencePoint.name} · 100% free direct owner contact`
-      : '100% free for Himachal students · Direct landlord calls & winter rules';
+      : '100% free for families, professionals & renters · Direct owner calls & transparent rules';
 
     if (items.length === 0) {
       dom.listingsGrid.innerHTML = '';
@@ -1762,7 +1762,7 @@
         const clicks = Number(item.contactClicks || 0);
         const leadBadgeHtml =
           canManage || clicks > 0
-            ? `<span class="lead-pill">${clicks} student inquir${clicks === 1 ? 'y' : 'ies'}</span>`
+            ? `<span class="lead-pill">${clicks} inquir${clicks === 1 ? 'y' : 'ies'}</span>`
             : '';
 
         const showRenew =
@@ -4364,7 +4364,7 @@
 
     const isGuest = user.phone === 'guest' || !user.sessionToken;
     const firstName = isGuest ? 'Guest' : user.name.split(/\s+/)[0];
-    dom.headerUserName.textContent = isGuest ? 'Free Student Browse' : `Hi, ${firstName}`;
+    dom.headerUserName.textContent = isGuest ? 'Free Browse · All HP' : `Hi, ${firstName}`;
     const logoutLabel = dom.btnLogout ? dom.btnLogout.querySelector('span') : null;
     if (logoutLabel) logoutLabel.textContent = isGuest ? 'Sign In' : 'Logout';
     if (dom.onboardGuestNotice) dom.onboardGuestNotice.classList.toggle('hidden', !isGuest);

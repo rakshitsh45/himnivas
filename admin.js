@@ -597,7 +597,7 @@
         ? '<span class="admin-status-badge badge-featured">Founder Admin</span>'
         : isOwner
           ? `<span class="admin-status-badge badge-approved">PG Owner (${Number(u.listingsCount)} listing${Number(u.listingsCount) === 1 ? '' : 's'})</span>`
-          : '<span class="admin-status-badge badge-verified">Student</span>';
+          : '<span class="admin-status-badge badge-verified">Renter / Guest</span>';
 
       return `
         <article class="admin-item-card admin-compact-card">
@@ -652,7 +652,7 @@
   function renderLeads() {
     const leads = state.dashboard.recentLeads;
     if (!leads.length) {
-      dom.leadsList.innerHTML = `<div class="admin-empty">No student Call / WhatsApp lead clicks recorded yet.</div>`;
+      dom.leadsList.innerHTML = `<div class="admin-empty">No Call / WhatsApp lead clicks recorded yet.</div>`;
       return;
     }
 

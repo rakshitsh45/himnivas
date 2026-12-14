@@ -29,7 +29,7 @@
 
       <div class="login-intro">
         <h2>Founder Verification</h2>
-        <p id="admin-login-subtitle">Sign in with your verified Founder mobile number to manage listings, approvals, owners &amp; students.</p>
+        <p id="admin-login-subtitle">Sign in with your verified Founder mobile number to manage listings, approvals, owners &amp; renters.</p>
       </div>
 
       <form id="admin-login-form" class="login-form" novalidate>
@@ -87,7 +87,7 @@
         <nav class="main-nav" aria-label="Admin Tabs">
           <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments &amp; Coupons</button>
-          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Students</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Renters</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Recent Leads</button>
         </nav>
@@ -104,7 +104,7 @@
       <div class="mobile-nav container" aria-label="Mobile Admin Tabs">
         <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments</button>
-        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Students</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Renters</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Leads</button>
       </div>
@@ -118,7 +118,7 @@
           <p class="muted">Jump straight to any HimNivas portal from here.</p>
         </div>
         <div class="admin-control-actions">
-          <a href="./" class="btn btn-secondary btn-sm" style="text-decoration:none;">Browse PGs (Student)</a>
+          <a href="./" class="btn btn-secondary btn-sm" style="text-decoration:none;">Browse Stays</a>
           <a href="./?tab=onboard" class="btn btn-primary btn-sm" style="text-decoration:none;">+ Add PG (Founder Free)</a>
           <a href="./about.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">About</a>
           <a href="./contact.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">Contact</a>
@@ -150,7 +150,7 @@
           <small id="kpi-owners-sub" class="admin-kpi-sub">Distinct property owners</small>
         </div>
         <div class="admin-kpi-card">
-          <span class="admin-kpi-label">Students</span>
+          <span class="admin-kpi-label">Renters &amp; Guests</span>
           <strong id="kpi-students" class="admin-kpi-value">0</strong>
           <small id="kpi-students-sub" class="admin-kpi-sub">0 total registered users</small>
         </div>
@@ -165,7 +165,7 @@
           <small id="kpi-moderation-sub" class="admin-kpi-sub">0 waitlist (0 beds)</small>
         </div>
         <div class="admin-kpi-card">
-          <span class="admin-kpi-label">Student Leads</span>
+          <span class="admin-kpi-label">Inquiries / Leads</span>
           <strong id="kpi-leads" class="admin-kpi-value">0</strong>
           <small id="kpi-leads-sub" class="admin-kpi-sub">0 WhatsApp · 0 Call</small>
         </div>
@@ -282,7 +282,7 @@
           <div class="admin-filter-pills" id="admin-user-filters">
             <button type="button" class="filter-chip active" data-user-filter="all">All Users</button>
             <button type="button" class="filter-chip" data-user-filter="owners">PG Owners</button>
-            <button type="button" class="filter-chip" data-user-filter="students">Students</button>
+            <button type="button" class="filter-chip" data-user-filter="students">Renters &amp; Guests</button>
             <button type="button" class="filter-chip" data-user-filter="admin">Founder Admin</button>
           </div>
           <input type="search" id="admin-user-search" class="text-input admin-search-input" placeholder="Search name or 10-digit mobile..." />
@@ -338,7 +338,7 @@
       <!-- TAB: RECENT LEADS -->
       <section id="admin-tab-leads" class="admin-tab-panel hidden">
         <div class="admin-toolbar">
-          <h2 class="admin-section-heading">Latest 50 Student Call &amp; WhatsApp Taps</h2>
+          <h2 class="admin-section-heading">Latest 50 Call &amp; WhatsApp Taps</h2>
         </div>
         <div id="admin-leads-list" class="admin-cards-stack"></div>
       </section>
@@ -402,6 +402,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=5"></script>
+  <script src="./admin.js?v=6"></script>
 </body>
 </html>
