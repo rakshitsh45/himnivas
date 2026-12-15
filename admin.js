@@ -19,6 +19,8 @@
     paymentQuery: '',
     userFilter: 'all',
     userQuery: '',
+    bookingFilter: 'all',
+    bookingQuery: '',
     editingListingId: null,
     dashboard: {
       settings: { autoApproveListings: true, listingFeeEnabled: true, oneTimePriceInr: 99, monthlyPriceInr: 69, upiId: '', upiPayeeName: 'HimNivas', razorpayKeyId: '' },
@@ -29,7 +31,11 @@
       recentLeads: [],
       payments: [],
       coupons: [],
-      couponRedemptions: []
+      couponRedemptions: [],
+      bookings: [],
+      bookingVerifications: [],
+      bookingIssues: [],
+      listingReports: []
     }
   };
 
@@ -300,7 +306,11 @@
         recentLeads: Array.isArray(data.recentLeads) ? data.recentLeads : [],
         payments: Array.isArray(data.payments) ? data.payments : [],
         coupons: Array.isArray(data.coupons) ? data.coupons : [],
-        couponRedemptions: Array.isArray(data.couponRedemptions) ? data.couponRedemptions : []
+        couponRedemptions: Array.isArray(data.couponRedemptions) ? data.couponRedemptions : [],
+        bookings: Array.isArray(data.bookings) ? data.bookings : [],
+        bookingVerifications: Array.isArray(data.bookingVerifications) ? data.bookingVerifications : [],
+        bookingIssues: Array.isArray(data.bookingIssues) ? data.bookingIssues : [],
+        listingReports: Array.isArray(data.listingReports) ? data.listingReports : []
       };
 
       dom.loginScreen.classList.add('hidden');
@@ -319,6 +329,8 @@
   function renderAll() {
     renderSettingsAndKpis();
     renderListings();
+    renderBookingsAndVerifications();
+    renderReportedIssues();
     renderPaymentsAndCoupons();
     renderUsers();
     renderPois();
@@ -357,6 +369,10 @@
     if (dom.kpiRevenue) {
       dom.kpiRevenue.textContent = formatRupees(s.totalRevenueInr ?? 0);
       dom.kpiRevenueSub.textContent = `${s.paidPaymentsCount ?? 0} paid · ${s.pendingPaymentsCount ?? 0} pending · ${s.expiredSubscriptionsCount ?? 0} expired`;
+    }
+    if (dom.kpiBookings) {
+      dom.kpiBookings.textContent = String(s.totalBookings ?? 0);
+      dom.kpiBookingsSub.textContent = `${s.confirmedBookings ?? 0} confirmed · ${s.acceptedBookings ?? 0} accepted · ${s.openBookingIssues ?? 0} open issues`;
     }
 
     const listings = state.dashboard.listings;
@@ -506,6 +522,169 @@
         </article>
       `;
     }).join('');
+  }
+
+  function getAdminBookingStatusClass(status) {
+    const map = {
+      'Request Submitted': 'bstatus-submitted',
+      'Pending Owner Approval': 'bstatus-pending',
+      'Visit Scheduled': 'bstatus-visit',
+      'Accepted': 'bstatus-accepted',
+      'Booking Confirmed': 'bstatus-confirmed',
+      'Rejected': 'bstatus-rejected',
+      'Cancelled': 'bstatus-cancelled'
+    };
+    return map[status] || 'bstatus-submitted';
+  }
+
+  function renderBookingsAndVerifications() {
+    const bookings = state.dashboard.bookings || [];
+    const verifications = state.dashboard.bookingVerifications || [];
+    const filter = state.bookingFilter || 'all';
+    const q = (state.bookingQuery || '').trim().toLowerCase();
+
+    if (dom.bookingFilterButtons) {
+      dom.bookingFilterButtons.forEach((btn) => {
+        const key = btn.dataset.adminBookingFilter;
+        const count = key === 'all' ? bookings.length : bookings.filter((b) => b.bookingStatus === key).length;
+        const base = btn.textContent.replace(/\s*\(\d+\)$/, '');
+        btn.textContent = `${base} (${count})`;
+        btn.classList.toggle('active', filter === key);
+      });
+    }
+
+    const filtered = bookings.filter((b) => {
+      if (filter !== 'all' && b.bookingStatus !== filter) return false;
+      if (q) {
+        const hay = `${b.bookingCode} ${b.propertyCode} ${b.propertyTitle} ${b.ownerName} ${b.ownerPhone} ${b.guestName} ${b.guestMobile} ${b.guestEmail}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (dom.adminBookingsList) {
+      dom.adminBookingsList.innerHTML = filtered.length
+        ? filtered.map((b) => {
+            const ver = b.verification || null;
+            const timelineHtml = Array.isArray(b.timeline) && b.timeline.length
+              ? `<div class="booking-timeline" style="margin-top:8px;">${b.timeline.map((t) => `
+                  <div class="booking-timeline-item">
+                    <div class="booking-timeline-title">${escapeHtml(t.action)}</div>
+                    <div class="booking-timeline-meta">${escapeHtml(formatDate(t.createdAt))} · ${escapeHtml((t.actorRole || '').toUpperCase())} (${escapeHtml(t.actorPhone || '')})</div>
+                    ${t.note ? `<div class="booking-timeline-note">${escapeHtml(t.note)}</div>` : ''}
+                  </div>
+                `).join('')}</div>`
+              : '';
+            return `
+              <article class="admin-item-card">
+                <div class="admin-item-top">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                      <span class="prop-id-pill">${escapeHtml(b.bookingCode)}</span>
+                      <span class="pg-chip-indigo">${escapeHtml(b.propertyCode)}</span>
+                    </div>
+                    <h3>${escapeHtml(b.propertyTitle)} ${b.propertyArea ? `(${escapeHtml(b.propertyArea)})` : ''}</h3>
+                  </div>
+                  <span class="bstatus-badge ${getAdminBookingStatusClass(b.bookingStatus)}">${escapeHtml(b.bookingStatus)}</span>
+                </div>
+                <p class="admin-item-meta">
+                  Customer: <strong>${escapeHtml(b.guestName)}</strong> (+91 ${escapeHtml(b.guestMobile)} · ${escapeHtml(b.guestEmail)}) ·
+                  Owner: <strong>${escapeHtml(b.ownerName)}</strong> (+91 ${escapeHtml(b.ownerPhone)})
+                </p>
+                <p class="admin-item-meta">
+                  Check-in: <strong>${escapeHtml(b.checkInDate || '—')}</strong> ·
+                  Duration: <strong>${escapeHtml(b.durationOfStay)}</strong> ·
+                  Rooms/Beds: <strong>${Number(b.roomsRequired)}</strong> ·
+                  Guests: <strong>${Number(b.guestsCount)}</strong> ·
+                  Requested: ${escapeHtml(formatDate(b.createdAt))}
+                </p>
+                ${ver ? `
+                  <p class="admin-item-submeta">
+                    Verification: <strong>${ver.isVerified ? `Verified at ${escapeHtml(formatDate(ver.verifiedAt))} by +91 ${escapeHtml(ver.verifiedByPhone)}` : ver.isExpired ? 'Code Expired' : `Pending Customer Code (${Number(ver.attempts)}/${Number(ver.maxAttempts)} attempts)`}</strong>
+                  </p>
+                ` : ''}
+                ${timelineHtml}
+              </article>
+            `;
+          }).join('')
+        : '<div class="admin-empty">No booking requests match this filter.</div>';
+    }
+
+    if (dom.adminVerificationsList) {
+      dom.adminVerificationsList.innerHTML = verifications.length
+        ? verifications.map((v) => `
+            <article class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <h3><span class="prop-id-pill">${escapeHtml(v.bookingCode)}</span> ${escapeHtml(v.propertyTitle)} (${escapeHtml(v.propertyCode)})</h3>
+                  <p class="admin-item-meta">
+                    Customer: <strong>${escapeHtml(v.guestName)}</strong> (+91 ${escapeHtml(v.guestPhone)}) ·
+                    Owner: <strong>${escapeHtml(v.ownerName)}</strong> (+91 ${escapeHtml(v.ownerPhone)})
+                  </p>
+                  <p class="admin-item-submeta">
+                    Issued: ${escapeHtml(formatDate(v.createdAt))} ·
+                    Expires: ${escapeHtml(formatDate(v.expiresAt))} ·
+                    Attempts: ${Number(v.attempts)}/${Number(v.maxAttempts)}
+                    ${v.verifiedAt ? ` · Verified At: <strong>${escapeHtml(formatDate(v.verifiedAt))}</strong> by +91 ${escapeHtml(v.verifiedByPhone)}` : ''}
+                  </p>
+                </div>
+                <span class="admin-status-badge ${v.isVerified ? 'badge-approved' : v.isExpired ? 'badge-rejected' : 'badge-pending'}">
+                  ${v.isVerified ? 'Verified & Confirmed' : v.isExpired ? 'Expired' : 'Awaiting Verification'}
+                </span>
+              </div>
+            </article>
+          `).join('')
+        : '<div class="admin-empty">No booking verification records yet.</div>';
+    }
+  }
+
+  function renderReportedIssues() {
+    const issues = state.dashboard.bookingIssues || [];
+    const reports = state.dashboard.listingReports || [];
+
+    if (dom.adminBookingIssuesList) {
+      dom.adminBookingIssuesList.innerHTML = issues.length
+        ? issues.map((iss) => `
+            <article class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <h3><span class="prop-id-pill">${escapeHtml(iss.bookingCode)}</span> ${escapeHtml(iss.reason)}</h3>
+                  <p class="admin-item-meta">
+                    Property: <strong>${escapeHtml(iss.propertyTitle)}</strong> ·
+                    Reporter: <strong>${escapeHtml(iss.guestName)}</strong> (+91 ${escapeHtml(iss.reporterPhone)}) ·
+                    Owner: +91 ${escapeHtml(iss.ownerPhone || '—')}
+                  </p>
+                  <p class="admin-item-submeta">${escapeHtml(iss.details || 'No details')} · Reported: ${escapeHtml(formatDate(iss.createdAt))}</p>
+                  ${iss.adminNote ? `<p class="admin-item-submeta"><strong>Admin Note:</strong> ${escapeHtml(iss.adminNote)}</p>` : ''}
+                </div>
+                <span class="admin-status-badge ${iss.issueStatus === 'resolved' ? 'badge-approved' : iss.issueStatus === 'investigating' ? 'badge-pending' : 'badge-rejected'}">
+                  ${escapeHtml(iss.issueStatus.toUpperCase())}
+                </span>
+              </div>
+              <div class="admin-item-actions" style="margin-top:8px;">
+                ${iss.issueStatus !== 'investigating' ? `<button type="button" class="btn btn-secondary btn-sm" data-issue-action="investigating" data-issue-id="${escapeHtml(iss.id)}">Mark Investigating</button>` : ''}
+                ${iss.issueStatus !== 'resolved' ? `<button type="button" class="btn btn-primary btn-sm" data-issue-action="resolved" data-issue-id="${escapeHtml(iss.id)}">Resolve Issue</button>` : ''}
+              </div>
+            </article>
+          `).join('')
+        : '<div class="admin-empty">No booking issues reported yet.</div>';
+    }
+
+    if (dom.adminListingReportsList) {
+      dom.adminListingReportsList.innerHTML = reports.length
+        ? reports.map((r) => `
+            <article class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <h3>${escapeHtml(r.propertyTitle)} <span class="prop-id-pill">${escapeHtml(r.propertyCode)}</span></h3>
+                  <p class="admin-item-meta">Reason: <strong>${escapeHtml(r.reason)}</strong> · Reporter: ${r.reporterPhone ? `+91 ${escapeHtml(r.reporterPhone)}` : 'Guest'}</p>
+                  <p class="admin-item-submeta">${escapeHtml(r.details || 'No extra details')} · ${escapeHtml(formatDate(r.createdAt))}</p>
+                </div>
+              </div>
+            </article>
+          `).join('')
+        : '<div class="admin-empty">No property listing reports yet.</div>';
+    }
   }
 
   function renderPaymentsAndCoupons() {
@@ -958,15 +1137,26 @@
     dom.kpiPois = document.getElementById('kpi-pois');
     dom.kpiRevenue = document.getElementById('kpi-revenue');
     dom.kpiRevenueSub = document.getElementById('kpi-revenue-sub');
+    dom.kpiBookings = document.getElementById('kpi-bookings');
+    dom.kpiBookingsSub = document.getElementById('kpi-bookings-sub');
 
     dom.tabButtons = Array.from(document.querySelectorAll('.admin-tab-btn'));
     dom.tabPanels = {
       listings: document.getElementById('admin-tab-listings'),
+      bookings: document.getElementById('admin-tab-bookings'),
+      issues: document.getElementById('admin-tab-issues'),
       payments: document.getElementById('admin-tab-payments'),
       users: document.getElementById('admin-tab-users'),
       pois: document.getElementById('admin-tab-pois'),
       leads: document.getElementById('admin-tab-leads')
     };
+
+    dom.bookingFilterButtons = Array.from(document.querySelectorAll('[data-admin-booking-filter]'));
+    dom.bookingSearch = document.getElementById('admin-booking-search');
+    dom.adminBookingsList = document.getElementById('admin-bookings-list');
+    dom.adminVerificationsList = document.getElementById('admin-verifications-list');
+    dom.adminBookingIssuesList = document.getElementById('admin-booking-issues-list');
+    dom.adminListingReportsList = document.getElementById('admin-listing-reports-list');
 
     dom.adminPricingForm = document.getElementById('admin-pricing-form');
     dom.adminFeeEnabled = document.getElementById('admin-fee-enabled');
@@ -1114,6 +1304,46 @@
       state.listingQuery = dom.listingSearch.value;
       renderListings();
     });
+
+    if (dom.bookingFilterButtons) {
+      dom.bookingFilterButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.bookingFilter = btn.dataset.adminBookingFilter || 'all';
+          renderBookingsAndVerifications();
+        });
+      });
+    }
+    if (dom.bookingSearch) {
+      dom.bookingSearch.addEventListener('input', () => {
+        state.bookingQuery = dom.bookingSearch.value;
+        renderBookingsAndVerifications();
+      });
+    }
+    if (dom.adminBookingIssuesList) {
+      dom.adminBookingIssuesList.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-issue-action][data-issue-id]');
+        if (!btn || !state.authUser) return;
+        const status = btn.dataset.issueAction;
+        const issueId = btn.dataset.issueId;
+        const note = window.prompt(`Optional admin note for marking issue as "${status}":`, '') ?? '';
+        btn.disabled = true;
+        try {
+          const res = await callRpc('admin_update_booking_issue', {
+            p_phone: state.authUser.phone,
+            p_session_token: state.authUser.sessionToken,
+            p_issue_id: issueId,
+            p_status: status,
+            p_admin_note: note.trim()
+          });
+          if (!res.ok) throw new Error(res.error || 'Could not update issue');
+          showToast(`Issue updated to ${status}.`, 'success');
+          await loadDashboard();
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || 'Could not update issue', 'error');
+        }
+      });
+    }
 
     if (dom.paymentFilterButtons) {
       dom.paymentFilterButtons.forEach((btn) => {

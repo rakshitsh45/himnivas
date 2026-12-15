@@ -64,7 +64,7 @@
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=19" />
   <link rel="stylesheet" href="./theme.css?v=12" />
 </head>
 <body>
@@ -152,11 +152,14 @@
           <button type="button" class="nav-tab active" data-tab="discover" aria-controls="tab-discover" aria-selected="true">
             Find a Stay
           </button>
+          <button type="button" class="nav-tab nav-tab-outline" data-tab="bookings" aria-controls="tab-bookings" aria-selected="false">
+            My Bookings <span id="nav-bookings-badge" class="nav-notif-badge hidden">0</span>
+          </button>
           <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard" aria-controls="tab-onboard" aria-selected="false">
             List your property
           </button>
           <button type="button" class="nav-tab nav-tab-outline" data-tab="dashboard" aria-controls="tab-dashboard" aria-selected="false">
-            My Properties
+            Owner Dashboard <span id="nav-owner-badge" class="nav-notif-badge hidden">0</span>
           </button>
         </nav>
 
@@ -175,8 +178,9 @@
 
       <div class="mobile-nav container" aria-label="Mobile Navigation">
         <button type="button" class="nav-tab active" data-tab="discover">Find a Stay</button>
+        <button type="button" class="nav-tab nav-tab-outline" data-tab="bookings">My Bookings</button>
         <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard">List property</button>
-        <button type="button" class="nav-tab nav-tab-outline" data-tab="dashboard">My Properties</button>
+        <button type="button" class="nav-tab nav-tab-outline" data-tab="dashboard">Dashboard</button>
       </div>
     </header>
 
@@ -968,16 +972,16 @@
         </form>
       </section>
 
-      <!-- ==================== TAB 3: OWNER DASHBOARD (MY PROPERTIES) ==================== -->
+      <!-- ==================== TAB 3: OWNER PROPERTY DASHBOARD ==================== -->
       <section id="tab-dashboard" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
         <div class="card section-intro-card owner-dash-header">
           <div class="owner-dash-top">
             <div>
-              <span class="tag-pill tag-indigo">Owner Dashboard · Multi-Property Management</span>
-              <h2>Your Listed Properties</h2>
-              <p>Manage multiple properties under one owner account, track status, update live beds/units, or resume saved drafts.</p>
+              <span class="tag-pill tag-indigo">HimNivas Owner Portal · Properties, Bookings &amp; Analytics</span>
+              <h2>Owner Property Dashboard</h2>
+              <p>Manage all your listed properties, booking requests, verification codes, enquiries, and performance analytics from one place.</p>
             </div>
-            <button type="button" id="btn-dash-add-new" class="btn btn-primary">+ List New Property</button>
+            <button type="button" id="btn-dash-add-new" class="btn btn-primary">+ Add New Property</button>
           </div>
           <div id="owner-profile-strip" class="owner-profile-strip hidden"></div>
         </div>
@@ -985,32 +989,219 @@
         <div id="dashboard-guest-notice" class="card guest-onboard-notice hidden" role="status">
           <div>
             <strong>Sign in to view your Owner Dashboard</strong>
-            <p>Verify your 10-digit Indian mobile number to manage listings, drafts, availability &amp; renewals.</p>
+            <p>Verify your 10-digit Indian mobile number to manage properties, booking requests, verification codes &amp; analytics.</p>
           </div>
           <button type="button" id="btn-dash-signin" class="btn btn-primary btn-sm nowrap-btn">Sign In with Mobile</button>
         </div>
 
-        <div id="owner-dashboard-content" class="hidden">
+        <div id="owner-dashboard-content" class="owner-dash-layout hidden">
+          <!-- Responsive Owner Sidebar Navigation -->
+          <aside class="owner-sidebar card" aria-label="Owner Dashboard Navigation">
+            <div class="owner-sidebar-head">
+              <strong>Owner Menu</strong>
+              <button type="button" id="btn-dash-refresh" class="btn btn-secondary btn-xs">Refresh</button>
+            </div>
+            <nav class="owner-sidebar-nav" id="owner-sidebar-nav">
+              <button type="button" class="owner-side-link active" data-owner-section="overview">
+                <span>Overview</span>
+              </button>
+              <button type="button" class="owner-side-link" data-owner-section="properties">
+                <span>My Properties</span>
+                <span class="side-count" id="side-count-properties">0</span>
+              </button>
+              <button type="button" class="owner-side-link owner-side-add" data-owner-section="add-property">
+                <span>+ Add Property</span>
+              </button>
+              <button type="button" class="owner-side-link" data-owner-section="bookings">
+                <span>Booking Requests</span>
+                <span class="side-count" id="side-count-bookings">0</span>
+              </button>
+              <button type="button" class="owner-side-link" data-owner-section="enquiries">
+                <span>Enquiries</span>
+                <span class="side-count" id="side-count-enquiries">0</span>
+              </button>
+              <button type="button" class="owner-side-link" data-owner-section="analytics">
+                <span>Analytics</span>
+              </button>
+              <button type="button" class="owner-side-link" data-owner-section="notifications">
+                <span>Notifications</span>
+                <span class="side-count side-count-alert hidden" id="side-count-notifications">0</span>
+              </button>
+              <button type="button" class="owner-side-link" data-owner-section="settings">
+                <span>Account Settings</span>
+              </button>
+            </nav>
+          </aside>
+
+          <!-- Owner Main Workspace -->
+          <div class="owner-dash-workspace">
+            <!-- SECTION: OVERVIEW -->
+            <div id="owner-sec-overview" class="owner-section active">
+              <div id="owner-overview-kpis" class="owner-kpi-grid" aria-label="Owner Overview Summary"></div>
+              <div class="card owner-subcard" style="margin-top:16px;">
+                <div class="owner-dash-toolbar" style="margin:0 0 12px;">
+                  <h3 class="admin-section-heading" style="margin:0;">Recent Booking Requests</h3>
+                  <button type="button" class="btn btn-secondary btn-sm" data-jump-owner-sec="bookings">Manage All Bookings</button>
+                </div>
+                <div id="owner-overview-recent-bookings" class="admin-cards-stack"></div>
+              </div>
+              <div id="owner-payments-section" class="hidden" style="margin-top:16px;">
+                <div class="owner-dash-toolbar" style="margin-bottom:10px;">
+                  <h3 class="admin-section-heading" style="margin:0;">Your Payment &amp; Renewal History</h3>
+                </div>
+                <div id="owner-payments-list" class="admin-cards-stack"></div>
+              </div>
+            </div>
+
+            <!-- SECTION: MY PROPERTIES -->
+            <div id="owner-sec-properties" class="owner-section hidden">
+              <div class="owner-dash-toolbar" style="margin-top:0;">
+                <div id="owner-dash-filters" class="pill-inline-group no-scrollbar" style="overflow-x:auto;max-width:100%;">
+                  <button type="button" class="filter-pill active" data-dash-filter="all">All</button>
+                  <button type="button" class="filter-pill" data-dash-filter="approved">Approved</button>
+                  <button type="button" class="filter-pill" data-dash-filter="pending">Pending Review</button>
+                  <button type="button" class="filter-pill" data-dash-filter="draft">Drafts</button>
+                  <button type="button" class="filter-pill" data-dash-filter="inactive">Inactive</button>
+                  <button type="button" class="filter-pill" data-dash-filter="rejected">Rejected</button>
+                </div>
+              </div>
+              <div id="owner-dash-list" class="owner-dash-grid"></div>
+            </div>
+
+            <!-- SECTION: BOOKING REQUESTS -->
+            <div id="owner-sec-bookings" class="owner-section hidden">
+              <div class="owner-dash-toolbar" style="margin-top:0;">
+                <div id="owner-booking-filters" class="pill-inline-group no-scrollbar" style="overflow-x:auto;max-width:100%;">
+                  <button type="button" class="filter-pill active" data-owner-booking-filter="all">All</button>
+                  <button type="button" class="filter-pill" data-owner-booking-filter="new">New Requests</button>
+                  <button type="button" class="filter-pill" data-owner-booking-filter="pending">Pending</button>
+                  <button type="button" class="filter-pill" data-owner-booking-filter="accepted">Accepted</button>
+                  <button type="button" class="filter-pill" data-owner-booking-filter="confirmed">Confirmed</button>
+                  <button type="button" class="filter-pill" data-owner-booking-filter="rejected">Rejected</button>
+                  <button type="button" class="filter-pill" data-owner-booking-filter="cancelled">Cancelled</button>
+                </div>
+                <input type="search" id="owner-booking-search" class="text-input admin-search-input" placeholder="Search Booking ID, customer, or property..." />
+              </div>
+              <div id="owner-bookings-list" class="admin-cards-stack"></div>
+            </div>
+
+            <!-- SECTION: ENQUIRIES -->
+            <div id="owner-sec-enquiries" class="owner-section hidden">
+              <div class="card owner-subcard">
+                <h3 class="admin-section-heading" style="margin-bottom:4px;">Call &amp; WhatsApp Enquiries</h3>
+                <p class="muted" style="font-size:0.84rem;margin-bottom:14px;">Tracked clicks when renters tap Call or WhatsApp on your properties (separate from tracked HimNivas booking requests).</p>
+                <div id="owner-enquiries-list" class="admin-cards-stack"></div>
+              </div>
+            </div>
+
+            <!-- SECTION: ANALYTICS -->
+            <div id="owner-sec-analytics" class="owner-section hidden">
+              <div id="owner-analytics-kpis" class="owner-kpi-grid"></div>
+              <div class="card owner-subcard" style="margin-top:16px;">
+                <h3 class="admin-section-heading" style="margin-bottom:4px;">Property-by-Property Performance</h3>
+                <p class="muted" style="font-size:0.84rem;margin-bottom:14px;">Distinguishes property views, unique visitors, contact clicks, booking requests, and verified confirmed bookings.</p>
+                <div id="owner-analytics-table-wrap"></div>
+              </div>
+            </div>
+
+            <!-- SECTION: NOTIFICATIONS -->
+            <div id="owner-sec-notifications" class="owner-section hidden">
+              <div class="card owner-subcard">
+                <div class="owner-dash-toolbar" style="margin:0 0 12px;">
+                  <h3 class="admin-section-heading" style="margin:0;">Owner Notifications</h3>
+                  <button type="button" id="btn-owner-mark-all-read" class="btn btn-secondary btn-sm">Mark All Read</button>
+                </div>
+                <div id="owner-notifications-list" class="admin-cards-stack"></div>
+              </div>
+            </div>
+
+            <!-- SECTION: ACCOUNT SETTINGS -->
+            <div id="owner-sec-settings" class="owner-section hidden">
+              <div class="card owner-subcard">
+                <h3 class="admin-section-heading" style="margin-bottom:4px;">Owner Account Settings</h3>
+                <p class="muted" style="font-size:0.84rem;margin-bottom:14px;">Keep your owner profile and contact details updated for renters and booking notifications.</p>
+                <form id="owner-settings-form" class="form-grid" novalidate>
+                  <div class="form-field">
+                    <label for="settings-owner-name" class="field-label">Owner / Caretaker Name *</label>
+                    <input type="text" id="settings-owner-name" class="text-input" required maxlength="60" />
+                  </div>
+                  <div class="form-field">
+                    <label for="settings-owner-type" class="field-label">Owner Type *</label>
+                    <select id="settings-owner-type" class="select-input">
+                      <option value="Individual">Individual Owner</option>
+                      <option value="Property Manager">Property Manager / Caretaker</option>
+                      <option value="Dealer">Dealer / Agent</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="settings-owner-mobile" class="field-label">Verified Login Mobile</label>
+                    <input type="text" id="settings-owner-mobile" class="text-input" readonly />
+                  </div>
+                  <div class="form-field">
+                    <label for="settings-owner-whatsapp" class="field-label">WhatsApp Number *</label>
+                    <input type="tel" id="settings-owner-whatsapp" class="text-input" maxlength="10" inputmode="numeric" required />
+                  </div>
+                  <div class="form-field form-field-full">
+                    <label for="settings-owner-email" class="field-label">Email Address</label>
+                    <input type="email" id="settings-owner-email" class="text-input" maxlength="120" placeholder="owner@example.com" />
+                  </div>
+                  <div class="form-field form-field-full">
+                    <div id="settings-form-error" class="form-error hidden" role="alert"></div>
+                    <button type="submit" id="btn-save-owner-settings" class="btn btn-primary btn-sm">Save Account Settings</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: USER DASHBOARD (MY BOOKINGS) ==================== -->
+      <section id="tab-bookings" class="tab-panel container tab-container-pad" role="tabpanel" hidden>
+        <div class="card section-intro-card owner-dash-header">
+          <div class="owner-dash-top">
+            <div>
+              <span class="tag-pill tag-indigo">Tracked HimNivas Bookings &amp; Verification Codes</span>
+              <h2>My Bookings</h2>
+              <p>Track your booking requests, view owner responses, get your 6-digit confirmation code upon acceptance, and see your complete booking timeline.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="btn-bookings-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+              <button type="button" id="btn-bookings-browse" class="btn btn-primary btn-sm">Browse Stays</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="bookings-guest-notice" class="card guest-onboard-notice hidden" role="status">
+          <div>
+            <strong>Sign in to view My Bookings</strong>
+            <p>Verify your 10-digit Indian mobile number to view your booking requests, timelines, and 6-digit confirmation codes.</p>
+          </div>
+          <button type="button" id="btn-bookings-signin" class="btn btn-primary btn-sm nowrap-btn">Sign In with Mobile</button>
+        </div>
+
+        <div id="user-bookings-content" class="hidden">
+          <div id="user-notifications-panel" class="card owner-subcard hidden" style="margin-bottom:16px;">
+            <div class="owner-dash-toolbar" style="margin:0 0 10px;">
+              <h3 class="admin-section-heading" style="margin:0;">Recent Updates <span id="user-notif-unread-pill" class="lead-pill hidden">0 new</span></h3>
+              <button type="button" id="btn-user-mark-all-read" class="btn btn-secondary btn-xs">Mark All Read</button>
+            </div>
+            <div id="user-notifications-list" class="admin-cards-stack"></div>
+          </div>
+
           <div class="owner-dash-toolbar">
-            <div id="owner-dash-filters" class="pill-inline-group no-scrollbar" style="overflow-x:auto;max-width:100%;">
-              <button type="button" class="filter-pill active" data-dash-filter="all">All</button>
-              <button type="button" class="filter-pill" data-dash-filter="approved">Approved</button>
-              <button type="button" class="filter-pill" data-dash-filter="pending">Pending Review</button>
-              <button type="button" class="filter-pill" data-dash-filter="draft">Drafts</button>
-              <button type="button" class="filter-pill" data-dash-filter="inactive">Inactive</button>
-              <button type="button" class="filter-pill" data-dash-filter="rejected">Rejected</button>
+            <div id="user-booking-filters" class="pill-inline-group no-scrollbar" style="overflow-x:auto;max-width:100%;">
+              <button type="button" class="filter-pill active" data-user-booking-filter="all">All</button>
+              <button type="button" class="filter-pill" data-user-booking-filter="active">Active</button>
+              <button type="button" class="filter-pill" data-user-booking-filter="accepted">Accepted (Code Ready)</button>
+              <button type="button" class="filter-pill" data-user-booking-filter="confirmed">Confirmed</button>
+              <button type="button" class="filter-pill" data-user-booking-filter="rejected">Rejected</button>
+              <button type="button" class="filter-pill" data-user-booking-filter="cancelled">Cancelled</button>
             </div>
-            <button type="button" id="btn-dash-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+            <input type="search" id="user-booking-search" class="text-input admin-search-input" placeholder="Search Booking ID or property..." />
           </div>
 
-          <div id="owner-dash-list" class="owner-dash-grid"></div>
-
-          <div id="owner-payments-section" class="hidden" style="margin-top:24px;">
-            <div class="owner-dash-toolbar" style="margin-bottom:10px;">
-              <h3 class="admin-section-heading" style="margin:0;">Your Payment &amp; Renewal History</h3>
-            </div>
-            <div id="owner-payments-list" class="admin-cards-stack"></div>
-          </div>
+          <div id="user-bookings-list" class="admin-cards-stack"></div>
         </div>
       </section>
     </main>
@@ -1300,12 +1491,204 @@
     </div>
   </div>
 
+  <!-- ==================== BOOKING REQUEST MODAL ==================== -->
+  <div id="booking-request-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Book Through HimNivas">
+    <div class="card modal-card property-detail-modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="tag-pill tag-indigo" style="margin-bottom:6px;display:inline-flex;">Official HimNivas Tracked Booking</span>
+          <h3 id="booking-modal-title">Book Through HimNivas</h3>
+          <p id="booking-modal-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-booking-modal" class="lightbox-close modal-close-inline" aria-label="Close booking form">&times;</button>
+      </div>
+
+      <div id="booking-form-wrap">
+        <div id="booking-property-summary" class="booking-prop-summary"></div>
+
+        <form id="booking-request-form" class="modal-form" novalidate>
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="booking-prop-name" class="field-label">Property Name</label>
+              <input type="text" id="booking-prop-name" class="text-input" readonly />
+            </div>
+            <div class="form-field">
+              <label for="booking-prop-id" class="field-label">Property ID</label>
+              <input type="text" id="booking-prop-id" class="text-input" readonly />
+            </div>
+            <div class="form-field">
+              <label for="booking-guest-name" class="field-label">Your Full Name *</label>
+              <input type="text" id="booking-guest-name" class="text-input" required maxlength="80" placeholder="Enter your full name" />
+            </div>
+            <div class="form-field">
+              <label for="booking-guest-mobile" class="field-label">Mobile Number *</label>
+              <div class="phone-input-wrap">
+                <span class="phone-prefix">+91</span>
+                <input type="tel" id="booking-guest-mobile" class="text-input phone-input" required maxlength="10" inputmode="numeric" placeholder="10-digit mobile" />
+              </div>
+            </div>
+            <div class="form-field form-field-full">
+              <label for="booking-guest-email" class="field-label">Email Address *</label>
+              <input type="email" id="booking-guest-email" class="text-input" required maxlength="120" placeholder="you@example.com" />
+            </div>
+            <div class="form-field">
+              <label for="booking-checkin-date" class="field-label">Check-in Date *</label>
+              <input type="date" id="booking-checkin-date" class="text-input" required />
+            </div>
+            <div class="form-field">
+              <label for="booking-duration" class="field-label">Expected Duration of Stay *</label>
+              <select id="booking-duration" class="select-input" required>
+                <option value="1 Night">1 Night</option>
+                <option value="2-3 Days">2-3 Days</option>
+                <option value="1 Week">1 Week</option>
+                <option value="2 Weeks">2 Weeks</option>
+                <option value="1 Month" selected>1 Month</option>
+                <option value="3 Months">3 Months</option>
+                <option value="6 Months">6 Months</option>
+                <option value="11 Months">11 Months</option>
+                <option value="12+ Months">12+ Months</option>
+                <option value="Custom">Custom Duration</option>
+              </select>
+            </div>
+            <div class="form-field form-field-full hidden" id="booking-custom-duration-wrap">
+              <label for="booking-custom-duration" class="field-label">Specify Duration *</label>
+              <input type="text" id="booking-custom-duration" class="text-input" maxlength="60" placeholder="e.g. 4 Months or 5 Nights" />
+            </div>
+            <div class="form-field">
+              <label for="booking-rooms-count" class="field-label">Number of Rooms / Beds Required *</label>
+              <input type="number" id="booking-rooms-count" class="text-input" min="1" max="50" step="1" value="1" required />
+              <small id="booking-rooms-hint" class="field-help"></small>
+            </div>
+            <div class="form-field">
+              <label for="booking-guests-count" class="field-label">Number of Guests *</label>
+              <input type="number" id="booking-guests-count" class="text-input" min="1" max="50" step="1" value="1" required />
+            </div>
+            <div class="form-field form-field-full">
+              <label for="booking-requirements" class="field-label">Additional Requirements <span class="label-hint">(Optional)</span></label>
+              <textarea id="booking-requirements" class="text-input textarea-input" rows="3" maxlength="500" placeholder="e.g. Need parking, quiet study room, early check-in, veg mess..."></textarea>
+            </div>
+          </div>
+
+          <div id="booking-form-error" class="form-error hidden" role="alert"></div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-booking-modal" class="btn btn-secondary">Cancel</button>
+            <button type="submit" id="btn-submit-booking" class="btn btn-primary">Submit Booking Request</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="booking-confirmation-view" class="booking-confirm-box hidden">
+        <div class="booking-confirm-icon" aria-hidden="true">&#10003;</div>
+        <h3>Booking Request Submitted</h3>
+        <p class="booking-confirm-msg">Your booking request has been successfully submitted to the property owner.</p>
+        <div class="booking-id-showcase">
+          <span>Unique Booking ID</span>
+          <strong id="confirm-booking-code">HN-2026-000001</strong>
+          <button type="button" id="btn-copy-booking-id" class="btn btn-secondary btn-xs">Copy ID</button>
+        </div>
+        <div id="confirm-booking-summary" class="review-section-card" style="width:100%;text-align:left;"></div>
+        <div class="modal-actions" style="width:100%;justify-content:center;">
+          <button type="button" id="btn-confirm-go-bookings" class="btn btn-primary">View in My Bookings</button>
+          <button type="button" id="btn-confirm-close" class="btn btn-secondary">Back to Stays</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOMER BOOKING DETAIL MODAL ==================== -->
+  <div id="booking-detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Booking details">
+    <div class="card modal-card property-detail-modal-card">
+      <div class="modal-head">
+        <div>
+          <span id="bdetail-status-badge" class="admin-status-badge"></span>
+          <h3 id="bdetail-title" style="margin-top:6px;">Booking Details</h3>
+          <p id="bdetail-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-bdetail-modal" class="lightbox-close modal-close-inline" aria-label="Close booking details">&times;</button>
+      </div>
+      <div id="bdetail-body" class="review-summary-stack"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOMER CANCEL BOOKING MODAL ==================== -->
+  <div id="booking-cancel-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Cancel booking request">
+    <div class="card modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Cancel Booking Request</h3>
+          <p id="bcancel-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-bcancel-modal" class="lightbox-close modal-close-inline" aria-label="Close cancel modal">&times;</button>
+      </div>
+      <form id="booking-cancel-form" class="modal-form" novalidate>
+        <div class="form-field">
+          <label for="bcancel-reason" class="field-label">Reason for Cancellation <span class="label-hint">(Optional)</span></label>
+          <textarea id="bcancel-reason" class="text-input textarea-input" rows="3" maxlength="300" placeholder="e.g. Plans changed / booked another stay..."></textarea>
+        </div>
+        <div id="bcancel-error" class="form-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-bcancel" class="btn btn-secondary">Keep Booking</button>
+          <button type="submit" id="btn-confirm-bcancel" class="btn btn-danger-outline">Confirm Cancellation</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOMER REPORT BOOKING ISSUE MODAL ==================== -->
+  <div id="booking-issue-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Report a booking issue">
+    <div class="card modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Report Booking Issue</h3>
+          <p id="bissue-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-bissue-modal" class="lightbox-close modal-close-inline" aria-label="Close issue modal">&times;</button>
+      </div>
+      <form id="booking-issue-form" class="modal-form" novalidate>
+        <div class="form-field">
+          <label for="bissue-reason" class="field-label">Issue Type *</label>
+          <select id="bissue-reason" class="select-input" required>
+            <option value="Owner Not Responding">Owner Not Responding</option>
+            <option value="Verification Code Problem">Confirmation Code / Verification Problem</option>
+            <option value="Price or Terms Mismatch">Price or Terms Changed by Owner</option>
+            <option value="Property Unavailable on Arrival">Property / Room Unavailable</option>
+            <option value="Other Booking Issue">Other Booking Issue</option>
+          </select>
+        </div>
+        <div class="form-field" style="margin-top:10px;">
+          <label for="bissue-details" class="field-label">Describe the Issue *</label>
+          <textarea id="bissue-details" class="text-input textarea-input" rows="3" maxlength="500" required placeholder="Share details so HimNivas team can assist and investigate..."></textarea>
+        </div>
+        <div id="bissue-error" class="form-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-bissue" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-submit-bissue" class="btn btn-primary">Submit Issue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== OWNER BOOKING MANAGEMENT & VERIFICATION MODAL ==================== -->
+  <div id="owner-booking-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Manage booking request">
+    <div class="card modal-card property-detail-modal-card">
+      <div class="modal-head">
+        <div>
+          <span id="obm-status-badge" class="admin-status-badge"></span>
+          <h3 id="obm-title" style="margin-top:6px;">Manage Booking Request</h3>
+          <p id="obm-subtitle" class="muted"></p>
+        </div>
+        <button type="button" id="btn-close-obm-modal" class="lightbox-close modal-close-inline" aria-label="Close booking management">&times;</button>
+      </div>
+      <div id="obm-body" class="review-summary-stack"></div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js" crossorigin=""></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=21"></script>
+  <script src="./app.js?v=22"></script>
 </body>
 </html>

@@ -86,6 +86,8 @@
 
         <nav class="main-nav" aria-label="Admin Tabs">
           <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="bookings">Bookings &amp; Verifications</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="issues">Reported Issues</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments &amp; Coupons</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Renters</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
@@ -103,9 +105,11 @@
 
       <div class="mobile-nav container" aria-label="Mobile Admin Tabs">
         <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="bookings">Bookings</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="issues">Issues</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments</button>
-        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Renters</button>
-        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Users</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Pins</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Leads</button>
       </div>
     </header>
@@ -179,6 +183,11 @@
           <strong id="kpi-revenue" class="admin-kpi-value">₹0</strong>
           <small id="kpi-revenue-sub" class="admin-kpi-sub">0 pending UPI · 0/25 coupon used</small>
         </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-label">Tracked Bookings</span>
+          <strong id="kpi-bookings" class="admin-kpi-value">0</strong>
+          <small id="kpi-bookings-sub" class="admin-kpi-sub">0 confirmed · 0 accepted · 0 open issues</small>
+        </div>
       </section>
 
       <!-- TAB: LISTINGS -->
@@ -198,6 +207,42 @@
           <input type="search" id="admin-listing-search" class="text-input admin-search-input" placeholder="Search ID, title, area, owner name or phone..." />
         </div>
         <div id="admin-listings-list" class="admin-cards-stack"></div>
+      </section>
+
+      <!-- TAB: BOOKINGS & VERIFICATIONS -->
+      <section id="admin-tab-bookings" class="admin-tab-panel hidden">
+        <div class="admin-toolbar">
+          <div class="admin-filter-pills" id="admin-booking-filters">
+            <button type="button" class="filter-chip active" data-admin-booking-filter="all">All</button>
+            <button type="button" class="filter-chip" data-admin-booking-filter="Request Submitted">New Requests</button>
+            <button type="button" class="filter-chip" data-admin-booking-filter="Pending Owner Approval">Pending Info</button>
+            <button type="button" class="filter-chip" data-admin-booking-filter="Visit Scheduled">Visit Scheduled</button>
+            <button type="button" class="filter-chip" data-admin-booking-filter="Accepted">Accepted</button>
+            <button type="button" class="filter-chip" data-admin-booking-filter="Booking Confirmed">Confirmed</button>
+            <button type="button" class="filter-chip" data-admin-booking-filter="Rejected">Rejected</button>
+            <button type="button" class="filter-chip" data-admin-booking-filter="Cancelled">Cancelled</button>
+          </div>
+          <input type="search" id="admin-booking-search" class="text-input admin-search-input" placeholder="Search Booking ID, property, owner or customer..." />
+        </div>
+        <div id="admin-bookings-list" class="admin-cards-stack"></div>
+
+        <div style="margin-top:24px;">
+          <h2 class="admin-section-heading" style="margin-bottom:10px;">Booking Verification History</h2>
+          <div id="admin-verifications-list" class="admin-cards-stack"></div>
+        </div>
+      </section>
+
+      <!-- TAB: REPORTED ISSUES -->
+      <section id="admin-tab-issues" class="admin-tab-panel hidden">
+        <div class="admin-toolbar">
+          <h2 class="admin-section-heading">Booking Issues Reported by Customers</h2>
+        </div>
+        <div id="admin-booking-issues-list" class="admin-cards-stack"></div>
+
+        <div class="admin-toolbar" style="margin-top:24px;">
+          <h2 class="admin-section-heading">Property Listing Reports</h2>
+        </div>
+        <div id="admin-listing-reports-list" class="admin-cards-stack"></div>
       </section>
 
       <!-- TAB: PAYMENTS & COUPONS -->
@@ -444,6 +489,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=8"></script>
+  <script src="./admin.js?v=9"></script>
 </body>
 </html>

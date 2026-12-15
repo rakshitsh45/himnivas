@@ -1820,3 +1820,158 @@ end;
 $$;
 
 revoke all on function public.expire_overdue_listings() from public, anon, authenticated;
+
+
+-- ============================================================================
+-- Booking Management System, Property Views Analytics & Notifications
+-- ============================================================================
+
+alter table public.platform_settings
+  add column if not exists booking_code_expiry_hours integer not null default 72;
+
+alter table public.listings
+  add column if not exists views_count integer not null default 0;
+
+create table if not exists public.property_views (
+  id bigint generated always as identity primary key,
+  listing_id text not null references public.listings(id) on delete cascade,
+  visitor_id text not null,
+  viewer_phone text not null default '',
+  source text not null default 'detail_modal',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_property_views_listing_created
+  on public.property_views (listing_id, created_at desc);
+create index if not exists idx_property_views_listing_visitor
+  on public.property_views (listing_id, visitor_id, created_at desc);
+
+alter table public.property_views enable row level security;
+
+create sequence if not exists public.booking_code_seq start 1;
+
+alter table public.bookings drop constraint if exists bookings_booking_status_check;
+
+alter table public.bookings
+  add column if not exists booking_code text,
+  add column if not exists user_phone text references public.users(phone) on delete cascade,
+  add column if not exists owner_id uuid references public.owners(id) on delete set null,
+  add column if not exists owner_phone text not null default '',
+  add column if not exists property_code text not null default '',
+  add column if not exists guest_name text not null default '',
+  add column if not exists guest_mobile text not null default '',
+  add column if not exists guest_email text not null default '',
+  add column if not exists duration_of_stay text not null default '1 Month',
+  add column if not exists guests_count integer not null default 1,
+  add column if not exists additional_requirements text not null default '',
+  add column if not exists owner_note text not null default '',
+  add column if not exists visit_scheduled_at timestamptz,
+  add column if not exists rejection_reason text not null default '',
+  add column if not exists cancellation_reason text not null default '',
+  add column if not exists cancelled_by text not null default '',
+  add column if not exists accepted_at timestamptz,
+  add column if not exists confirmed_at timestamptz;
+
+alter table public.bookings
+  alter column booking_status set default 'Request Submitted';
+
+alter table public.bookings
+  add constraint bookings_booking_status_check
+  check (booking_status in (
+    'Request Submitted',
+    'Pending Owner Approval',
+    'Accepted',
+    'Rejected',
+    'Visit Scheduled',
+    'Booking Confirmed',
+    'Cancelled'
+  ));
+
+create unique index if not exists idx_bookings_booking_code
+  on public.bookings (booking_code) where booking_code is not null;
+create index if not exists idx_bookings_user_phone_created
+  on public.bookings (user_phone, created_at desc);
+create index if not exists idx_bookings_owner_phone_created
+  on public.bookings (owner_phone, created_at desc);
+create index if not exists idx_bookings_owner_id_created
+  on public.bookings (owner_id, created_at desc);
+create index if not exists idx_bookings_status
+  on public.bookings (booking_status);
+
+create table if not exists public.booking_verification_records (
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid unique not null references public.bookings(id) on delete cascade,
+  booking_code text not null,
+  code_salt text not null,
+  code_hash text not null,
+  user_visible_code text not null default '',
+  attempts integer not null default 0,
+  max_attempts integer not null default 5,
+  is_verified boolean not null default false,
+  verified_at timestamptz,
+  verified_by_phone text not null default '',
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_booking_verif_booking_id
+  on public.booking_verification_records (booking_id);
+
+alter table public.booking_verification_records enable row level security;
+
+create table if not exists public.booking_activity_logs (
+  id bigint generated always as identity primary key,
+  booking_id uuid not null references public.bookings(id) on delete cascade,
+  booking_code text not null,
+  actor_phone text not null,
+  actor_role text not null check (actor_role in ('user', 'owner', 'admin', 'system')),
+  action text not null,
+  from_status text not null default '',
+  to_status text not null default '',
+  note text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_booking_activity_booking_created
+  on public.booking_activity_logs (booking_id, created_at asc);
+
+alter table public.booking_activity_logs enable row level security;
+
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  recipient_phone text not null references public.users(phone) on delete cascade,
+  role_scope text not null default 'user' check (role_scope in ('user', 'owner', 'admin')),
+  type text not null,
+  title text not null,
+  message text not null,
+  booking_id uuid references public.bookings(id) on delete cascade,
+  listing_id text references public.listings(id) on delete cascade,
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_notifications_recipient_created
+  on public.notifications (recipient_phone, is_read, created_at desc);
+
+alter table public.notifications enable row level security;
+
+create table if not exists public.booking_issues (
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid not null references public.bookings(id) on delete cascade,
+  booking_code text not null,
+  listing_id text not null references public.listings(id) on delete cascade,
+  reporter_phone text not null references public.users(phone) on delete cascade,
+  reason text not null,
+  details text not null default '',
+  issue_status text not null default 'open' check (issue_status in ('open', 'investigating', 'resolved')),
+  admin_note text not null default '',
+  resolved_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_booking_issues_booking_id on public.booking_issues (booking_id);
+create index if not exists idx_booking_issues_status on public.booking_issues (issue_status, created_at desc);
+
+alter table public.booking_issues enable row level security;

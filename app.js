@@ -15,7 +15,9 @@
     AUTH_USER: 'himnivas_auth_user_v1',
     FAVORITES: 'himnivas_favorites_v1',
     PROPERTY_DRAFT: 'himnivas_property_draft_v1',
-    PENDING_CATEGORY: 'himnivas_pending_listing_category_v1'
+    PENDING_CATEGORY: 'himnivas_pending_listing_category_v1',
+    PENDING_BOOKING_ID: 'himnivas_pending_booking_id_v1',
+    VISITOR_ID: 'himnivas_visitor_id_v1'
   };
 
   const PHOTO_CATEGORIES = [
@@ -917,6 +919,135 @@
       }
     },
 
+    getVisitorId() {
+      try {
+        let vid = localStorage.getItem(STORAGE_KEYS.VISITOR_ID);
+        if (!vid) {
+          vid = typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `v-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+          localStorage.setItem(STORAGE_KEYS.VISITOR_ID, vid);
+        }
+        return vid;
+      } catch {
+        return `v-${Date.now()}`;
+      }
+    },
+
+    async callAuthedRpc(fnName, args = {}) {
+      const cloud = this.getCloudConfig();
+      const user = this.getAuthUser();
+      if (!cloud.configured) return { ok: false, error: 'Cloud backend unavailable.' };
+      if (!user || user.phone === 'guest' || !user.sessionToken) {
+        return { ok: false, error: 'Please sign in with your verified mobile number.' };
+      }
+      try {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/${fnName}`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({
+            p_phone: user.phone,
+            p_session_token: user.sessionToken,
+            ...args
+          })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { ok: false, error: out.message || out.error || `Request failed (${fnName}).` };
+        }
+        return out;
+      } catch {
+        return { ok: false, error: 'Network error connecting to HimNivas.' };
+      }
+    },
+
+    async recordPropertyView(listingId, source = 'detail_modal') {
+      const cloud = this.getCloudConfig();
+      if (!cloud.configured || !listingId) return;
+      const user = this.getAuthUser();
+      const viewerPhone = user && user.phone !== 'guest' ? user.phone : '';
+      try {
+        await fetch(`${cloud.url}/rest/v1/rpc/record_property_view`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          keepalive: true,
+          body: JSON.stringify({
+            p_listing_id: listingId,
+            p_visitor_id: this.getVisitorId(),
+            p_viewer_phone: viewerPhone,
+            p_source: source
+          })
+        });
+      } catch {
+        // Non-blocking analytics
+      }
+    },
+
+    async createBookingRequest(payload) {
+      return this.callAuthedRpc('create_booking_request', {
+        p_listing_id: payload.listingId,
+        p_guest_name: payload.guestName,
+        p_guest_mobile: payload.guestMobile,
+        p_guest_email: payload.guestEmail,
+        p_check_in_date: payload.checkInDate,
+        p_duration_of_stay: payload.durationOfStay,
+        p_rooms_required: payload.roomsRequired,
+        p_guests_count: payload.guestsCount,
+        p_additional_requirements: payload.additionalRequirements || ''
+      });
+    },
+
+    async fetchMyBookings() {
+      return this.callAuthedRpc('user_get_my_bookings');
+    },
+
+    async cancelMyBooking(bookingId, reason = '') {
+      return this.callAuthedRpc('user_cancel_booking', {
+        p_booking_id: bookingId,
+        p_reason: reason || ''
+      });
+    },
+
+    async reportBookingIssue(bookingId, reason, details = '') {
+      return this.callAuthedRpc('user_report_booking_issue', {
+        p_booking_id: bookingId,
+        p_reason: reason,
+        p_details: details || ''
+      });
+    },
+
+    async ownerBookingAction(bookingId, action, note = '', visitAt = null) {
+      return this.callAuthedRpc('owner_booking_action', {
+        p_booking_id: bookingId,
+        p_action: action,
+        p_note: note || '',
+        p_visit_at: visitAt || null
+      });
+    },
+
+    async ownerVerifyBookingCode(bookingId, code) {
+      return this.callAuthedRpc('owner_verify_booking_code', {
+        p_booking_id: bookingId,
+        p_code: code
+      });
+    },
+
+    async ownerUpdateProfile({ ownerName, whatsappNumber, email, ownerType }) {
+      return this.callAuthedRpc('owner_update_profile', {
+        p_owner_name: ownerName,
+        p_whatsapp_number: whatsappNumber,
+        p_email: email || '',
+        p_owner_type: ownerType || 'Individual'
+      });
+    },
+
+    async markNotificationsRead(notificationId = null, roleScope = null) {
+      return this.callAuthedRpc('mark_notifications_read', {
+        p_notification_id: notificationId,
+        p_role_scope: roleScope
+      });
+    },
+
     getFavorites() {
       try {
         const raw = localStorage.getItem(STORAGE_KEYS.FAVORITES);
@@ -1138,11 +1269,31 @@
     ownerDashboard: {
       loaded: false,
       loading: false,
+      section: 'overview',
       owner: null,
+      stats: {},
       listings: [],
+      bookings: [],
+      enquiries: [],
+      notifications: [],
       payments: [],
-      filter: 'all'
+      filter: 'all',
+      bookingFilter: 'all',
+      bookingQuery: ''
     },
+    userBookings: {
+      loaded: false,
+      bookings: [],
+      notifications: [],
+      unreadCount: 0,
+      filter: 'all',
+      query: ''
+    },
+    pendingBookingListingId: null,
+    bookingModalListingId: null,
+    cancellingBookingId: null,
+    issuingBookingId: null,
+    activeOwnerBookingId: null,
     favorites: DataService.getFavorites(),
     lightbox: { photos: [], title: '', index: 0 },
     mapInstance: null,
@@ -1211,9 +1362,12 @@
     dom.navTabs = document.querySelectorAll('.nav-tab');
     dom.tabPanels = {
       discover: document.getElementById('tab-discover'),
+      bookings: document.getElementById('tab-bookings'),
       onboard: document.getElementById('tab-onboard'),
       dashboard: document.getElementById('tab-dashboard')
     };
+    dom.navBookingsBadge = document.getElementById('nav-bookings-badge');
+    dom.navOwnerBadge = document.getElementById('nav-owner-badge');
 
     dom.citySearchInput = document.getElementById('city-search-input');
     dom.poiAutocomplete = document.getElementById('poi-autocomplete');
@@ -1366,6 +1520,105 @@
     dom.ownerDashList = document.getElementById('owner-dash-list');
     dom.ownerPaymentsSection = document.getElementById('owner-payments-section');
     dom.ownerPaymentsList = document.getElementById('owner-payments-list');
+    dom.ownerSidebarNav = document.getElementById('owner-sidebar-nav');
+    dom.ownerOverviewKpis = document.getElementById('owner-overview-kpis');
+    dom.ownerOverviewRecentBookings = document.getElementById('owner-overview-recent-bookings');
+    dom.ownerBookingFilters = document.getElementById('owner-booking-filters');
+    dom.ownerBookingSearch = document.getElementById('owner-booking-search');
+    dom.ownerBookingsList = document.getElementById('owner-bookings-list');
+    dom.ownerEnquiriesList = document.getElementById('owner-enquiries-list');
+    dom.ownerAnalyticsKpis = document.getElementById('owner-analytics-kpis');
+    dom.ownerAnalyticsTableWrap = document.getElementById('owner-analytics-table-wrap');
+    dom.ownerNotificationsList = document.getElementById('owner-notifications-list');
+    dom.btnOwnerMarkAllRead = document.getElementById('btn-owner-mark-all-read');
+    dom.ownerSettingsForm = document.getElementById('owner-settings-form');
+    dom.settingsOwnerName = document.getElementById('settings-owner-name');
+    dom.settingsOwnerType = document.getElementById('settings-owner-type');
+    dom.settingsOwnerMobile = document.getElementById('settings-owner-mobile');
+    dom.settingsOwnerWhatsapp = document.getElementById('settings-owner-whatsapp');
+    dom.settingsOwnerEmail = document.getElementById('settings-owner-email');
+    dom.settingsFormError = document.getElementById('settings-form-error');
+    dom.btnSaveOwnerSettings = document.getElementById('btn-save-owner-settings');
+    dom.sideCountProperties = document.getElementById('side-count-properties');
+    dom.sideCountBookings = document.getElementById('side-count-bookings');
+    dom.sideCountEnquiries = document.getElementById('side-count-enquiries');
+    dom.sideCountNotifications = document.getElementById('side-count-notifications');
+
+    dom.bookingsGuestNotice = document.getElementById('bookings-guest-notice');
+    dom.btnBookingsSignin = document.getElementById('btn-bookings-signin');
+    dom.btnBookingsRefresh = document.getElementById('btn-bookings-refresh');
+    dom.btnBookingsBrowse = document.getElementById('btn-bookings-browse');
+    dom.userBookingsContent = document.getElementById('user-bookings-content');
+    dom.userNotificationsPanel = document.getElementById('user-notifications-panel');
+    dom.userNotifUnreadPill = document.getElementById('user-notif-unread-pill');
+    dom.btnUserMarkAllRead = document.getElementById('btn-user-mark-all-read');
+    dom.userNotificationsList = document.getElementById('user-notifications-list');
+    dom.userBookingFilters = document.getElementById('user-booking-filters');
+    dom.userBookingSearch = document.getElementById('user-booking-search');
+    dom.userBookingsList = document.getElementById('user-bookings-list');
+
+    dom.bookingRequestModal = document.getElementById('booking-request-modal');
+    dom.bookingModalTitle = document.getElementById('booking-modal-title');
+    dom.bookingModalSubtitle = document.getElementById('booking-modal-subtitle');
+    dom.btnCloseBookingModal = document.getElementById('btn-close-booking-modal');
+    dom.bookingFormWrap = document.getElementById('booking-form-wrap');
+    dom.bookingPropertySummary = document.getElementById('booking-property-summary');
+    dom.bookingRequestForm = document.getElementById('booking-request-form');
+    dom.bookingPropName = document.getElementById('booking-prop-name');
+    dom.bookingPropId = document.getElementById('booking-prop-id');
+    dom.bookingGuestName = document.getElementById('booking-guest-name');
+    dom.bookingGuestMobile = document.getElementById('booking-guest-mobile');
+    dom.bookingGuestEmail = document.getElementById('booking-guest-email');
+    dom.bookingCheckinDate = document.getElementById('booking-checkin-date');
+    dom.bookingDuration = document.getElementById('booking-duration');
+    dom.bookingCustomDurationWrap = document.getElementById('booking-custom-duration-wrap');
+    dom.bookingCustomDuration = document.getElementById('booking-custom-duration');
+    dom.bookingRoomsCount = document.getElementById('booking-rooms-count');
+    dom.bookingRoomsHint = document.getElementById('booking-rooms-hint');
+    dom.bookingGuestsCount = document.getElementById('booking-guests-count');
+    dom.bookingRequirements = document.getElementById('booking-requirements');
+    dom.bookingFormError = document.getElementById('booking-form-error');
+    dom.btnCancelBookingModal = document.getElementById('btn-cancel-booking-modal');
+    dom.btnSubmitBooking = document.getElementById('btn-submit-booking');
+    dom.bookingConfirmationView = document.getElementById('booking-confirmation-view');
+    dom.confirmBookingCode = document.getElementById('confirm-booking-code');
+    dom.btnCopyBookingId = document.getElementById('btn-copy-booking-id');
+    dom.confirmBookingSummary = document.getElementById('confirm-booking-summary');
+    dom.btnConfirmGoBookings = document.getElementById('btn-confirm-go-bookings');
+    dom.btnConfirmClose = document.getElementById('btn-confirm-close');
+
+    dom.bookingDetailModal = document.getElementById('booking-detail-modal');
+    dom.bdetailStatusBadge = document.getElementById('bdetail-status-badge');
+    dom.bdetailTitle = document.getElementById('bdetail-title');
+    dom.bdetailSubtitle = document.getElementById('bdetail-subtitle');
+    dom.bdetailBody = document.getElementById('bdetail-body');
+    dom.btnCloseBdetailModal = document.getElementById('btn-close-bdetail-modal');
+
+    dom.bookingCancelModal = document.getElementById('booking-cancel-modal');
+    dom.bcancelSubtitle = document.getElementById('bcancel-subtitle');
+    dom.bookingCancelForm = document.getElementById('booking-cancel-form');
+    dom.bcancelReason = document.getElementById('bcancel-reason');
+    dom.bcancelError = document.getElementById('bcancel-error');
+    dom.btnCloseBcancelModal = document.getElementById('btn-close-bcancel-modal');
+    dom.btnCancelBcancel = document.getElementById('btn-cancel-bcancel');
+    dom.btnConfirmBcancel = document.getElementById('btn-confirm-bcancel');
+
+    dom.bookingIssueModal = document.getElementById('booking-issue-modal');
+    dom.bissueSubtitle = document.getElementById('bissue-subtitle');
+    dom.bookingIssueForm = document.getElementById('booking-issue-form');
+    dom.bissueReason = document.getElementById('bissue-reason');
+    dom.bissueDetails = document.getElementById('bissue-details');
+    dom.bissueError = document.getElementById('bissue-error');
+    dom.btnCloseBissueModal = document.getElementById('btn-close-bissue-modal');
+    dom.btnCancelBissue = document.getElementById('btn-cancel-bissue');
+    dom.btnSubmitBissue = document.getElementById('btn-submit-bissue');
+
+    dom.ownerBookingModal = document.getElementById('owner-booking-modal');
+    dom.obmStatusBadge = document.getElementById('obm-status-badge');
+    dom.obmTitle = document.getElementById('obm-title');
+    dom.obmSubtitle = document.getElementById('obm-subtitle');
+    dom.obmBody = document.getElementById('obm-body');
+    dom.btnCloseObmModal = document.getElementById('btn-close-obm-modal');
 
     dom.ownerPaymentModal = document.getElementById('owner-payment-modal');
     dom.paymentModalSubtitle = document.getElementById('payment-modal-subtitle');
@@ -1512,12 +1765,86 @@
     }
   }
 
+  function getPendingBookingId() {
+    if (appState.pendingBookingListingId) return appState.pendingBookingListingId;
+    try {
+      const saved = sessionStorage.getItem(STORAGE_KEYS.PENDING_BOOKING_ID);
+      if (saved) {
+        appState.pendingBookingListingId = saved;
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return null;
+  }
+
+  function setPendingBookingId(listingId) {
+    if (!listingId) return;
+    appState.pendingBookingListingId = listingId;
+    try {
+      sessionStorage.setItem(STORAGE_KEYS.PENDING_BOOKING_ID, listingId);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function clearPendingBookingId() {
+    appState.pendingBookingListingId = null;
+    try {
+      sessionStorage.removeItem(STORAGE_KEYS.PENDING_BOOKING_ID);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function getBookingStatusMeta(status) {
+    const map = {
+      'Request Submitted': { cls: 'bstatus-submitted', label: 'Request Submitted' },
+      'Pending Owner Approval': { cls: 'bstatus-pending', label: 'Pending Owner Approval' },
+      'Visit Scheduled': { cls: 'bstatus-visit', label: 'Visit Scheduled' },
+      'Accepted': { cls: 'bstatus-accepted', label: 'Accepted' },
+      'Booking Confirmed': { cls: 'bstatus-confirmed', label: 'Booking Confirmed' },
+      'Rejected': { cls: 'bstatus-rejected', label: 'Rejected' },
+      'Cancelled': { cls: 'bstatus-cancelled', label: 'Cancelled' }
+    };
+    return map[status] || { cls: 'bstatus-submitted', label: status || 'Request Submitted' };
+  }
+
+  function formatBookingDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function formatBookingDateTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderBookingTimelineHtml(timeline) {
+    if (!Array.isArray(timeline) || !timeline.length) {
+      return '<p class="muted" style="font-size:0.82rem;">No timeline events yet.</p>';
+    }
+    return `<div class="booking-timeline">${timeline.map((ev) => `
+      <div class="booking-timeline-item">
+        <div class="booking-timeline-title">${escapeHtml(ev.action)}</div>
+        <div class="booking-timeline-meta">${escapeHtml(formatBookingDateTime(ev.createdAt))} · ${escapeHtml((ev.actorRole || 'system').toUpperCase())}</div>
+        ${ev.note ? `<div class="booking-timeline-note">${escapeHtml(ev.note)}</div>` : ''}
+      </div>
+    `).join('')}</div>`;
+  }
+
   function syncBrowserUrlForTab() {
     if (!window.history || typeof window.history.replaceState !== 'function') return;
     try {
       const params = new URLSearchParams(window.location.search);
       if (appState.activeTab === 'onboard') {
         params.delete('pg');
+        params.delete('book');
         params.set('tab', 'onboard');
         if (isOwnerAuthenticated() && appState.selectedCategory && PROPERTY_CATEGORIES[appState.selectedCategory]) {
           params.set('category', appState.selectedCategory);
@@ -1528,9 +1855,16 @@
         }
       } else if (appState.activeTab === 'dashboard') {
         params.delete('pg');
+        params.delete('book');
         params.delete('category');
         params.delete('step');
         params.set('tab', 'dashboard');
+      } else if (appState.activeTab === 'bookings') {
+        params.delete('pg');
+        params.delete('book');
+        params.delete('category');
+        params.delete('step');
+        params.set('tab', 'bookings');
       } else {
         params.delete('tab');
         params.delete('category');
@@ -1639,6 +1973,9 @@
     }
     if (tabName === 'dashboard') {
       loadAndRenderOwnerDashboard();
+    }
+    if (tabName === 'bookings') {
+      loadAndRenderUserBookings();
     }
     syncBrowserUrlForTab();
   }
@@ -2184,7 +2521,11 @@
               </div>
 
               <div class="pg-card-footer">
-                <div class="contact-revealed-box">
+                <div class="pg-dual-cta-row">
+                  <button type="button" class="btn btn-secondary btn-sm btn-contact-owner-focus" data-id="${escapeHtml(item.id)}">Contact Owner</button>
+                  <button type="button" class="btn btn-primary btn-sm btn-book-himnivas" data-id="${escapeHtml(item.id)}" ${item.vacantBeds <= 0 ? 'title="Currently full / waitlist"' : ''}>Book Through HimNivas</button>
+                </div>
+                <div class="contact-revealed-box" id="contact-box-${escapeHtml(item.id)}">
                   <div class="contact-owner-info">
                     <strong>${escapeHtml(item.ownerName)}</strong>
                     <span class="contact-phone-text">${escapeHtml(formattedPhone)}</span>
@@ -2212,6 +2553,7 @@
 
   function openPropertyDetailModal(item) {
     if (!dom.detailModal || !dom.detailModalBody) return;
+    DataService.recordPropertyView(item.id, 'detail_modal');
     const catCfg = PROPERTY_CATEGORIES[item.propertyCategory] || null;
     const priceSuffix = item.priceUnit === 'night' ? '/night' : '/month';
     const photos = getListingPhotos(item);
@@ -2265,7 +2607,11 @@
           ${includedAmenities.length ? includedAmenities.map((lbl) => `<span class="amenity-tag is-included">${escapeHtml(lbl)}</span>`).join('') : '<span class="muted">Not specified</span>'}
         </div>
       </div>
-      <div class="contact-revealed-box" style="margin-top:4px;">
+      <div class="pg-dual-cta-row" style="margin-top:4px;margin-bottom:4px;">
+        <button type="button" class="btn btn-secondary btn-contact-owner-modal" data-id="${escapeHtml(item.id)}">Contact Owner</button>
+        <button type="button" class="btn btn-primary btn-book-himnivas" data-id="${escapeHtml(item.id)}">Book Through HimNivas</button>
+      </div>
+      <div class="contact-revealed-box" id="detail-contact-box" style="margin-top:4px;">
         <div class="contact-owner-info">
           <strong>${escapeHtml(item.ownerName)} (${escapeHtml(item.ownerType || 'Owner')})</strong>
           <span class="contact-phone-text">+91 ${escapeHtml(cleanPhone)}</span>
@@ -3156,10 +3502,27 @@
       return true;
     }
 
+    if (tabParam === 'bookings') {
+      switchTab('bookings');
+      return true;
+    }
+
+    const bookId = params.get('book');
+    if (bookId) {
+      const bookMatch = DataService.getAllListings().find((l) => l.id === bookId);
+      if (bookMatch) {
+        appState.highlightedId = bookMatch.id;
+        refreshView();
+        startHimNivasBooking(bookMatch.id);
+        return true;
+      }
+    }
+
     const pgId = params.get('pg');
     if (!pgId) return false;
     const match = DataService.getAllListings().find((l) => l.id === pgId);
     if (!match) return false;
+    DataService.recordPropertyView(match.id, 'deep_link');
     appState.filters.radiusKm = 'all';
     if (dom.radiusFilterGroup) {
       dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
@@ -4407,28 +4770,460 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function updateNavNotificationBadges(userUnread = null, ownerUnread = null) {
+    if (dom.navBookingsBadge && userUnread !== null) {
+      dom.navBookingsBadge.textContent = String(userUnread);
+      dom.navBookingsBadge.classList.toggle('hidden', userUnread <= 0);
+    }
+    if (dom.navOwnerBadge && ownerUnread !== null) {
+      dom.navOwnerBadge.textContent = String(ownerUnread);
+      dom.navOwnerBadge.classList.toggle('hidden', ownerUnread <= 0);
+    }
+  }
+
+  function startHimNivasBooking(listingId) {
+    const listing = DataService.getAllListings().find((l) => l.id === listingId);
+    if (!listing) {
+      showToast('Property not found.', 'error');
+      return;
+    }
+    if (!isOwnerAuthenticated()) {
+      setPendingBookingId(listing.id);
+      if (window.history && typeof window.history.replaceState === 'function') {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          params.set('book', listing.id);
+          window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+        } catch {
+          // Ignore URL restriction
+        }
+      }
+      closePropertyDetailModal();
+      showToast('Sign in or register with your mobile number to book through HimNivas.', 'info');
+      openLoginModal();
+      return;
+    }
+    clearPendingBookingId();
+    closePropertyDetailModal();
+    openBookingRequestModal(listing);
+  }
+
+  function openBookingRequestModal(listing) {
+    if (!dom.bookingRequestModal || !listing) return;
+    DataService.recordPropertyView(listing.id, 'booking_page');
+    appState.bookingModalListingId = listing.id;
+    const authUser = DataService.getAuthUser();
+    const photos = getListingPhotos(listing);
+    const priceSuffix = listing.priceUnit === 'night' ? '/night' : '/month';
+    const propCode = listing.propertyCode || String(listing.id).toUpperCase();
+    const maxRooms = Math.max(1, Number(listing.vacantBeds || listing.totalUnits || 1));
+
+    if (dom.bookingFormWrap) dom.bookingFormWrap.classList.remove('hidden');
+    if (dom.bookingConfirmationView) dom.bookingConfirmationView.classList.add('hidden');
+    if (dom.bookingFormError) dom.bookingFormError.classList.add('hidden');
+    if (dom.bookingModalTitle) dom.bookingModalTitle.textContent = `Book ${listing.title}`;
+    if (dom.bookingModalSubtitle) {
+      dom.bookingModalSubtitle.textContent = `${listing.area} · ${formatINR(listing.rent)}${priceSuffix}`;
+    }
+    if (dom.bookingPropertySummary) {
+      dom.bookingPropertySummary.innerHTML = `
+        <img src="${escapeHtml(sanitizeMediaUrl(photos[0]))}" alt="${escapeHtml(listing.title)}" />
+        <div>
+          <strong>${escapeHtml(listing.title)}</strong>
+          <div style="font-size:0.8rem;color:var(--slate-600);">
+            ${escapeHtml(listing.area)} · ID: <code>${escapeHtml(propCode)}</code> ·
+            ${formatINR(listing.rent)}${priceSuffix} ·
+            ${Number(listing.vacantBeds) > 0 ? `${Number(listing.vacantBeds)} available` : '<span style="color:#dc2626;font-weight:700;">Waitlist / Full (0 available)</span>'}
+          </div>
+        </div>
+      `;
+    }
+
+    if (dom.bookingPropName) dom.bookingPropName.value = listing.title;
+    if (dom.bookingPropId) dom.bookingPropId.value = propCode;
+    if (dom.bookingGuestName) dom.bookingGuestName.value = authUser && authUser.phone !== 'guest' ? (authUser.name || '') : '';
+    if (dom.bookingGuestMobile) dom.bookingGuestMobile.value = authUser && authUser.phone !== 'guest' ? (authUser.phone || '') : '';
+    if (dom.bookingGuestEmail) dom.bookingGuestEmail.value = '';
+    const todayIso = getTodayIsoDate();
+    if (dom.bookingCheckinDate) {
+      dom.bookingCheckinDate.min = todayIso;
+      dom.bookingCheckinDate.value = todayIso;
+    }
+    if (dom.bookingDuration) {
+      dom.bookingDuration.value = listing.priceUnit === 'night' ? '2-3 Days' : '1 Month';
+    }
+    if (dom.bookingCustomDurationWrap) dom.bookingCustomDurationWrap.classList.add('hidden');
+    if (dom.bookingCustomDuration) dom.bookingCustomDuration.value = '';
+    if (dom.bookingRoomsCount) {
+      dom.bookingRoomsCount.value = '1';
+      dom.bookingRoomsCount.max = String(maxRooms);
+    }
+    if (dom.bookingRoomsHint) {
+      dom.bookingRoomsHint.textContent = Number(listing.vacantBeds) > 0
+        ? `Maximum ${Number(listing.vacantBeds)} available at this property.`
+        : 'Currently 0 rooms/beds available for booking.';
+    }
+    if (dom.bookingGuestsCount) dom.bookingGuestsCount.value = '1';
+    if (dom.bookingRequirements) dom.bookingRequirements.value = '';
+    if (dom.btnSubmitBooking) {
+      dom.btnSubmitBooking.disabled = Number(listing.vacantBeds) <= 0;
+      dom.btnSubmitBooking.textContent = Number(listing.vacantBeds) <= 0
+        ? 'Currently Full / Unavailable'
+        : 'Submit Booking Request';
+    }
+
+    if (window.history && typeof window.history.replaceState === 'function') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        params.set('book', listing.id);
+        window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+      } catch {
+        // Ignore URL restriction
+      }
+    }
+    dom.bookingRequestModal.classList.remove('hidden');
+  }
+
+  function closeBookingRequestModal() {
+    appState.bookingModalListingId = null;
+    if (dom.bookingRequestModal) dom.bookingRequestModal.classList.add('hidden');
+    if (window.history && typeof window.history.replaceState === 'function') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('book')) {
+          params.delete('book');
+          const q = params.toString();
+          window.history.replaceState(null, '', q ? `${window.location.pathname}?${q}` : window.location.pathname);
+        }
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  async function loadAndRenderUserBookings() {
+    const authUser = DataService.getAuthUser();
+    const isGuest = !authUser || authUser.phone === 'guest' || !authUser.sessionToken;
+    if (dom.bookingsGuestNotice) dom.bookingsGuestNotice.classList.toggle('hidden', !isGuest);
+    if (dom.userBookingsContent) dom.userBookingsContent.classList.toggle('hidden', isGuest);
+    if (isGuest) {
+      updateNavNotificationBadges(0, null);
+      return;
+    }
+
+    if (dom.userBookingsList) {
+      dom.userBookingsList.innerHTML = '<div class="admin-empty">Loading your bookings...</div>';
+    }
+    const res = await DataService.fetchMyBookings();
+    if (!res || !res.ok) {
+      if (dom.userBookingsList) {
+        dom.userBookingsList.innerHTML = `<div class="admin-empty">${escapeHtml((res && res.error) || 'Could not load your bookings.')}</div>`;
+      }
+      return;
+    }
+    appState.userBookings.loaded = true;
+    appState.userBookings.bookings = Array.isArray(res.bookings) ? res.bookings : [];
+    appState.userBookings.notifications = Array.isArray(res.notifications) ? res.notifications : [];
+    appState.userBookings.unreadCount = Number(res.unreadCount || 0);
+    updateNavNotificationBadges(appState.userBookings.unreadCount, null);
+    renderUserBookings();
+  }
+
+  function renderUserBookings() {
+    const bookings = appState.userBookings.bookings || [];
+    const notifications = appState.userBookings.notifications || [];
+    const unread = Number(appState.userBookings.unreadCount || 0);
+
+    if (dom.userNotificationsPanel && dom.userNotificationsList) {
+      const userNotifs = notifications.filter((n) => n.roleScope === 'user').slice(0, 6);
+      dom.userNotificationsPanel.classList.toggle('hidden', userNotifs.length === 0);
+      if (dom.userNotifUnreadPill) {
+        const uCount = userNotifs.filter((n) => !n.isRead).length;
+        dom.userNotifUnreadPill.textContent = `${uCount} new`;
+        dom.userNotifUnreadPill.classList.toggle('hidden', uCount <= 0);
+      }
+      dom.userNotificationsList.innerHTML = userNotifs.map((n) => `
+        <div class="admin-item-card admin-compact-card ${n.isRead ? '' : 'notif-card-unread'}">
+          <div class="admin-item-top">
+            <div>
+              <strong style="font-size:0.88rem;">${escapeHtml(n.title)}</strong>
+              <p class="admin-item-meta" style="margin:2px 0 0;">${escapeHtml(n.message)}</p>
+              <p class="admin-item-submeta">${escapeHtml(formatBookingDateTime(n.createdAt))}</p>
+            </div>
+            ${!n.isRead ? `<button type="button" class="btn btn-secondary btn-xs" data-user-notif-read="${escapeHtml(n.id)}">Mark Read</button>` : '<span class="admin-status-badge badge-hidden">Read</span>'}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    const filter = appState.userBookings.filter || 'all';
+    if (dom.userBookingFilters) {
+      dom.userBookingFilters.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.userBookingFilter === filter);
+      });
+    }
+
+    const q = (appState.userBookings.query || '').trim().toLowerCase();
+    const filtered = bookings.filter((b) => {
+      if (filter === 'active' && !['Request Submitted', 'Pending Owner Approval', 'Visit Scheduled'].includes(b.bookingStatus)) return false;
+      if (filter === 'accepted' && b.bookingStatus !== 'Accepted') return false;
+      if (filter === 'confirmed' && b.bookingStatus !== 'Booking Confirmed') return false;
+      if (filter === 'rejected' && b.bookingStatus !== 'Rejected') return false;
+      if (filter === 'cancelled' && b.bookingStatus !== 'Cancelled') return false;
+      if (q) {
+        const hay = `${b.bookingCode} ${b.propertyTitle} ${b.propertyLocation} ${b.propertyCode} ${b.ownerName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!dom.userBookingsList) return;
+    if (!filtered.length) {
+      dom.userBookingsList.innerHTML = `
+        <div class="admin-empty">
+          ${bookings.length ? 'No bookings match this filter or search.' : 'You have not made any booking requests yet. Browse properties and click "Book Through HimNivas" to submit a tracked booking request.'}
+        </div>
+      `;
+      return;
+    }
+
+    dom.userBookingsList.innerHTML = filtered.map((b) => {
+      const st = getBookingStatusMeta(b.bookingStatus);
+      const thumb = b.propertyImage ? b.propertyImage : './icon.png';
+      const cleanPhone = (b.ownerPhone || '').replace(/\D/g, '');
+      const cleanWa = (b.whatsappNumber || b.ownerPhone || '').replace(/\D/g, '') || cleanPhone;
+      const waText = encodeURIComponent(`Namaste ${b.ownerName}, regarding my HimNivas booking ${b.bookingCode} for "${b.propertyTitle}".`);
+      const canCancel = ['Request Submitted', 'Pending Owner Approval', 'Visit Scheduled', 'Accepted'].includes(b.bookingStatus);
+      const priceSuffix = b.priceUnit === 'night' ? '/night' : '/mo';
+
+      let statusSpecialHtml = '';
+      if (b.bookingStatus === 'Accepted' && b.confirmationCode) {
+        statusSpecialHtml = `
+          <div class="booking-code-panel">
+            <div>
+              <strong style="display:block;color:var(--pine-800);font-size:0.88rem;">Your 6-Digit Booking Confirmation Code</strong>
+              <span style="font-size:0.78rem;color:var(--slate-600);">
+                Show this code to the property owner to officially confirm your booking.
+                ${b.verification?.expiresAt ? `Expires ${escapeHtml(formatBookingDateTime(b.verification.expiresAt))}.` : ''}
+              </span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="booking-code-digits">${escapeHtml(b.confirmationCode)}</span>
+              <button type="button" class="btn btn-secondary btn-xs" data-copy-code="${escapeHtml(b.confirmationCode)}">Copy</button>
+            </div>
+          </div>
+        `;
+      } else if (b.bookingStatus === 'Accepted' && b.verification?.isExpired) {
+        statusSpecialHtml = `<div class="form-error">Your confirmation code expired. Contact the owner to re-accept or cancel this request.</div>`;
+      } else if (b.bookingStatus === 'Accepted' && b.verification?.isLocked) {
+        statusSpecialHtml = `<div class="form-error">Verification locked due to too many incorrect attempts. Contact the owner or report an issue.</div>`;
+      } else if (b.bookingStatus === 'Booking Confirmed') {
+        statusSpecialHtml = `
+          <div class="booking-verified-banner">
+            <strong>Booking Confirmed Through HimNivas</strong>
+            <span style="display:block;font-size:0.8rem;margin-top:2px;">Verified on ${escapeHtml(formatBookingDateTime(b.confirmedAt || b.verification?.verifiedAt))}</span>
+          </div>
+        `;
+      } else if (b.bookingStatus === 'Visit Scheduled' && b.visitScheduledAt) {
+        statusSpecialHtml = `
+          <div class="booking-waiting-box">
+            <strong>Property Visit Scheduled:</strong> ${escapeHtml(formatBookingDateTime(b.visitScheduledAt))}
+            ${b.ownerNote ? `<div style="font-size:0.82rem;margin-top:3px;">Owner Note: ${escapeHtml(b.ownerNote)}</div>` : ''}
+          </div>
+        `;
+      } else if (b.bookingStatus === 'Pending Owner Approval' && b.ownerNote) {
+        statusSpecialHtml = `
+          <div class="booking-waiting-box">
+            <strong>Owner Requested More Info:</strong> ${escapeHtml(b.ownerNote)}
+          </div>
+        `;
+      } else if (b.bookingStatus === 'Rejected' && b.rejectionReason) {
+        statusSpecialHtml = `<div class="form-error">Rejection Reason: ${escapeHtml(b.rejectionReason)}</div>`;
+      } else if (b.bookingStatus === 'Cancelled' && b.cancellationReason) {
+        statusSpecialHtml = `<p class="admin-item-submeta">Cancelled (${escapeHtml(b.cancelledBy || 'user')}): ${escapeHtml(b.cancellationReason)}</p>`;
+      }
+
+      return `
+        <article class="owner-dash-card">
+          <div class="owner-dash-card-main">
+            <img src="${escapeHtml(sanitizeMediaUrl(thumb))}" alt="${escapeHtml(b.propertyTitle)}" class="admin-thumb" loading="lazy" />
+            <div class="admin-item-body">
+              <div class="admin-item-top">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                    <span class="prop-id-pill">${escapeHtml(b.bookingCode)}</span>
+                    <span class="pg-chip-indigo">${escapeHtml(b.propertyCode)}</span>
+                  </div>
+                  <h3>${escapeHtml(b.propertyTitle)}</h3>
+                  <p class="admin-item-submeta">${escapeHtml(b.propertyLocation || b.propertyArea)}</p>
+                </div>
+                <span class="bstatus-badge ${st.cls}">${escapeHtml(st.label)}</span>
+              </div>
+
+              <p class="admin-item-meta" style="margin-top:6px;">
+                Check-in: <strong>${escapeHtml(formatBookingDate(b.checkInDate))}</strong> ·
+                Duration: <strong>${escapeHtml(b.durationOfStay)}</strong> ·
+                Rooms/Beds: <strong>${Number(b.roomsRequired)}</strong> ·
+                Guests: <strong>${Number(b.guestsCount)}</strong> ·
+                Rate: <strong>${formatINR(b.rent)}${priceSuffix}</strong>
+              </p>
+              <p class="admin-item-submeta">
+                Owner: <strong>${escapeHtml(b.ownerName)}</strong> (+91 ${escapeHtml(cleanPhone)}) ·
+                Requested: ${escapeHtml(formatBookingDateTime(b.createdAt))}
+              </p>
+
+              ${statusSpecialHtml ? `<div style="margin-top:8px;">${statusSpecialHtml}</div>` : ''}
+
+              <div style="margin-top:10px;">
+                <strong style="font-size:0.78rem;text-transform:uppercase;color:var(--text-muted);letter-spacing:0.03em;">Booking Timeline</strong>
+                ${renderBookingTimelineHtml(b.timeline)}
+              </div>
+            </div>
+          </div>
+
+          <div class="owner-dash-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-ubook-action="details" data-id="${escapeHtml(b.id)}">View Details</button>
+            ${cleanPhone ? `<a href="tel:+91${escapeHtml(cleanPhone)}" class="btn btn-secondary btn-sm btn-contact-track" data-contact-id="${escapeHtml(b.listingId)}" data-channel="call">Call Owner</a>` : ''}
+            ${cleanWa ? `<a href="https://wa.me/91${escapeHtml(cleanWa)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm btn-contact-track" data-contact-id="${escapeHtml(b.listingId)}" data-channel="whatsapp">WhatsApp Owner</a>` : ''}
+            ${canCancel ? `<button type="button" class="btn btn-danger-outline btn-sm" data-ubook-action="cancel" data-id="${escapeHtml(b.id)}">Cancel Request</button>` : ''}
+            <button type="button" class="btn btn-secondary btn-sm" data-ubook-action="issue" data-id="${escapeHtml(b.id)}">Report Issue</button>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function openUserBookingDetailModal(b) {
+    if (!dom.bookingDetailModal || !dom.bdetailBody || !b) return;
+    const st = getBookingStatusMeta(b.bookingStatus);
+    if (dom.bdetailStatusBadge) {
+      dom.bdetailStatusBadge.className = `bstatus-badge ${st.cls}`;
+      dom.bdetailStatusBadge.textContent = st.label;
+    }
+    if (dom.bdetailTitle) dom.bdetailTitle.textContent = `${b.bookingCode} · ${b.propertyTitle}`;
+    if (dom.bdetailSubtitle) dom.bdetailSubtitle.textContent = `${b.propertyLocation || b.propertyArea} · Requested ${formatBookingDateTime(b.createdAt)}`;
+
+    dom.bdetailBody.innerHTML = `
+      ${b.bookingStatus === 'Accepted' && b.confirmationCode ? `
+        <div class="booking-code-panel">
+          <div>
+            <strong>6-Digit Confirmation Code</strong>
+            <span style="display:block;font-size:0.78rem;color:var(--slate-600);">Share with the owner to verify and confirm your stay.</span>
+          </div>
+          <span class="booking-code-digits">${escapeHtml(b.confirmationCode)}</span>
+        </div>
+      ` : ''}
+      ${b.bookingStatus === 'Booking Confirmed' ? `
+        <div class="booking-verified-banner">
+          <strong>Booking Confirmed Through HimNivas</strong>
+          <span style="display:block;font-size:0.8rem;">Verified on ${escapeHtml(formatBookingDateTime(b.confirmedAt || b.verification?.verifiedAt))}</span>
+        </div>
+      ` : ''}
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Booking &amp; Stay Details</h4></div>
+        <div class="review-kv-grid">
+          <div class="review-kv-item"><span>Booking ID</span><strong>${escapeHtml(b.bookingCode)}</strong></div>
+          <div class="review-kv-item"><span>Property ID</span><strong>${escapeHtml(b.propertyCode)}</strong></div>
+          <div class="review-kv-item"><span>Check-in Date</span><strong>${escapeHtml(formatBookingDate(b.checkInDate))}</strong></div>
+          <div class="review-kv-item"><span>Duration</span><strong>${escapeHtml(b.durationOfStay)}</strong></div>
+          <div class="review-kv-item"><span>Rooms / Beds</span><strong>${Number(b.roomsRequired)}</strong></div>
+          <div class="review-kv-item"><span>Guests</span><strong>${Number(b.guestsCount)}</strong></div>
+          <div class="review-kv-item"><span>Guest Name</span><strong>${escapeHtml(b.guestName)}</strong></div>
+          <div class="review-kv-item"><span>Guest Mobile</span><strong>+91 ${escapeHtml(b.guestMobile)}</strong></div>
+          <div class="review-kv-item"><span>Guest Email</span><strong>${escapeHtml(b.guestEmail)}</strong></div>
+          <div class="review-kv-item"><span>Owner</span><strong>${escapeHtml(b.ownerName)} (+91 ${escapeHtml(b.ownerPhone)})</strong></div>
+        </div>
+        ${b.additionalRequirements ? `<p style="margin-top:8px;font-size:0.84rem;"><strong>Your Requirements:</strong> ${escapeHtml(b.additionalRequirements)}</p>` : ''}
+        ${b.ownerNote ? `<p style="margin-top:6px;font-size:0.84rem;"><strong>Owner Note:</strong> ${escapeHtml(b.ownerNote)}</p>` : ''}
+      </div>
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Booking Activity Timeline</h4></div>
+        ${renderBookingTimelineHtml(b.timeline)}
+      </div>
+      ${Array.isArray(b.issues) && b.issues.length ? `
+        <div class="review-section-card">
+          <div class="review-section-head"><h4>Reported Issues (${b.issues.length})</h4></div>
+          ${b.issues.map((is) => `
+            <p style="font-size:0.82rem;margin-bottom:4px;">
+              <strong>${escapeHtml(is.reason)}</strong> (${escapeHtml(is.issueStatus)}) — ${escapeHtml(is.details || 'No extra details')}
+              ${is.adminNote ? `<br/><span class="muted">Admin Note: ${escapeHtml(is.adminNote)}</span>` : ''}
+            </p>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+    dom.bookingDetailModal.classList.remove('hidden');
+  }
+
+  function openBookingCancelModal(b) {
+    if (!dom.bookingCancelModal || !b) return;
+    appState.cancellingBookingId = b.id;
+    if (dom.bcancelSubtitle) dom.bcancelSubtitle.textContent = `${b.bookingCode} · ${b.propertyTitle}`;
+    if (dom.bcancelReason) dom.bcancelReason.value = '';
+    if (dom.bcancelError) dom.bcancelError.classList.add('hidden');
+    dom.bookingCancelModal.classList.remove('hidden');
+  }
+
+  function openBookingIssueModal(b) {
+    if (!dom.bookingIssueModal || !b) return;
+    appState.issuingBookingId = b.id;
+    if (dom.bissueSubtitle) dom.bissueSubtitle.textContent = `${b.bookingCode} · ${b.propertyTitle}`;
+    if (dom.bookingIssueForm) dom.bookingIssueForm.reset();
+    if (dom.bissueError) dom.bissueError.classList.add('hidden');
+    dom.bookingIssueModal.classList.remove('hidden');
+  }
+
+  function switchOwnerSection(section) {
+    if (section === 'add-property') {
+      resetWizardToFresh();
+      switchTab('onboard');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    appState.ownerDashboard.section = section || 'overview';
+    if (dom.ownerSidebarNav) {
+      dom.ownerSidebarNav.querySelectorAll('.owner-side-link').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.ownerSection === appState.ownerDashboard.section);
+      });
+    }
+    document.querySelectorAll('.owner-section').forEach((panel) => {
+      const isMatch = panel.id === `owner-sec-${appState.ownerDashboard.section}`;
+      panel.classList.toggle('hidden', !isMatch);
+      panel.classList.toggle('active', isMatch);
+    });
+  }
+
   async function loadAndRenderOwnerDashboard() {
     const authUser = DataService.getAuthUser();
     const isGuest = !authUser || authUser.phone === 'guest' || !authUser.sessionToken;
     if (dom.dashboardGuestNotice) dom.dashboardGuestNotice.classList.toggle('hidden', !isGuest);
     if (dom.ownerDashboardContent) dom.ownerDashboardContent.classList.toggle('hidden', isGuest);
     if (dom.ownerProfileStrip) dom.ownerProfileStrip.classList.toggle('hidden', isGuest);
-    if (isGuest) return;
+    if (isGuest) {
+      updateNavNotificationBadges(null, 0);
+      return;
+    }
 
     if (dom.ownerDashList) {
-      dom.ownerDashList.innerHTML = '<div class="admin-empty">Loading your properties...</div>';
+      dom.ownerDashList.innerHTML = '<div class="admin-empty">Loading your dashboard...</div>';
     }
     const res = await DataService.fetchOwnerDashboard();
     if (!res || !res.ok) {
       if (dom.ownerDashList) {
-        dom.ownerDashList.innerHTML = `<div class="admin-empty">${escapeHtml((res && res.error) || 'Could not load your properties.')}</div>`;
+        dom.ownerDashList.innerHTML = `<div class="admin-empty">${escapeHtml((res && res.error) || 'Could not load your dashboard.')}</div>`;
       }
       return;
     }
     appState.ownerDashboard.loaded = true;
     appState.ownerDashboard.owner = res.owner || null;
+    appState.ownerDashboard.stats = res.stats || {};
     appState.ownerDashboard.listings = Array.isArray(res.listings) ? res.listings : [];
+    appState.ownerDashboard.bookings = Array.isArray(res.bookings) ? res.bookings : [];
+    appState.ownerDashboard.enquiries = Array.isArray(res.enquiries) ? res.enquiries : [];
+    appState.ownerDashboard.notifications = Array.isArray(res.notifications) ? res.notifications : [];
     appState.ownerDashboard.payments = Array.isArray(res.payments) ? res.payments : [];
+    updateNavNotificationBadges(null, Number(res.stats?.unreadNotifications || 0));
+    switchOwnerSection(appState.ownerDashboard.section || 'overview');
     renderOwnerDashboard();
   }
 
@@ -4439,11 +5234,225 @@
     return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   }
 
+  function renderOwnerBookings() {
+    const bookings = appState.ownerDashboard.bookings || [];
+    const filter = appState.ownerDashboard.bookingFilter || 'all';
+    const q = (appState.ownerDashboard.bookingQuery || '').trim().toLowerCase();
+
+    if (dom.ownerBookingFilters) {
+      dom.ownerBookingFilters.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.ownerBookingFilter === filter);
+      });
+    }
+
+    const filtered = bookings.filter((b) => {
+      if (filter === 'new' && b.bookingStatus !== 'Request Submitted') return false;
+      if (filter === 'pending' && !['Pending Owner Approval', 'Visit Scheduled'].includes(b.bookingStatus)) return false;
+      if (filter === 'accepted' && b.bookingStatus !== 'Accepted') return false;
+      if (filter === 'confirmed' && b.bookingStatus !== 'Booking Confirmed') return false;
+      if (filter === 'rejected' && b.bookingStatus !== 'Rejected') return false;
+      if (filter === 'cancelled' && b.bookingStatus !== 'Cancelled') return false;
+      if (q) {
+        const hay = `${b.bookingCode} ${b.propertyTitle} ${b.propertyCode} ${b.guestName} ${b.guestMobile} ${b.guestEmail}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!dom.ownerBookingsList) return;
+    if (!filtered.length) {
+      dom.ownerBookingsList.innerHTML = `<div class="admin-empty">${bookings.length ? 'No booking requests match this filter.' : 'No booking requests received yet.'}</div>`;
+      return;
+    }
+
+    dom.ownerBookingsList.innerHTML = filtered.map((b) => {
+      const st = getBookingStatusMeta(b.bookingStatus);
+      const isOpen = ['Request Submitted', 'Pending Owner Approval', 'Visit Scheduled'].includes(b.bookingStatus);
+      const isAccepted = b.bookingStatus === 'Accepted';
+      const isConfirmed = b.bookingStatus === 'Booking Confirmed';
+      const ver = b.verification || {};
+
+      let verificationBlock = '';
+      if (isAccepted) {
+        if (ver.isExpired) {
+          verificationBlock = `<div class="form-error" style="margin-top:8px;">Confirmation code expired. Re-accept the request to issue a fresh code, or cancel.</div>`;
+        } else if (ver.isLocked) {
+          verificationBlock = `<div class="form-error" style="margin-top:8px;">Verification locked (${Number(ver.attempts)}/${Number(ver.maxAttempts)} incorrect attempts).</div>`;
+        } else {
+          verificationBlock = `
+            <div class="booking-waiting-box" style="margin-top:8px;">
+              <strong>Waiting for Customer Confirmation</strong>
+              <span style="display:block;font-size:0.78rem;color:var(--slate-600);">Ask ${escapeHtml(b.guestName)} for their 6-digit HimNivas confirmation code (${Math.max(0, Number(ver.maxAttempts || 5) - Number(ver.attempts || 0))} attempts left).</span>
+              <form class="booking-verify-inline owner-verify-code-form" data-booking-id="${escapeHtml(b.id)}">
+                <input type="text" class="text-input owner-verify-code-input" maxlength="6" inputmode="numeric" placeholder="6-digit code" required />
+                <button type="submit" class="btn btn-primary btn-sm">Verify Confirmation Code</button>
+              </form>
+            </div>
+          `;
+        }
+      } else if (isConfirmed) {
+        verificationBlock = `
+          <div class="booking-verified-banner" style="margin-top:8px;">
+            <strong>Booking Successfully Verified Through HimNivas</strong>
+            <span style="display:block;font-size:0.78rem;margin-top:2px;">
+              Booking ID: <code>${escapeHtml(b.bookingCode)}</code> · Verified: ${escapeHtml(formatBookingDateTime(ver.verifiedAt || b.confirmedAt))} ·
+              Property: ${escapeHtml(b.propertyTitle)} · Customer: ${escapeHtml(b.guestName)}
+            </span>
+          </div>
+        `;
+      }
+
+      return `
+        <article class="owner-dash-card">
+          <div class="admin-item-top">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <span class="prop-id-pill">${escapeHtml(b.bookingCode)}</span>
+                <span class="pg-chip-indigo">${escapeHtml(b.propertyCode)}</span>
+              </div>
+              <h3>${escapeHtml(b.propertyTitle)}</h3>
+              <p class="admin-item-meta">
+                Customer: <strong>${escapeHtml(b.guestName)}</strong> ·
+                <a href="tel:+91${escapeHtml(b.guestMobile)}">+91 ${escapeHtml(b.guestMobile)}</a> ·
+                ${escapeHtml(b.guestEmail)}
+              </p>
+              <p class="admin-item-meta">
+                Check-in: <strong>${escapeHtml(formatBookingDate(b.checkInDate))}</strong> ·
+                Duration: <strong>${escapeHtml(b.durationOfStay)}</strong> ·
+                Rooms/Beds: <strong>${Number(b.roomsRequired)}</strong> ·
+                Guests: <strong>${Number(b.guestsCount)}</strong>
+              </p>
+              <p class="admin-item-submeta">
+                Requested: ${escapeHtml(formatBookingDateTime(b.createdAt))}
+                ${b.visitScheduledAt ? ` · Visit: <strong>${escapeHtml(formatBookingDateTime(b.visitScheduledAt))}</strong>` : ''}
+              </p>
+              ${b.additionalRequirements ? `<p class="admin-item-submeta">Note: ${escapeHtml(b.additionalRequirements)}</p>` : ''}
+            </div>
+            <span class="bstatus-badge ${st.cls}">${escapeHtml(st.label)}</span>
+          </div>
+
+          ${verificationBlock}
+
+          <div class="owner-dash-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-ob-action="view" data-id="${escapeHtml(b.id)}">View Details</button>
+            ${isOpen ? `<button type="button" class="btn btn-primary btn-sm" data-ob-action="accept" data-id="${escapeHtml(b.id)}">Accept Request</button>` : ''}
+            ${isOpen ? `<button type="button" class="btn btn-secondary btn-sm" data-ob-action="request_info" data-id="${escapeHtml(b.id)}">Request More Info</button>` : ''}
+            ${isOpen ? `<button type="button" class="btn btn-secondary btn-sm" data-ob-action="schedule_visit" data-id="${escapeHtml(b.id)}">Schedule Visit</button>` : ''}
+            ${isAccepted ? `<button type="button" class="btn btn-primary btn-sm" data-ob-action="view" data-id="${escapeHtml(b.id)}">Verify Code</button>` : ''}
+            ${(isOpen || isAccepted) ? `<button type="button" class="btn btn-danger-outline btn-sm" data-ob-action="reject" data-id="${escapeHtml(b.id)}">Reject Request</button>` : ''}
+            ${(isOpen || isAccepted) ? `<button type="button" class="btn btn-ghost btn-sm" data-ob-action="cancel" data-id="${escapeHtml(b.id)}">Mark as Cancelled</button>` : ''}
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function openOwnerBookingModal(b) {
+    if (!dom.ownerBookingModal || !dom.obmBody || !b) return;
+    appState.activeOwnerBookingId = b.id;
+    const st = getBookingStatusMeta(b.bookingStatus);
+    const isOpen = ['Request Submitted', 'Pending Owner Approval', 'Visit Scheduled'].includes(b.bookingStatus);
+    const isAccepted = b.bookingStatus === 'Accepted';
+    const isConfirmed = b.bookingStatus === 'Booking Confirmed';
+    const ver = b.verification || {};
+
+    if (dom.obmStatusBadge) {
+      dom.obmStatusBadge.className = `bstatus-badge ${st.cls}`;
+      dom.obmStatusBadge.textContent = st.label;
+    }
+    if (dom.obmTitle) dom.obmTitle.textContent = `${b.bookingCode} · ${b.propertyTitle}`;
+    if (dom.obmSubtitle) dom.obmSubtitle.textContent = `Customer: ${b.guestName} (+91 ${b.guestMobile}) · Requested ${formatBookingDateTime(b.createdAt)}`;
+
+    dom.obmBody.innerHTML = `
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Customer &amp; Request Information</h4></div>
+        <div class="review-kv-grid">
+          <div class="review-kv-item"><span>Booking ID</span><strong>${escapeHtml(b.bookingCode)}</strong></div>
+          <div class="review-kv-item"><span>Property</span><strong>${escapeHtml(b.propertyTitle)} (${escapeHtml(b.propertyCode)})</strong></div>
+          <div class="review-kv-item"><span>Customer Name</span><strong>${escapeHtml(b.guestName)}</strong></div>
+          <div class="review-kv-item"><span>Mobile</span><strong><a href="tel:+91${escapeHtml(b.guestMobile)}">+91 ${escapeHtml(b.guestMobile)}</a></strong></div>
+          <div class="review-kv-item"><span>Email</span><strong>${escapeHtml(b.guestEmail)}</strong></div>
+          <div class="review-kv-item"><span>Check-in Date</span><strong>${escapeHtml(formatBookingDate(b.checkInDate))}</strong></div>
+          <div class="review-kv-item"><span>Expected Stay</span><strong>${escapeHtml(b.durationOfStay)}</strong></div>
+          <div class="review-kv-item"><span>Rooms / Beds</span><strong>${Number(b.roomsRequired)}</strong></div>
+          <div class="review-kv-item"><span>Guests</span><strong>${Number(b.guestsCount)}</strong></div>
+        </div>
+        ${b.additionalRequirements ? `<p style="margin-top:8px;font-size:0.84rem;"><strong>Customer Requirements:</strong> ${escapeHtml(b.additionalRequirements)}</p>` : ''}
+      </div>
+
+      ${isAccepted ? `
+        <div class="booking-waiting-box">
+          <strong>Booking Verification Section · Waiting for Customer Confirmation</strong>
+          <p style="font-size:0.82rem;margin:4px 0 8px;">Enter the 6-digit confirmation code shown by ${escapeHtml(b.guestName)}. Code expires ${escapeHtml(formatBookingDateTime(ver.expiresAt))}.</p>
+          <form class="booking-verify-inline owner-verify-code-form" data-booking-id="${escapeHtml(b.id)}">
+            <input type="text" class="text-input owner-verify-code-input" maxlength="6" inputmode="numeric" placeholder="000000" required />
+            <button type="submit" class="btn btn-primary btn-sm">Verify &amp; Confirm Booking</button>
+          </form>
+        </div>
+      ` : ''}
+
+      ${isConfirmed ? `
+        <div class="booking-verified-banner">
+          <strong>Booking Successfully Verified Through HimNivas</strong>
+          <div class="review-kv-grid" style="margin-top:8px;">
+            <div class="review-kv-item"><span>Booking ID</span><strong>${escapeHtml(b.bookingCode)}</strong></div>
+            <div class="review-kv-item"><span>Verification Date</span><strong>${escapeHtml(formatBookingDateTime(ver.verifiedAt || b.confirmedAt))}</strong></div>
+            <div class="review-kv-item"><span>Property Name</span><strong>${escapeHtml(b.propertyTitle)}</strong></div>
+            <div class="review-kv-item"><span>Customer Name</span><strong>${escapeHtml(b.guestName)}</strong></div>
+          </div>
+        </div>
+      ` : ''}
+
+      ${(isOpen || isAccepted) ? `
+        <div class="review-section-card">
+          <div class="review-section-head"><h4>Owner Actions</h4></div>
+          <div class="form-field" style="margin-bottom:10px;">
+            <label for="obm-action-note" class="field-label">Message / Reason / Visit Instructions</label>
+            <input type="text" id="obm-action-note" class="text-input" maxlength="300" placeholder="Optional note for Accept/Reject, or required question for Request Info..." />
+          </div>
+          ${isOpen ? `
+            <div class="form-field" style="margin-bottom:10px;">
+              <label for="obm-visit-datetime" class="field-label">Schedule Visit Date &amp; Time (for Schedule Visit action)</label>
+              <input type="datetime-local" id="obm-visit-datetime" class="text-input" />
+            </div>
+          ` : ''}
+          <div class="owner-dash-actions" style="border-top:0;padding-top:4px;">
+            ${isOpen ? `<button type="button" class="btn btn-primary btn-sm" data-obm-submit="accept" data-id="${escapeHtml(b.id)}">Accept Request</button>` : ''}
+            ${isOpen ? `<button type="button" class="btn btn-secondary btn-sm" data-obm-submit="request_info" data-id="${escapeHtml(b.id)}">Request More Info</button>` : ''}
+            ${isOpen ? `<button type="button" class="btn btn-secondary btn-sm" data-obm-submit="schedule_visit" data-id="${escapeHtml(b.id)}">Schedule Visit</button>` : ''}
+            <button type="button" class="btn btn-danger-outline btn-sm" data-obm-submit="reject" data-id="${escapeHtml(b.id)}">Reject Request</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-obm-submit="cancel" data-id="${escapeHtml(b.id)}">Mark as Cancelled</button>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Permanent Booking Activity Record</h4></div>
+        ${renderBookingTimelineHtml(b.timeline)}
+      </div>
+    `;
+    dom.ownerBookingModal.classList.remove('hidden');
+  }
+
   function renderOwnerDashboard() {
     const owner = appState.ownerDashboard.owner;
     const listings = appState.ownerDashboard.listings || [];
+    const bookings = appState.ownerDashboard.bookings || [];
+    const enquiries = appState.ownerDashboard.enquiries || [];
+    const notifications = appState.ownerDashboard.notifications || [];
+    const stats = appState.ownerDashboard.stats || {};
     const ownerPayments = appState.ownerDashboard.payments || [];
     const authUser = DataService.getAuthUser();
+
+    if (dom.sideCountProperties) dom.sideCountProperties.textContent = String(listings.length);
+    if (dom.sideCountBookings) dom.sideCountBookings.textContent = String(bookings.length);
+    if (dom.sideCountEnquiries) dom.sideCountEnquiries.textContent = String(enquiries.length);
+    const unreadNotifs = notifications.filter((n) => !n.isRead).length;
+    if (dom.sideCountNotifications) {
+      dom.sideCountNotifications.textContent = String(unreadNotifs);
+      dom.sideCountNotifications.classList.toggle('hidden', unreadNotifs <= 0);
+    }
+    updateNavNotificationBadges(null, unreadNotifs);
 
     if (dom.ownerProfileStrip) {
       const displayOwner = owner || {
@@ -4464,6 +5473,70 @@
       `;
     }
 
+    if (dom.ownerOverviewKpis) {
+      dom.ownerOverviewKpis.innerHTML = `
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">Total Properties</span>
+          <strong class="owner-kpi-val">${Number(stats.totalProperties ?? listings.length)}</strong>
+          <small class="owner-kpi-sub">${Number(stats.activeProperties ?? 0)} active live</small>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">Active Properties</span>
+          <strong class="owner-kpi-val">${Number(stats.activeProperties ?? 0)}</strong>
+          <small class="owner-kpi-sub">${Number(stats.pendingApproval ?? 0)} pending approval</small>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">Pending Approval</span>
+          <strong class="owner-kpi-val">${Number(stats.pendingApproval ?? 0)}</strong>
+          <small class="owner-kpi-sub">Awaiting review</small>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">Total Property Views</span>
+          <strong class="owner-kpi-val">${Number(stats.totalViews ?? 0)}</strong>
+          <small class="owner-kpi-sub">${Number(stats.uniqueVisitors ?? 0)} unique visitors</small>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">Total Enquiries</span>
+          <strong class="owner-kpi-val">${Number(stats.totalEnquiries ?? 0)}</strong>
+          <small class="owner-kpi-sub">${Number(stats.whatsappClicks ?? 0)} WhatsApp · ${Number(stats.callClicks ?? 0)} Call</small>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">Total Booking Requests</span>
+          <strong class="owner-kpi-val">${Number(stats.totalBookings ?? bookings.length)}</strong>
+          <small class="owner-kpi-sub">${Number(stats.newRequests ?? 0)} new · ${Number(stats.acceptedBookings ?? 0)} accepted</small>
+        </div>
+        <div class="owner-kpi-card">
+          <span class="owner-kpi-label">Confirmed Bookings</span>
+          <strong class="owner-kpi-val">${Number(stats.confirmedBookings ?? 0)}</strong>
+          <small class="owner-kpi-sub">${Number(stats.conversionRate ?? 0)}% view-to-confirmed</small>
+        </div>
+      `;
+    }
+
+    if (dom.ownerOverviewRecentBookings) {
+      const recent = bookings.slice(0, 4);
+      dom.ownerOverviewRecentBookings.innerHTML = recent.length
+        ? recent.map((b) => {
+            const st = getBookingStatusMeta(b.bookingStatus);
+            return `
+              <article class="admin-item-card admin-compact-card">
+                <div class="admin-item-top">
+                  <div>
+                    <span class="prop-id-pill">${escapeHtml(b.bookingCode)}</span>
+                    <strong style="margin-left:6px;">${escapeHtml(b.propertyTitle)}</strong>
+                    <p class="admin-item-submeta">${escapeHtml(b.guestName)} (+91 ${escapeHtml(b.guestMobile)}) · Check-in ${escapeHtml(formatBookingDate(b.checkInDate))}</p>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="bstatus-badge ${st.cls}">${escapeHtml(st.label)}</span>
+                    <button type="button" class="btn btn-secondary btn-xs" data-ob-action="view" data-id="${escapeHtml(b.id)}">Open</button>
+                  </div>
+                </div>
+              </article>
+            `;
+          }).join('')
+        : '<div class="admin-empty">No booking requests yet.</div>';
+    }
+
     const filter = appState.ownerDashboard.filter || 'all';
     if (dom.ownerDashFilters) {
       dom.ownerDashFilters.querySelectorAll('.filter-pill').forEach((btn) => {
@@ -4477,121 +5550,222 @@
       return item.status === filter;
     });
 
-    if (!dom.ownerDashList) return;
-    if (!filtered.length) {
-      dom.ownerDashList.innerHTML = `
-        <div class="admin-empty">
-          ${listings.length ? 'No properties match this status filter.' : 'You have not listed any properties yet. Click "+ List New Property" above to publish your first listing.'}
-        </div>
-      `;
-      return;
-    }
+    if (dom.ownerDashList) {
+      if (!filtered.length) {
+        dom.ownerDashList.innerHTML = `
+          <div class="admin-empty">
+            ${listings.length ? 'No properties match this status filter.' : 'You have not listed any properties yet. Click "+ Add New Property" above to publish your first listing.'}
+          </div>
+        `;
+      } else {
+        const statusMap = {
+          draft: { cls: 'badge-draft', label: 'Draft' },
+          pending: { cls: 'badge-pending', label: 'Pending Review' },
+          approved: { cls: 'badge-approved', label: 'Approved · Live' },
+          rejected: { cls: 'badge-rejected', label: 'Rejected' },
+          inactive: { cls: 'badge-hidden', label: 'Inactive' },
+          hidden: { cls: 'badge-hidden', label: 'Inactive' }
+        };
 
-    const statusMap = {
-      draft: { cls: 'badge-draft', label: 'Draft' },
-      pending: { cls: 'badge-pending', label: 'Pending Review' },
-      approved: { cls: 'badge-approved', label: 'Approved · Live' },
-      rejected: { cls: 'badge-rejected', label: 'Rejected' },
-      inactive: { cls: 'badge-hidden', label: 'Inactive' },
-      hidden: { cls: 'badge-hidden', label: 'Inactive' }
-    };
+        dom.ownerDashList.innerHTML = filtered
+          .map((item) => {
+            const st = statusMap[item.status] || statusMap.pending;
+            const catLabel = PROPERTY_CATEGORIES[item.propertyCategory]?.label || item.roomType || 'Property';
+            const thumb = Array.isArray(item.photos) && item.photos[0] ? item.photos[0] : createPlaceholderRoomVisual(item);
+            const priceSuffix = item.priceUnit === 'night' ? '/night' : '/mo';
+            const isLive = item.status === 'approved';
+            const isInactive = item.status === 'inactive' || item.status === 'hidden';
+            const isExpired = Boolean(item.isExpired || (item.planExpiresAt && new Date(item.planExpiresAt).getTime() <= Date.now()));
+            const daysLeft = item.planExpiresAt
+              ? Math.ceil((new Date(item.planExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+              : null;
+            const hasPendingRenewal = Boolean(item.hasPendingRenewal);
+            const showRenew =
+              item.status !== 'draft' &&
+              !hasPendingRenewal &&
+              appState.pricing?.listingFeeEnabled !== false &&
+              !appState.pricing?.isFounderBypass;
 
-    dom.ownerDashList.innerHTML = filtered
-      .map((item) => {
-        const st = statusMap[item.status] || statusMap.pending;
-        const catLabel = PROPERTY_CATEGORIES[item.propertyCategory]?.label || item.roomType || 'Property';
-        const thumb = Array.isArray(item.photos) && item.photos[0] ? item.photos[0] : createPlaceholderRoomVisual(item);
-        const priceSuffix = item.priceUnit === 'night' ? '/night' : '/mo';
-        const isLive = item.status === 'approved';
-        const isInactive = item.status === 'inactive' || item.status === 'hidden';
-        const isExpired = Boolean(item.isExpired || (item.planExpiresAt && new Date(item.planExpiresAt).getTime() <= Date.now()));
-        const daysLeft = item.planExpiresAt
-          ? Math.ceil((new Date(item.planExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-          : null;
-        const hasPendingRenewal = Boolean(item.hasPendingRenewal);
-        const showRenew =
-          item.status !== 'draft' &&
-          !hasPendingRenewal &&
-          appState.pricing?.listingFeeEnabled !== false &&
-          !appState.pricing?.isFounderBypass;
+            let subBadgeHtml = '';
+            if (item.status !== 'draft') {
+              if (hasPendingRenewal) {
+                subBadgeHtml = '<span class="admin-status-badge badge-pending">Renewal Verification Pending</span>';
+              } else if (isExpired) {
+                subBadgeHtml = `<span class="admin-status-badge badge-rejected">Expired (${escapeHtml(formatShortSubDate(item.planExpiresAt))})</span>`;
+              } else if (item.planExpiresAt) {
+                const cls = daysLeft !== null && daysLeft <= 5 ? 'badge-pending' : 'badge-verified';
+                subBadgeHtml = `<span class="admin-status-badge ${cls}">Plan Valid Until ${escapeHtml(formatShortSubDate(item.planExpiresAt))}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}</span>`;
+              } else if (item.listingPlan === 'free') {
+                subBadgeHtml = '<span class="admin-status-badge badge-verified">Free Plan</span>';
+              }
+            }
 
-        let subBadgeHtml = '';
-        if (item.status !== 'draft') {
-          if (hasPendingRenewal) {
-            subBadgeHtml = '<span class="admin-status-badge badge-pending">Renewal Verification Pending</span>';
-          } else if (isExpired) {
-            subBadgeHtml = `<span class="admin-status-badge badge-rejected">Expired (${escapeHtml(formatShortSubDate(item.planExpiresAt))})</span>`;
-          } else if (item.planExpiresAt) {
-            const cls = daysLeft !== null && daysLeft <= 5 ? 'badge-pending' : 'badge-verified';
-            subBadgeHtml = `<span class="admin-status-badge ${cls}">Plan Valid Until ${escapeHtml(formatShortSubDate(item.planExpiresAt))}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}</span>`;
-          } else if (item.listingPlan === 'free') {
-            subBadgeHtml = '<span class="admin-status-badge badge-verified">Free Plan</span>';
-          }
-        }
-
-        return `
-          <article class="owner-dash-card">
-            <div class="owner-dash-card-main">
-              <img src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}" class="admin-thumb" loading="lazy" />
-              <div class="admin-item-body">
-                <div class="admin-item-top">
-                  <div>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                      <span class="prop-id-pill">ID: ${escapeHtml(item.propertyCode || item.id)}</span>
-                      <span class="pg-chip-indigo">${escapeHtml(catLabel)}</span>
+            return `
+              <article class="owner-dash-card">
+                <div class="owner-dash-card-main">
+                  <img src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}" class="admin-thumb" loading="lazy" />
+                  <div class="admin-item-body">
+                    <div class="admin-item-top">
+                      <div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                          <span class="prop-id-pill">ID: ${escapeHtml(item.propertyCode || item.id)}</span>
+                          <span class="pg-chip-indigo">${escapeHtml(catLabel)}</span>
+                        </div>
+                        <h3>${escapeHtml(item.title)}</h3>
+                      </div>
+                      <div class="admin-badge-row">
+                        <span class="admin-status-badge ${st.cls}">${st.label}</span>
+                        ${subBadgeHtml}
+                        ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
+                        ${item.isFeatured ? '<span class="admin-status-badge badge-featured">Featured</span>' : ''}
+                      </div>
                     </div>
-                    <h3>${escapeHtml(item.title)}</h3>
-                  </div>
-                  <div class="admin-badge-row">
-                    <span class="admin-status-badge ${st.cls}">${st.label}</span>
-                    ${subBadgeHtml}
-                    ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
-                    ${item.isFeatured ? '<span class="admin-status-badge badge-featured">Featured</span>' : ''}
+                    <p class="admin-item-meta">
+                      <strong>${escapeHtml(item.area)}</strong> ·
+                      Rent: <strong>${formatINR(item.rent)}${priceSuffix}</strong> (Deposit ${formatINR(item.deposit)}) ·
+                      Availability: <strong>${Number(item.vacantBeds)} / ${Number(item.totalUnits || item.vacantBeds)}</strong> (${escapeHtml(item.availabilityStatus || 'available')})
+                    </p>
+                    <div class="owner-prop-metrics">
+                      <span class="owner-prop-metric-pill">Views: <strong>${Number(item.viewsCount || 0)}</strong></span>
+                      <span class="owner-prop-metric-pill">Enquiries: <strong>${Number(item.contactClicks || 0)}</strong></span>
+                      <span class="owner-prop-metric-pill">Booking Requests: <strong>${Number(item.bookingRequestsCount || 0)}</strong></span>
+                      <span class="owner-prop-metric-pill">Confirmed: <strong>${Number(item.confirmedBookingsCount || 0)}</strong></span>
+                    </div>
+                    ${
+                      isExpired
+                        ? `<div class="form-error" style="margin-top:6px;">Subscription expired — renew (₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo) to make this listing visible to renters.</div>`
+                        : ''
+                    }
+                    ${
+                      item.status === 'rejected' && item.rejectionReason
+                        ? `<div class="form-error" style="margin-top:6px;">Rejection Reason: ${escapeHtml(item.rejectionReason)}</div>`
+                        : ''
+                    }
                   </div>
                 </div>
-                <p class="admin-item-meta">
-                  <strong>${escapeHtml(item.area)}</strong> ·
-                  Price: <strong>${formatINR(item.rent)}${priceSuffix}</strong> (Deposit ${formatINR(item.deposit)}) ·
-                  Available: <strong>${Number(item.vacantBeds)} / ${Number(item.totalUnits || item.vacantBeds)}</strong> units ·
-                  Inquiries: <strong>${Number(item.contactClicks || 0)}</strong>
-                </p>
-                ${
-                  isExpired
-                    ? `<div class="form-error" style="margin-top:6px;">Subscription expired — renew (₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo) to make this listing visible to renters.</div>`
-                    : ''
-                }
-                ${
-                  item.status === 'rejected' && item.rejectionReason
-                    ? `<div class="form-error" style="margin-top:6px;">Rejection Reason: ${escapeHtml(item.rejectionReason)}</div>`
-                    : ''
-                }
+                <div class="owner-dash-actions">
+                  ${item.status !== 'draft' ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="view" data-id="${escapeHtml(item.id)}">View Property</button>` : ''}
+                  <button type="button" class="btn btn-primary btn-sm" data-dash-action="edit" data-id="${escapeHtml(item.id)}">${item.status === 'draft' ? 'Resume Draft' : 'Edit Property'}</button>
+                  ${item.status !== 'draft' ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="availability" data-id="${escapeHtml(item.id)}">Manage Availability</button>` : ''}
+                  ${
+                    isLive
+                      ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="deactivate" data-id="${escapeHtml(item.id)}">Deactivate</button>`
+                      : isInactive && !isExpired
+                        ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="activate" data-id="${escapeHtml(item.id)}">Activate</button>`
+                        : ''
+                  }
+                  ${
+                    showRenew
+                      ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">${isExpired ? `Renew &amp; Reactivate ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo` : `Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo`}</button>`
+                      : ''
+                  }
+                  <button type="button" class="btn btn-danger-outline btn-sm" data-dash-action="delete" data-id="${escapeHtml(item.id)}">Delete Property</button>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    renderOwnerBookings();
+
+    if (dom.ownerEnquiriesList) {
+      dom.ownerEnquiriesList.innerHTML = enquiries.length
+        ? enquiries.map((enq) => `
+            <article class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <strong>${escapeHtml(enq.propertyTitle)}</strong> <span class="prop-id-pill">${escapeHtml(enq.propertyCode)}</span>
+                  <p class="admin-item-submeta">${escapeHtml(enq.area)} · ${escapeHtml(formatBookingDateTime(enq.createdAt))}</p>
+                </div>
+                <span class="admin-status-badge ${enq.channel === 'whatsapp' ? 'badge-approved' : 'badge-verified'}">${enq.channel === 'whatsapp' ? 'WhatsApp Click' : 'Call Click'}</span>
               </div>
-            </div>
-            <div class="owner-dash-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-dash-action="edit" data-id="${escapeHtml(item.id)}">${item.status === 'draft' ? 'Resume Draft' : 'Edit Listing'}</button>
-              ${
-                item.status !== 'draft'
-                  ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="availability" data-id="${escapeHtml(item.id)}">Update Availability</button>`
-                  : ''
-              }
-              ${
-                isLive
-                  ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="deactivate" data-id="${escapeHtml(item.id)}">Deactivate</button>`
-                  : isInactive && !isExpired
-                    ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="activate" data-id="${escapeHtml(item.id)}">Activate</button>`
-                    : ''
-              }
-              ${
-                showRenew
-                  ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">${isExpired ? `Renew &amp; Reactivate ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo` : `Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo`}</button>`
-                  : ''
-              }
-              <button type="button" class="btn btn-danger-outline btn-sm" data-dash-action="delete" data-id="${escapeHtml(item.id)}">Delete Listing</button>
-            </div>
-          </article>
-        `;
-      })
-      .join('');
+            </article>
+          `).join('')
+        : '<div class="admin-empty">No Call or WhatsApp enquiries recorded yet.</div>';
+    }
+
+    if (dom.ownerAnalyticsKpis) {
+      dom.ownerAnalyticsKpis.innerHTML = `
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Property Views</span><strong class="owner-kpi-val">${Number(stats.totalViews ?? 0)}</strong><small class="owner-kpi-sub">Total detail &amp; booking page views</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Unique Visitors</span><strong class="owner-kpi-val">${Number(stats.uniqueVisitors ?? 0)}</strong><small class="owner-kpi-sub">Distinct browser visitors</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Contact Clicks</span><strong class="owner-kpi-val">${Number(stats.totalEnquiries ?? 0)}</strong><small class="owner-kpi-sub">${Number(stats.whatsappClicks ?? 0)} WhatsApp · ${Number(stats.callClicks ?? 0)} Call</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Booking Requests</span><strong class="owner-kpi-val">${Number(stats.totalBookings ?? 0)}</strong><small class="owner-kpi-sub">${Number(stats.acceptedBookings ?? 0)} accepted</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Verified Bookings</span><strong class="owner-kpi-val">${Number(stats.confirmedBookings ?? 0)}</strong><small class="owner-kpi-sub">Confirmed via 6-digit code</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Conversion Rate</span><strong class="owner-kpi-val">${Number(stats.conversionRate ?? 0)}%</strong><small class="owner-kpi-sub">Confirmed / Views</small></div>
+      `;
+    }
+
+    if (dom.ownerAnalyticsTableWrap) {
+      dom.ownerAnalyticsTableWrap.innerHTML = listings.length
+        ? `<div class="analytics-table-scroll"><table class="analytics-table">
+            <thead>
+              <tr>
+                <th>Property</th>
+                <th>Views</th>
+                <th>Unique Visitors</th>
+                <th>WhatsApp</th>
+                <th>Call</th>
+                <th>Booking Requests</th>
+                <th>Confirmed</th>
+                <th>Conversion</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${listings.map((l) => {
+                const views = Number(l.viewsCount || 0);
+                const conf = Number(l.confirmedBookingsCount || 0);
+                const conv = views > 0 ? ((conf / views) * 100).toFixed(1) : '0.0';
+                return `
+                  <tr>
+                    <td><strong>${escapeHtml(l.title)}</strong><br/><small class="muted">${escapeHtml(l.propertyCode || l.id)}</small></td>
+                    <td>${views}</td>
+                    <td>${Number(l.uniqueVisitors || 0)}</td>
+                    <td>${Number(l.whatsappClicks || 0)}</td>
+                    <td>${Number(l.callClicks || 0)}</td>
+                    <td>${Number(l.bookingRequestsCount || 0)}</td>
+                    <td><strong>${conf}</strong></td>
+                    <td>${conv}%</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table></div>`
+        : '<div class="admin-empty">List a property to start tracking analytics.</div>';
+    }
+
+    if (dom.ownerNotificationsList) {
+      dom.ownerNotificationsList.innerHTML = notifications.length
+        ? notifications.map((n) => `
+            <article class="admin-item-card admin-compact-card ${n.isRead ? '' : 'notif-card-unread'}">
+              <div class="admin-item-top">
+                <div>
+                  <h3>${escapeHtml(n.title)}</h3>
+                  <p class="admin-item-meta">${escapeHtml(n.message)}</p>
+                  <p class="admin-item-submeta">${escapeHtml(formatBookingDateTime(n.createdAt))}</p>
+                </div>
+                ${!n.isRead ? `<button type="button" class="btn btn-secondary btn-xs" data-owner-notif-read="${escapeHtml(n.id)}">Mark Read</button>` : '<span class="admin-status-badge badge-hidden">Read</span>'}
+              </div>
+            </article>
+          `).join('')
+        : '<div class="admin-empty">No notifications yet.</div>';
+    }
+
+    if (dom.settingsOwnerName) {
+      const displayOwner = owner || {
+        ownerName: authUser?.name || '',
+        mobileNumber: authUser?.phone || '',
+        whatsappNumber: authUser?.phone || '',
+        email: '',
+        ownerType: 'Individual'
+      };
+      dom.settingsOwnerName.value = displayOwner.ownerName || '';
+      if (dom.settingsOwnerType) dom.settingsOwnerType.value = displayOwner.ownerType || 'Individual';
+      if (dom.settingsOwnerMobile) dom.settingsOwnerMobile.value = displayOwner.mobileNumber ? `+91 ${displayOwner.mobileNumber}` : '';
+      if (dom.settingsOwnerWhatsapp) dom.settingsOwnerWhatsapp.value = (displayOwner.whatsappNumber || displayOwner.mobileNumber || '').replace(/\D/g, '');
+      if (dom.settingsOwnerEmail) dom.settingsOwnerEmail.value = displayOwner.email || '';
+    }
 
     if (dom.ownerPaymentsSection && dom.ownerPaymentsList) {
       dom.ownerPaymentsSection.classList.toggle('hidden', ownerPayments.length === 0);
@@ -5028,8 +6202,17 @@
     refreshView();
 
     const pendingCat = getPendingAuthCategory();
+    const pendingBookId = getPendingBookingId();
     const isNowAuthed = isOwnerAuthenticated();
-    if (isNowAuthed && pendingCat) {
+    if (isNowAuthed && pendingBookId) {
+      clearPendingBookingId();
+      const targetListing = DataService.getAllListings().find((l) => l.id === pendingBookId);
+      if (targetListing) {
+        openBookingRequestModal(targetListing);
+      } else {
+        showToast('Selected property could not be found.', 'error');
+      }
+    } else if (isNowAuthed && pendingCat) {
       clearPendingAuthCategory();
       openCategoryListingForm(pendingCat, 1);
       showToast(`Signed in! Complete your ${PROPERTY_CATEGORIES[pendingCat].label} details below.`, 'success');
@@ -5055,6 +6238,12 @@
 
     if (appState.activeTab === 'dashboard') {
       loadAndRenderOwnerDashboard();
+    } else if (appState.activeTab === 'bookings') {
+      loadAndRenderUserBookings();
+    } else if (isNowAuthed) {
+      DataService.fetchMyBookings().then((r) => {
+        if (r && r.ok) updateNavNotificationBadges(Number(r.unreadCount || 0), null);
+      }).catch(() => {});
     }
     if (appState.mapInstance && appState.showMap) {
       setTimeout(() => appState.mapInstance.invalidateSize(), 120);
@@ -5073,6 +6262,7 @@
     if (dom.btnGuestBrowse) {
       dom.btnGuestBrowse.addEventListener('click', () => {
         clearPendingAuthCategory();
+        clearPendingBookingId();
         if (!DataService.getAuthUser()) {
           DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
         }
@@ -5082,6 +6272,7 @@
     if (dom.btnCloseLogin) {
       dom.btnCloseLogin.addEventListener('click', () => {
         clearPendingAuthCategory();
+        clearPendingBookingId();
         closeLoginModal();
       });
     }
@@ -5089,6 +6280,7 @@
       dom.loginScreen.addEventListener('click', (e) => {
         if (e.target === dom.loginScreen) {
           clearPendingAuthCategory();
+          clearPendingBookingId();
           closeLoginModal();
         }
       });
@@ -5136,13 +6328,13 @@
         });
         appState.pendingOtp = null;
         appState.pendingLoginDraft = null;
-        if (data.isAdmin && !getPendingAuthCategory()) {
+        if (data.isAdmin && !getPendingAuthCategory() && !getPendingBookingId()) {
           showToast('Welcome Founder! Opening Admin Portal...', 'success');
           window.location.href = './admin.html';
           return;
         }
         await syncAuthScreen();
-        if (!appState.selectedCategory) {
+        if (!appState.selectedCategory && !appState.bookingModalListingId) {
           showToast(`Welcome to HimNivas, ${user.name.split(/\s+/)[0]}!`, 'success');
         }
       } catch {
@@ -5161,6 +6353,7 @@
         return;
       }
       clearPendingAuthCategory();
+      clearPendingBookingId();
       DataService.logoutUser();
       DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
       resetWizardToFresh();
@@ -5719,6 +6912,23 @@
         return;
       }
 
+      const contactFocusBtn = e.target.closest('.btn-contact-owner-focus');
+      if (contactFocusBtn) {
+        const box = document.getElementById(`contact-box-${contactFocusBtn.dataset.id}`);
+        if (box) {
+          box.classList.add('is-highlighted');
+          box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          setTimeout(() => box.classList.remove('is-highlighted'), 1800);
+        }
+        return;
+      }
+
+      const bookHimNivasBtn = e.target.closest('.btn-book-himnivas');
+      if (bookHimNivasBtn) {
+        startHimNivasBooking(bookHimNivasBtn.dataset.id);
+        return;
+      }
+
       const contactLink = e.target.closest('.btn-contact-track');
       if (contactLink) {
         const cid = contactLink.dataset.contactId;
@@ -6125,6 +7335,10 @@
         const item = appState.ownerDashboard.listings.find((l) => l.id === id);
         if (!item) return;
 
+        if (action === 'view') {
+          openPropertyDetailModal(item);
+          return;
+        }
         if (action === 'edit') {
           loadListingIntoWizard(item, item.status === 'draft' ? 'draft' : 'edit');
           return;
@@ -6187,7 +7401,492 @@
           const cid = contactLink.dataset.contactId;
           const chan = contactLink.dataset.channel || 'whatsapp';
           DataService.recordContactClick(cid, chan).then(() => refreshView());
+          return;
         }
+        const contactOwnerModalBtn = e.target.closest('.btn-contact-owner-modal');
+        if (contactOwnerModalBtn) {
+          const box = document.getElementById('detail-contact-box');
+          if (box) {
+            box.classList.add('is-highlighted');
+            box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            setTimeout(() => box.classList.remove('is-highlighted'), 1800);
+          }
+          return;
+        }
+        const bookModalBtn = e.target.closest('.btn-book-himnivas');
+        if (bookModalBtn) {
+          startHimNivasBooking(bookModalBtn.dataset.id);
+        }
+      });
+    }
+
+    // ==================== BOOKING MODAL & MY BOOKINGS LISTENERS ====================
+    if (dom.btnCloseBookingModal) dom.btnCloseBookingModal.addEventListener('click', closeBookingRequestModal);
+    if (dom.btnCancelBookingModal) dom.btnCancelBookingModal.addEventListener('click', closeBookingRequestModal);
+    if (dom.bookingRequestModal) {
+      dom.bookingRequestModal.addEventListener('click', (e) => {
+        if (e.target === dom.bookingRequestModal) closeBookingRequestModal();
+      });
+    }
+    if (dom.bookingDuration) {
+      dom.bookingDuration.addEventListener('change', () => {
+        const isCustom = dom.bookingDuration.value === 'Custom';
+        if (dom.bookingCustomDurationWrap) dom.bookingCustomDurationWrap.classList.toggle('hidden', !isCustom);
+      });
+    }
+    if (dom.bookingRequestForm) {
+      dom.bookingRequestForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!appState.bookingModalListingId) return;
+        if (dom.bookingFormError) dom.bookingFormError.classList.add('hidden');
+        const showBookErr = (msg) => {
+          if (dom.bookingFormError) {
+            dom.bookingFormError.textContent = msg;
+            dom.bookingFormError.classList.remove('hidden');
+          }
+        };
+
+        const listing = DataService.getAllListings().find((l) => l.id === appState.bookingModalListingId);
+        const guestName = (dom.bookingGuestName?.value || '').trim();
+        const guestMobile = (dom.bookingGuestMobile?.value || '').replace(/\D/g, '');
+        const guestEmail = (dom.bookingGuestEmail?.value || '').trim();
+        const checkInDate = dom.bookingCheckinDate?.value || '';
+        const durationSel = dom.bookingDuration?.value || '';
+        const durationOfStay = durationSel === 'Custom'
+          ? (dom.bookingCustomDuration?.value || '').trim()
+          : durationSel;
+        const roomsRequired = parseInt(dom.bookingRoomsCount?.value || '0', 10);
+        const guestsCount = parseInt(dom.bookingGuestsCount?.value || '0', 10);
+        const additionalRequirements = (dom.bookingRequirements?.value || '').trim();
+
+        if (guestName.length < 2) return showBookErr('Enter your full name (minimum 2 characters).');
+        const mobileCheck = validateIndianMobile(guestMobile);
+        if (!mobileCheck.valid) return showBookErr(mobileCheck.reason);
+        if (!/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/.test(guestEmail)) {
+          return showBookErr('Enter a valid email address.');
+        }
+        const todayIso = getTodayIsoDate();
+        if (!checkInDate || checkInDate < todayIso) {
+          return showBookErr('Please select today or a future check-in date.');
+        }
+        if (!durationOfStay || durationOfStay.length < 2) {
+          return showBookErr('Specify expected duration of stay.');
+        }
+        const maxRooms = listing ? Number(listing.vacantBeds || 0) : 50;
+        if (!Number.isFinite(roomsRequired) || roomsRequired < 1 || (listing && roomsRequired > maxRooms)) {
+          return showBookErr(maxRooms > 0
+            ? `Rooms/beds required must be between 1 and ${maxRooms}.`
+            : 'No rooms/beds currently available at this property.');
+        }
+        if (!Number.isFinite(guestsCount) || guestsCount < 1 || guestsCount > 50) {
+          return showBookErr('Number of guests must be between 1 and 50.');
+        }
+
+        if (dom.btnSubmitBooking) {
+          dom.btnSubmitBooking.disabled = true;
+          dom.btnSubmitBooking.textContent = 'Submitting Request...';
+        }
+        const res = await DataService.createBookingRequest({
+          listingId: appState.bookingModalListingId,
+          guestName,
+          guestMobile: mobileCheck.clean,
+          guestEmail,
+          checkInDate,
+          durationOfStay,
+          roomsRequired,
+          guestsCount,
+          additionalRequirements
+        });
+        if (dom.btnSubmitBooking) {
+          dom.btnSubmitBooking.disabled = false;
+          dom.btnSubmitBooking.textContent = 'Submit Booking Request';
+        }
+        if (!res || !res.ok || !res.booking) {
+          return showBookErr((res && res.error) || 'Could not submit booking request.');
+        }
+
+        const b = res.booking;
+        if (dom.bookingFormWrap) dom.bookingFormWrap.classList.add('hidden');
+        if (dom.bookingConfirmationView) dom.bookingConfirmationView.classList.remove('hidden');
+        if (dom.confirmBookingCode) dom.confirmBookingCode.textContent = b.bookingCode;
+        if (dom.confirmBookingSummary) {
+          dom.confirmBookingSummary.innerHTML = `
+            <div class="review-kv-grid">
+              <div class="review-kv-item"><span>Property</span><strong>${escapeHtml(b.propertyTitle)}</strong></div>
+              <div class="review-kv-item"><span>Property ID</span><strong>${escapeHtml(b.propertyCode)}</strong></div>
+              <div class="review-kv-item"><span>Check-in Date</span><strong>${escapeHtml(formatBookingDate(b.checkInDate))}</strong></div>
+              <div class="review-kv-item"><span>Duration</span><strong>${escapeHtml(b.durationOfStay)}</strong></div>
+              <div class="review-kv-item"><span>Rooms / Beds</span><strong>${Number(b.roomsRequired)}</strong></div>
+              <div class="review-kv-item"><span>Status</span><strong>${escapeHtml(b.bookingStatus)}</strong></div>
+            </div>
+          `;
+        }
+        showToast(`Booking request ${b.bookingCode} submitted!`, 'success');
+      });
+    }
+    if (dom.btnCopyBookingId) {
+      dom.btnCopyBookingId.addEventListener('click', () => {
+        const code = dom.confirmBookingCode?.textContent || '';
+        if (code && navigator.clipboard) {
+          navigator.clipboard.writeText(code).then(() => showToast(`Copied ${code}`, 'success')).catch(() => {});
+        }
+      });
+    }
+    if (dom.btnConfirmGoBookings) {
+      dom.btnConfirmGoBookings.addEventListener('click', () => {
+        closeBookingRequestModal();
+        switchTab('bookings');
+      });
+    }
+    if (dom.btnConfirmClose) dom.btnConfirmClose.addEventListener('click', closeBookingRequestModal);
+
+    if (dom.btnBookingsSignin) dom.btnBookingsSignin.addEventListener('click', openLoginModal);
+    if (dom.btnBookingsRefresh) dom.btnBookingsRefresh.addEventListener('click', () => loadAndRenderUserBookings());
+    if (dom.btnBookingsBrowse) dom.btnBookingsBrowse.addEventListener('click', () => switchTab('discover'));
+    if (dom.userBookingFilters) {
+      dom.userBookingFilters.addEventListener('click', (e) => {
+        const pill = e.target.closest('.filter-pill');
+        if (!pill) return;
+        appState.userBookings.filter = pill.dataset.userBookingFilter || 'all';
+        renderUserBookings();
+      });
+    }
+    if (dom.userBookingSearch) {
+      dom.userBookingSearch.addEventListener('input', () => {
+        appState.userBookings.query = dom.userBookingSearch.value;
+        renderUserBookings();
+      });
+    }
+    if (dom.btnUserMarkAllRead) {
+      dom.btnUserMarkAllRead.addEventListener('click', async () => {
+        await DataService.markNotificationsRead(null, 'user');
+        await loadAndRenderUserBookings();
+      });
+    }
+    if (dom.userNotificationsList) {
+      dom.userNotificationsList.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-user-notif-read]');
+        if (!btn) return;
+        await DataService.markNotificationsRead(btn.dataset.userNotifRead, 'user');
+        await loadAndRenderUserBookings();
+      });
+    }
+    if (dom.userBookingsList) {
+      dom.userBookingsList.addEventListener('click', (e) => {
+        const copyBtn = e.target.closest('button[data-copy-code]');
+        if (copyBtn) {
+          const code = copyBtn.dataset.copyCode;
+          if (code && navigator.clipboard) {
+            navigator.clipboard.writeText(code).then(() => showToast(`Confirmation code ${code} copied!`, 'success')).catch(() => {});
+          }
+          return;
+        }
+        const contactLink = e.target.closest('.btn-contact-track');
+        if (contactLink) {
+          DataService.recordContactClick(contactLink.dataset.contactId, contactLink.dataset.channel || 'whatsapp');
+          return;
+        }
+        const btn = e.target.closest('button[data-ubook-action][data-id]');
+        if (!btn) return;
+        const b = appState.userBookings.bookings.find((x) => x.id === btn.dataset.id);
+        if (!b) return;
+        const act = btn.dataset.ubookAction;
+        if (act === 'details') openUserBookingDetailModal(b);
+        else if (act === 'cancel') openBookingCancelModal(b);
+        else if (act === 'issue') openBookingIssueModal(b);
+      });
+    }
+
+    if (dom.btnCloseBdetailModal) dom.btnCloseBdetailModal.addEventListener('click', () => dom.bookingDetailModal?.classList.add('hidden'));
+    if (dom.bookingDetailModal) {
+      dom.bookingDetailModal.addEventListener('click', (e) => {
+        if (e.target === dom.bookingDetailModal) dom.bookingDetailModal.classList.add('hidden');
+      });
+    }
+
+    const closeCancelModal = () => {
+      appState.cancellingBookingId = null;
+      dom.bookingCancelModal?.classList.add('hidden');
+    };
+    if (dom.btnCloseBcancelModal) dom.btnCloseBcancelModal.addEventListener('click', closeCancelModal);
+    if (dom.btnCancelBcancel) dom.btnCancelBcancel.addEventListener('click', closeCancelModal);
+    if (dom.bookingCancelForm) {
+      dom.bookingCancelForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!appState.cancellingBookingId) return;
+        if (dom.bcancelError) dom.bcancelError.classList.add('hidden');
+        if (dom.btnConfirmBcancel) {
+          dom.btnConfirmBcancel.disabled = true;
+          dom.btnConfirmBcancel.textContent = 'Cancelling...';
+        }
+        const res = await DataService.cancelMyBooking(appState.cancellingBookingId, dom.bcancelReason?.value || '');
+        if (dom.btnConfirmBcancel) {
+          dom.btnConfirmBcancel.disabled = false;
+          dom.btnConfirmBcancel.textContent = 'Confirm Cancellation';
+        }
+        if (!res || !res.ok) {
+          if (dom.bcancelError) {
+            dom.bcancelError.textContent = (res && res.error) || 'Could not cancel booking.';
+            dom.bcancelError.classList.remove('hidden');
+          }
+          return;
+        }
+        closeCancelModal();
+        showToast(`Booking ${res.bookingCode} cancelled.`, 'info');
+        await loadAndRenderUserBookings();
+      });
+    }
+
+    const closeIssueModal = () => {
+      appState.issuingBookingId = null;
+      dom.bookingIssueModal?.classList.add('hidden');
+    };
+    if (dom.btnCloseBissueModal) dom.btnCloseBissueModal.addEventListener('click', closeIssueModal);
+    if (dom.btnCancelBissue) dom.btnCancelBissue.addEventListener('click', closeIssueModal);
+    if (dom.bookingIssueForm) {
+      dom.bookingIssueForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!appState.issuingBookingId) return;
+        if (dom.bissueError) dom.bissueError.classList.add('hidden');
+        const reason = dom.bissueReason?.value || '';
+        const details = (dom.bissueDetails?.value || '').trim();
+        if (details.length < 5) {
+          if (dom.bissueError) {
+            dom.bissueError.textContent = 'Please describe the issue (min 5 characters).';
+            dom.bissueError.classList.remove('hidden');
+          }
+          return;
+        }
+        if (dom.btnSubmitBissue) {
+          dom.btnSubmitBissue.disabled = true;
+          dom.btnSubmitBissue.textContent = 'Submitting...';
+        }
+        const res = await DataService.reportBookingIssue(appState.issuingBookingId, reason, details);
+        if (dom.btnSubmitBissue) {
+          dom.btnSubmitBissue.disabled = false;
+          dom.btnSubmitBissue.textContent = 'Submit Issue';
+        }
+        if (!res || !res.ok) {
+          if (dom.bissueError) {
+            dom.bissueError.textContent = (res && res.error) || 'Could not submit issue.';
+            dom.bissueError.classList.remove('hidden');
+          }
+          return;
+        }
+        closeIssueModal();
+        showToast('Issue reported to HimNivas support.', 'success');
+        await loadAndRenderUserBookings();
+      });
+    }
+
+    // ==================== OWNER DASHBOARD SIDEBAR, BOOKINGS & VERIFICATION ====================
+    if (dom.ownerSidebarNav) {
+      dom.ownerSidebarNav.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-owner-section]');
+        if (!btn) return;
+        switchOwnerSection(btn.dataset.ownerSection);
+      });
+    }
+    document.addEventListener('click', (e) => {
+      const jumpBtn = e.target.closest('button[data-jump-owner-sec]');
+      if (jumpBtn) switchOwnerSection(jumpBtn.dataset.jumpOwnerSec);
+    });
+    if (dom.ownerBookingFilters) {
+      dom.ownerBookingFilters.addEventListener('click', (e) => {
+        const pill = e.target.closest('.filter-pill');
+        if (!pill) return;
+        appState.ownerDashboard.bookingFilter = pill.dataset.ownerBookingFilter || 'all';
+        renderOwnerBookings();
+      });
+    }
+    if (dom.ownerBookingSearch) {
+      dom.ownerBookingSearch.addEventListener('input', () => {
+        appState.ownerDashboard.bookingQuery = dom.ownerBookingSearch.value;
+        renderOwnerBookings();
+      });
+    }
+
+    const handleOwnerBookingActionClick = async (action, bookingId, customNote = '', visitAt = null) => {
+      const b = appState.ownerDashboard.bookings.find((x) => x.id === bookingId);
+      if (!b) return;
+      if (action === 'view') {
+        openOwnerBookingModal(b);
+        return;
+      }
+      if (action === 'request_info' && !customNote) {
+        const msg = window.prompt(`Enter the question / info needed from ${b.guestName}:`, b.ownerNote || '');
+        if (msg === null) return;
+        customNote = msg.trim();
+        if (customNote.length < 3) return showToast('Please enter at least 3 characters.', 'error');
+      }
+      if (action === 'schedule_visit' && !visitAt) {
+        openOwnerBookingModal(b);
+        showToast('Choose the visit date & time below and click Schedule Visit.', 'info');
+        return;
+      }
+      if ((action === 'reject' || action === 'cancel') && !customNote) {
+        const reason = window.prompt(`Optional reason to ${action === 'reject' ? 'reject' : 'cancel'} ${b.bookingCode}:`, '');
+        if (reason === null) return;
+        customNote = reason.trim();
+      }
+      const res = await DataService.ownerBookingAction(bookingId, action, customNote, visitAt);
+      if (!res || !res.ok) {
+        return showToast((res && res.error) || 'Could not update booking.', 'error');
+      }
+      const labels = {
+        accept: `Accepted ${res.bookingCode}! Customer received their 6-digit confirmation code.`,
+        reject: `Rejected ${res.bookingCode}.`,
+        request_info: `Info request sent to customer for ${res.bookingCode}.`,
+        schedule_visit: `Visit scheduled for ${res.bookingCode}!`,
+        cancel: `Marked ${res.bookingCode} as Cancelled.`
+      };
+      showToast(labels[action] || 'Booking updated.', 'success');
+      await loadAndRenderOwnerDashboard();
+      if (appState.activeOwnerBookingId === bookingId && !dom.ownerBookingModal?.classList.contains('hidden')) {
+        const updated = appState.ownerDashboard.bookings.find((x) => x.id === bookingId);
+        if (updated) openOwnerBookingModal(updated);
+      }
+    };
+
+    const handleVerifyCodeSubmit = async (formEl) => {
+      const bookingId = formEl.dataset.bookingId;
+      const inputEl = formEl.querySelector('.owner-verify-code-input');
+      const code = (inputEl?.value || '').replace(/\D/g, '');
+      if (!/^\d{6}$/.test(code)) {
+        return showToast('Enter the 6-digit confirmation code.', 'error');
+      }
+      const btn = formEl.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Verifying...';
+      }
+      const res = await DataService.ownerVerifyBookingCode(bookingId, code);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Verify Confirmation Code';
+      }
+      if (!res || !res.ok) {
+        showToast((res && res.error) || 'Verification failed.', 'error');
+        await loadAndRenderOwnerDashboard();
+        if (appState.activeOwnerBookingId === bookingId && !dom.ownerBookingModal?.classList.contains('hidden')) {
+          const updated = appState.ownerDashboard.bookings.find((x) => x.id === bookingId);
+          if (updated) openOwnerBookingModal(updated);
+        }
+        return;
+      }
+      showToast(`Booking Successfully Verified Through HimNivas (${res.bookingCode})!`, 'success');
+      await DataService.syncFromServer();
+      refreshView();
+      await loadAndRenderOwnerDashboard();
+      if (appState.activeOwnerBookingId === bookingId && !dom.ownerBookingModal?.classList.contains('hidden')) {
+        const updated = appState.ownerDashboard.bookings.find((x) => x.id === bookingId);
+        if (updated) openOwnerBookingModal(updated);
+      }
+    };
+
+    if (dom.ownerBookingsList) {
+      dom.ownerBookingsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-ob-action][data-id]');
+        if (!btn) return;
+        handleOwnerBookingActionClick(btn.dataset.obAction, btn.dataset.id);
+      });
+      dom.ownerBookingsList.addEventListener('submit', (e) => {
+        const formEl = e.target.closest('.owner-verify-code-form');
+        if (!formEl) return;
+        e.preventDefault();
+        handleVerifyCodeSubmit(formEl);
+      });
+    }
+    if (dom.ownerOverviewRecentBookings) {
+      dom.ownerOverviewRecentBookings.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-ob-action][data-id]');
+        if (!btn) return;
+        handleOwnerBookingActionClick(btn.dataset.obAction, btn.dataset.id);
+      });
+    }
+    if (dom.btnCloseObmModal) {
+      dom.btnCloseObmModal.addEventListener('click', () => {
+        appState.activeOwnerBookingId = null;
+        dom.ownerBookingModal?.classList.add('hidden');
+      });
+    }
+    if (dom.ownerBookingModal) {
+      dom.ownerBookingModal.addEventListener('click', (e) => {
+        if (e.target === dom.ownerBookingModal) {
+          appState.activeOwnerBookingId = null;
+          dom.ownerBookingModal.classList.add('hidden');
+        }
+      });
+    }
+    if (dom.obmBody) {
+      dom.obmBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-obm-submit][data-id]');
+        if (!btn) return;
+        const act = btn.dataset.obmSubmit;
+        const id = btn.dataset.id;
+        const note = (document.getElementById('obm-action-note')?.value || '').trim();
+        let visitAt = null;
+        if (act === 'schedule_visit') {
+          const dtVal = document.getElementById('obm-visit-datetime')?.value || '';
+          if (!dtVal) return showToast('Select visit date and time first.', 'error');
+          visitAt = new Date(dtVal).toISOString();
+        }
+        if (act === 'request_info' && note.length < 3) {
+          return showToast('Enter the information/question you need in the message box.', 'error');
+        }
+        handleOwnerBookingActionClick(act, id, note, visitAt);
+      });
+      dom.obmBody.addEventListener('submit', (e) => {
+        const formEl = e.target.closest('.owner-verify-code-form');
+        if (!formEl) return;
+        e.preventDefault();
+        handleVerifyCodeSubmit(formEl);
+      });
+    }
+
+    if (dom.btnOwnerMarkAllRead) {
+      dom.btnOwnerMarkAllRead.addEventListener('click', async () => {
+        await DataService.markNotificationsRead(null, 'owner');
+        await loadAndRenderOwnerDashboard();
+      });
+    }
+    if (dom.ownerNotificationsList) {
+      dom.ownerNotificationsList.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-owner-notif-read]');
+        if (!btn) return;
+        await DataService.markNotificationsRead(btn.dataset.ownerNotifRead, 'owner');
+        await loadAndRenderOwnerDashboard();
+      });
+    }
+    if (dom.ownerSettingsForm) {
+      dom.ownerSettingsForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (dom.settingsFormError) dom.settingsFormError.classList.add('hidden');
+        const ownerName = (dom.settingsOwnerName?.value || '').trim();
+        const ownerType = dom.settingsOwnerType?.value || 'Individual';
+        const whatsappNumber = (dom.settingsOwnerWhatsapp?.value || '').replace(/\D/g, '');
+        const email = (dom.settingsOwnerEmail?.value || '').trim();
+
+        if (dom.btnSaveOwnerSettings) {
+          dom.btnSaveOwnerSettings.disabled = true;
+          dom.btnSaveOwnerSettings.textContent = 'Saving...';
+        }
+        const res = await DataService.ownerUpdateProfile({ ownerName, whatsappNumber, email, ownerType });
+        if (dom.btnSaveOwnerSettings) {
+          dom.btnSaveOwnerSettings.disabled = false;
+          dom.btnSaveOwnerSettings.textContent = 'Save Account Settings';
+        }
+        if (!res || !res.ok) {
+          if (dom.settingsFormError) {
+            dom.settingsFormError.textContent = (res && res.error) || 'Could not update profile.';
+            dom.settingsFormError.classList.remove('hidden');
+          }
+          return;
+        }
+        const cur = DataService.getAuthUser();
+        if (cur) DataService.loginUser({ ...cur, name: ownerName });
+        showToast('Owner account settings saved!', 'success');
+        await loadAndRenderOwnerDashboard();
       });
     }
 
