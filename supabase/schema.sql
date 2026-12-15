@@ -1169,15 +1169,9 @@ begin
     v_plan := 'initial_99';
     v_amount := coalesce(v_cfg.one_time_price_inr, 99);
     v_expires_at := now() + interval '30 days';
-
-    if v_method = 'razorpay' and v_ref like 'pay_%' then
-      v_pay_status := 'paid';
-      v_list_status := case when v_auto_approve then 'approved' else 'pending' end;
-    else
-      v_method := 'upi';
-      v_pay_status := 'pending_verification';
-      v_list_status := 'pending';
-    end if;
+    v_method := case when v_method = 'razorpay' then 'razorpay' else 'upi' end;
+    v_pay_status := 'pending_verification';
+    v_list_status := 'pending';
   end if;
 
   insert into public.listings (
@@ -1405,21 +1399,11 @@ begin
   v_amount := coalesce(v_cfg.monthly_price_inr, 69);
   v_new_expiry := greatest(coalesce(v_row.plan_expires_at, now()), now()) + interval '30 days';
 
-  if v_method = 'razorpay' and v_ref like 'pay_%' then
-    v_pay_status := 'paid';
-    update public.listings
-    set listing_plan = 'renewal_69',
-        plan_expires_at = v_new_expiry,
-        payment_status = 'paid',
-        status = 'approved'
-    where id = p_listing_id;
-  else
-    v_method := 'upi';
-    v_pay_status := 'pending_verification';
-    update public.listings
-    set payment_status = 'pending_verification'
-    where id = p_listing_id;
-  end if;
+  v_method := case when v_method = 'razorpay' then 'razorpay' else 'upi' end;
+  v_pay_status := 'pending_verification';
+  update public.listings
+  set payment_status = 'pending_verification'
+  where id = p_listing_id;
 
   insert into public.listing_payments (
     id, listing_id, owner_phone, plan_type, amount_inr, coupon_code, payment_method, payment_ref, payment_status, valid_until
@@ -1742,3 +1726,97 @@ end;
 $$;
 
 grant execute on function public.report_listing(text, text, text, text) to anon, authenticated;
+
+-- ============================================================================
+-- Synced Production Payment, Subscription Expiry & Razorpay Hardening
+-- ============================================================================
+
+alter table public.listing_payments
+  alter column listing_id drop not null,
+  add column if not exists property_code text not null default '',
+  add column if not exists listing_title text not null default '',
+  add column if not exists razorpay_order_id text not null default '',
+  add column if not exists razorpay_signature text not null default '',
+  add column if not exists failure_reason text not null default '',
+  add column if not exists verified_at timestamptz,
+  add column if not exists verified_by text not null default '';
+
+alter table public.listing_payments drop constraint if exists listing_payments_listing_id_fkey;
+alter table public.listing_payments add constraint listing_payments_listing_id_fkey
+  foreign key (listing_id) references public.listings(id) on delete set null;
+
+alter table public.listing_payments drop constraint if exists listing_payments_payment_status_check;
+alter table public.listing_payments add constraint listing_payments_payment_status_check
+  check (payment_status in ('created', 'paid', 'pending_verification', 'free_coupon', 'failed', 'rejected'));
+
+create unique index if not exists idx_listing_payments_unique_ref
+  on public.listing_payments (payment_ref)
+  where payment_ref <> '' and payment_method in ('upi', 'razorpay') and payment_status in ('paid', 'pending_verification');
+
+create unique index if not exists idx_listing_payments_unique_order
+  on public.listing_payments (razorpay_order_id)
+  where razorpay_order_id <> '';
+
+create index if not exists idx_listing_payments_owner_phone
+  on public.listing_payments (owner_phone, created_at desc);
+
+create index if not exists idx_listings_plan_expires_at
+  on public.listings (plan_expires_at)
+  where status = 'approved' and plan_expires_at is not null;
+
+drop policy if exists "Public read listings" on public.listings;
+create policy "Public read listings"
+  on public.listings for select
+  to anon, authenticated
+  using (
+    status = 'approved'
+    and (plan_expires_at is null or plan_expires_at > now())
+  );
+
+drop policy if exists "Public read active units of approved listings" on public.property_units;
+create policy "Public read active units of approved listings"
+  on public.property_units for select
+  to anon, authenticated
+  using (
+    is_active = true
+    and exists (
+      select 1 from public.listings l
+      where l.id = listing_id
+        and l.status = 'approved'
+        and (l.plan_expires_at is null or l.plan_expires_at > now())
+    )
+  );
+
+create or replace function public.expire_overdue_listings()
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_count integer := 0;
+begin
+  with expired as (
+    update public.listings
+    set status = 'inactive',
+        updated_at = now()
+    where status = 'approved'
+      and plan_expires_at is not null
+      and plan_expires_at <= now()
+    returning id
+  ),
+  deact_units as (
+    update public.property_units pu
+    set is_active = false,
+        updated_at = now()
+    from expired e
+    where pu.listing_id = e.id
+      and pu.is_active = true
+  )
+  select count(*) into v_count from expired;
+
+  return v_count;
+end;
+$$;
+
+revoke all on function public.expire_overdue_listings() from public, anon, authenticated;

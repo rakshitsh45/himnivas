@@ -190,6 +190,7 @@
             <button type="button" class="filter-chip" data-status-filter="approved">Approved</button>
             <button type="button" class="filter-chip" data-status-filter="rejected">Rejected</button>
             <button type="button" class="filter-chip" data-status-filter="inactive">Inactive</button>
+            <button type="button" class="filter-chip" data-status-filter="expired">Expired Plans</button>
             <button type="button" class="filter-chip" data-status-filter="draft">Draft</button>
             <button type="button" class="filter-chip" data-status-filter="featured">Featured</button>
             <button type="button" class="filter-chip" data-status-filter="full">Full (0 Units)</button>
@@ -229,7 +230,8 @@
               </div>
               <div class="form-field contact-field-full">
                 <label for="admin-razorpay-key" class="field-label">Razorpay Key ID (Optional, leave blank for UPI-only)</label>
-                <input type="text" id="admin-razorpay-key" class="text-input" placeholder="rzp_live_..." maxlength="80" />
+                <input type="text" id="admin-razorpay-key" class="text-input" placeholder="rzp_live_... or rzp_test_..." maxlength="80" />
+                <small class="field-help">For automated instant verification, also set <code>RAZORPAY_KEY_SECRET</code> (and optional <code>RAZORPAY_WEBHOOK_SECRET</code>) in Supabase Edge Function Secrets.</small>
               </div>
               <div class="contact-field-full">
                 <button type="submit" id="btn-save-pricing" class="btn btn-primary btn-sm">Save Payment Settings</button>
@@ -267,11 +269,51 @@
               </div>
             </form>
             <div id="admin-coupons-list" class="admin-cards-stack" style="margin-top:14px;"></div>
+            <div style="margin-top:14px;">
+              <strong style="font-size:0.84rem;display:block;margin-bottom:8px;">Recent Coupon Redemptions</strong>
+              <div id="admin-coupon-redemptions-list" class="admin-cards-stack"></div>
+            </div>
           </article>
         </div>
 
+        <section id="admin-payment-kpis" class="admin-kpi-grid" style="margin-top:18px;" aria-label="Payment and Subscription Summary">
+          <div class="admin-kpi-card">
+            <span class="admin-kpi-label">Paid Transactions</span>
+            <strong id="kpi-pay-paid" class="admin-kpi-value">0</strong>
+            <small class="admin-kpi-sub">Verified payments</small>
+          </div>
+          <div class="admin-kpi-card">
+            <span class="admin-kpi-label">Pending Review</span>
+            <strong id="kpi-pay-pending" class="admin-kpi-value">0</strong>
+            <small class="admin-kpi-sub">Awaiting UPI verification</small>
+          </div>
+          <div class="admin-kpi-card">
+            <span class="admin-kpi-label">Failed / Rejected</span>
+            <strong id="kpi-pay-failed" class="admin-kpi-value">0</strong>
+            <small class="admin-kpi-sub">Declined or rejected txns</small>
+          </div>
+          <div class="admin-kpi-card">
+            <span class="admin-kpi-label">Active Subscriptions</span>
+            <strong id="kpi-sub-active" class="admin-kpi-value">0</strong>
+            <small class="admin-kpi-sub">Currently live plans</small>
+          </div>
+          <div class="admin-kpi-card">
+            <span class="admin-kpi-label">Expired Plans</span>
+            <strong id="kpi-sub-expired" class="admin-kpi-value">0</strong>
+            <small class="admin-kpi-sub">Needs ₹69/mo renewal</small>
+          </div>
+        </section>
+
         <div class="admin-toolbar" style="margin-top:18px;">
-          <h2 class="admin-section-heading">Owner Listing Payments &amp; Coupon Orders</h2>
+          <div class="admin-filter-pills" id="admin-payment-filters">
+            <button type="button" class="filter-chip active" data-pay-filter="all">All</button>
+            <button type="button" class="filter-chip" data-pay-filter="pending_verification">Pending Review</button>
+            <button type="button" class="filter-chip" data-pay-filter="paid">Paid</button>
+            <button type="button" class="filter-chip" data-pay-filter="free_coupon">Free Coupon</button>
+            <button type="button" class="filter-chip" data-pay-filter="failed">Failed / Rejected</button>
+            <button type="button" class="filter-chip" data-pay-filter="created">Checkout Started</button>
+          </div>
+          <input type="search" id="admin-payment-search" class="text-input admin-search-input" placeholder="Search UTR, Order ID, property code, title, or phone..." />
         </div>
         <div id="admin-payments-list" class="admin-cards-stack"></div>
       </section>
@@ -402,6 +444,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=7"></script>
+  <script src="./admin.js?v=8"></script>
 </body>
 </html>

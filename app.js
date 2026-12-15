@@ -435,6 +435,67 @@
       }
     },
 
+    async createRazorpayOrder(listingId, mode = 'create') {
+      const cloud = this.getCloudConfig();
+      const user = this.getAuthUser();
+      if (!cloud.configured || !user || user.phone === 'guest' || !user.sessionToken) {
+        return { ok: false, error: 'Verified mobile login required.' };
+      }
+      try {
+        const res = await fetch(`${cloud.url}/functions/v1/create-razorpay-order`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({
+            phone: user.phone,
+            sessionToken: user.sessionToken,
+            listingId,
+            mode
+          })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.ok) {
+          return {
+            ok: false,
+            code: out.code || (res.status === 404 ? 'RAZORPAY_NOT_DEPLOYED' : 'ORDER_ERROR'),
+            error: out.error || 'Online payment unavailable. Please use UPI or coupon.'
+          };
+        }
+        return out;
+      } catch {
+        return { ok: false, error: 'Network error creating payment order.' };
+      }
+    },
+
+    async verifyRazorpayPayment({ action = 'verify', orderId = '', paymentId = '', signature = '', reason = '' } = {}) {
+      const cloud = this.getCloudConfig();
+      const user = this.getAuthUser();
+      if (!cloud.configured || !user || user.phone === 'guest' || !user.sessionToken) {
+        return { ok: false, error: 'Verified mobile login required.' };
+      }
+      try {
+        const res = await fetch(`${cloud.url}/functions/v1/verify-razorpay-payment`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({
+            action,
+            phone: user.phone,
+            sessionToken: user.sessionToken,
+            orderId,
+            paymentId,
+            signature,
+            reason
+          })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.ok) {
+          return { ok: false, error: out.error || 'Payment verification failed.' };
+        }
+        return out;
+      } catch {
+        return { ok: false, error: 'Network error verifying payment.' };
+      }
+    },
+
     async addListing(listing, paymentMeta = {}, onProgress = null) {
       let saved = listing;
       const user = this.getAuthUser();
@@ -1079,6 +1140,7 @@
       loading: false,
       owner: null,
       listings: [],
+      payments: [],
       filter: 'all'
     },
     favorites: DataService.getFavorites(),
@@ -1302,6 +1364,8 @@
     dom.ownerDashFilters = document.getElementById('owner-dash-filters');
     dom.btnDashRefresh = document.getElementById('btn-dash-refresh');
     dom.ownerDashList = document.getElementById('owner-dash-list');
+    dom.ownerPaymentsSection = document.getElementById('owner-payments-section');
+    dom.ownerPaymentsList = document.getElementById('owner-payments-list');
 
     dom.ownerPaymentModal = document.getElementById('owner-payment-modal');
     dom.paymentModalSubtitle = document.getElementById('payment-modal-subtitle');
@@ -4364,12 +4428,21 @@
     appState.ownerDashboard.loaded = true;
     appState.ownerDashboard.owner = res.owner || null;
     appState.ownerDashboard.listings = Array.isArray(res.listings) ? res.listings : [];
+    appState.ownerDashboard.payments = Array.isArray(res.payments) ? res.payments : [];
     renderOwnerDashboard();
+  }
+
+  function formatShortSubDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   }
 
   function renderOwnerDashboard() {
     const owner = appState.ownerDashboard.owner;
     const listings = appState.ownerDashboard.listings || [];
+    const ownerPayments = appState.ownerDashboard.payments || [];
     const authUser = DataService.getAuthUser();
 
     if (dom.ownerProfileStrip) {
@@ -4431,10 +4504,30 @@
         const priceSuffix = item.priceUnit === 'night' ? '/night' : '/mo';
         const isLive = item.status === 'approved';
         const isInactive = item.status === 'inactive' || item.status === 'hidden';
+        const isExpired = Boolean(item.isExpired || (item.planExpiresAt && new Date(item.planExpiresAt).getTime() <= Date.now()));
+        const daysLeft = item.planExpiresAt
+          ? Math.ceil((new Date(item.planExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+          : null;
+        const hasPendingRenewal = Boolean(item.hasPendingRenewal);
         const showRenew =
           item.status !== 'draft' &&
+          !hasPendingRenewal &&
           appState.pricing?.listingFeeEnabled !== false &&
           !appState.pricing?.isFounderBypass;
+
+        let subBadgeHtml = '';
+        if (item.status !== 'draft') {
+          if (hasPendingRenewal) {
+            subBadgeHtml = '<span class="admin-status-badge badge-pending">Renewal Verification Pending</span>';
+          } else if (isExpired) {
+            subBadgeHtml = `<span class="admin-status-badge badge-rejected">Expired (${escapeHtml(formatShortSubDate(item.planExpiresAt))})</span>`;
+          } else if (item.planExpiresAt) {
+            const cls = daysLeft !== null && daysLeft <= 5 ? 'badge-pending' : 'badge-verified';
+            subBadgeHtml = `<span class="admin-status-badge ${cls}">Plan Valid Until ${escapeHtml(formatShortSubDate(item.planExpiresAt))}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}</span>`;
+          } else if (item.listingPlan === 'free') {
+            subBadgeHtml = '<span class="admin-status-badge badge-verified">Free Plan</span>';
+          }
+        }
 
         return `
           <article class="owner-dash-card">
@@ -4451,6 +4544,7 @@
                   </div>
                   <div class="admin-badge-row">
                     <span class="admin-status-badge ${st.cls}">${st.label}</span>
+                    ${subBadgeHtml}
                     ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
                     ${item.isFeatured ? '<span class="admin-status-badge badge-featured">Featured</span>' : ''}
                   </div>
@@ -4461,6 +4555,11 @@
                   Available: <strong>${Number(item.vacantBeds)} / ${Number(item.totalUnits || item.vacantBeds)}</strong> units ·
                   Inquiries: <strong>${Number(item.contactClicks || 0)}</strong>
                 </p>
+                ${
+                  isExpired
+                    ? `<div class="form-error" style="margin-top:6px;">Subscription expired — renew (₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo) to make this listing visible to renters.</div>`
+                    : ''
+                }
                 ${
                   item.status === 'rejected' && item.rejectionReason
                     ? `<div class="form-error" style="margin-top:6px;">Rejection Reason: ${escapeHtml(item.rejectionReason)}</div>`
@@ -4478,13 +4577,13 @@
               ${
                 isLive
                   ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="deactivate" data-id="${escapeHtml(item.id)}">Deactivate</button>`
-                  : isInactive
+                  : isInactive && !isExpired
                     ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="activate" data-id="${escapeHtml(item.id)}">Activate</button>`
                     : ''
               }
               ${
                 showRenew
-                  ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo</button>`
+                  ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">${isExpired ? `Renew &amp; Reactivate ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo` : `Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo`}</button>`
                   : ''
               }
               <button type="button" class="btn btn-danger-outline btn-sm" data-dash-action="delete" data-id="${escapeHtml(item.id)}">Delete Listing</button>
@@ -4493,6 +4592,52 @@
         `;
       })
       .join('');
+
+    if (dom.ownerPaymentsSection && dom.ownerPaymentsList) {
+      dom.ownerPaymentsSection.classList.toggle('hidden', ownerPayments.length === 0);
+      if (ownerPayments.length > 0) {
+        const payStatusMap = {
+          paid: { cls: 'badge-approved', label: 'Paid & Verified' },
+          free_coupon: { cls: 'badge-approved', label: 'Free Coupon' },
+          pending_verification: { cls: 'badge-pending', label: 'Pending Verification' },
+          created: { cls: 'badge-draft', label: 'Checkout Started' },
+          failed: { cls: 'badge-rejected', label: 'Failed' },
+          rejected: { cls: 'badge-rejected', label: 'Rejected' }
+        };
+        const planLabels = {
+          initial_99: 'Initial Publish (₹99 · 1st Mo)',
+          renewal_69: 'Monthly Renewal (₹69/mo)',
+          coupon_free_2m: 'Launch Coupon (2 Mo Free)',
+          free: 'Free / Founder'
+        };
+        dom.ownerPaymentsList.innerHTML = ownerPayments
+          .map((p) => {
+            const ps = payStatusMap[p.paymentStatus] || payStatusMap.pending_verification;
+            return `
+              <article class="admin-item-card admin-compact-card">
+                <div class="admin-item-top">
+                  <div>
+                    <h3>${escapeHtml(p.listingTitle)} ${p.propertyCode ? `<span class="prop-id-pill">${escapeHtml(p.propertyCode)}</span>` : ''}</h3>
+                    <p class="admin-item-meta">
+                      Plan: <strong>${escapeHtml(planLabels[p.planType] || p.planType)}</strong> ·
+                      Amount: <strong>${formatINR(p.amountInr)}</strong> ·
+                      Method: <strong>${escapeHtml((p.paymentMethod || 'upi').toUpperCase())}</strong>
+                      ${p.paymentRef ? ` · Ref: <code>${escapeHtml(p.paymentRef)}</code>` : ''}
+                    </p>
+                    <p class="admin-item-submeta">
+                      Date: ${escapeHtml(formatShortSubDate(p.createdAt))}
+                      ${p.validUntil ? ` · Valid Until: ${escapeHtml(formatShortSubDate(p.validUntil))}` : ''}
+                      ${p.failureReason ? ` · Note: ${escapeHtml(p.failureReason)}` : ''}
+                    </p>
+                  </div>
+                  <span class="admin-status-badge ${ps.cls}">${ps.label}</span>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      }
+    }
   }
 
   async function finalizeOwnerListingPublish(listingDraft, paymentMeta, btnEl, defaultBtnLabel) {
@@ -4643,8 +4788,41 @@
       return;
     }
 
-    appState.pendingListingDraft = listingPayload;
-    openOwnerPaymentModal('create');
+    const submitBtn = dom.btnOwnerSubmit || dom.ownerForm.querySelector('button[type="submit"]');
+    const prevSubmitLabel = submitBtn ? submitBtn.textContent : 'Proceed to Pay & Publish';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving Draft & Photos...';
+    }
+    try {
+      const draftSave = await DataService.saveDraftToCloud(listingPayload, (done, total) => {
+        showPhotoProgress(`Uploading photo ${done} of ${total}...`, (done / total) * 100);
+      });
+      hidePhotoProgress();
+      if (!draftSave || !draftSave.ok) {
+        throw new Error((draftSave && draftSave.error) || 'Could not save listing draft before payment.');
+      }
+      if (Array.isArray(draftSave.photos)) listingPayload.photos = draftSave.photos;
+      if (Array.isArray(draftSave.photoMeta)) {
+        listingPayload.photoMeta = draftSave.photoMeta;
+        appState.ownerDraftPhotos = draftSave.photoMeta;
+      }
+      if (draftSave.propertyCode) listingPayload.propertyCode = draftSave.propertyCode;
+      saveLocalDraftSnapshot(false);
+      appState.pendingListingDraft = listingPayload;
+      openOwnerPaymentModal('create');
+    } catch (err) {
+      hidePhotoProgress();
+      if (dom.ownerFormError) {
+        dom.ownerFormError.textContent = (err && err.message) || 'Could not prepare listing for payment. Please try again.';
+        dom.ownerFormError.classList.remove('hidden');
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevSubmitLabel;
+      }
+    }
   }
 
   let otpCooldownTimer = null;
@@ -5190,6 +5368,9 @@
           showToast(`Renewal UTR submitted for "${target.title}"! Founder will verify shortly.`, 'success');
           await DataService.syncFromServer();
           refreshView();
+          if (appState.activeTab === 'dashboard') {
+            await loadAndRenderOwnerDashboard();
+          }
           return;
         }
 
@@ -5215,53 +5396,104 @@
     }
 
     if (dom.btnRazorpayPay) {
-      dom.btnRazorpayPay.addEventListener('click', () => {
+      dom.btnRazorpayPay.addEventListener('click', async () => {
         const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
         const draft = isRenew ? appState.renewListingTarget : appState.pendingListingDraft;
         const p = appState.pricing || {};
         if (!draft || !p.razorpayKeyId) return;
-        const amountInr = isRenew ? Number(p.monthlyPriceInr ?? 69) : Number(p.oneTimePriceInr ?? 99);
+
+        dom.paymentFormError.classList.add('hidden');
+        dom.btnRazorpayPay.disabled = true;
+        dom.btnRazorpayPay.textContent = 'Creating Order...';
+
+        const orderOut = await DataService.createRazorpayOrder(draft.id, isRenew ? 'renew' : 'create');
+        if (!orderOut || !orderOut.ok) {
+          dom.btnRazorpayPay.disabled = false;
+          dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+          dom.paymentFormError.textContent = (orderOut && orderOut.error) || 'Could not start online checkout. Please pay via UPI.';
+          dom.paymentFormError.classList.remove('hidden');
+          return;
+        }
 
         const openRzp = () => {
           const rzp = new window.Razorpay({
-            key: p.razorpayKeyId,
-            amount: amountInr * 100,
-            currency: 'INR',
+            key: orderOut.keyId || p.razorpayKeyId,
+            amount: orderOut.amountPaise,
+            currency: orderOut.currency || 'INR',
+            order_id: orderOut.orderId,
             name: 'HimNivas',
-            description: isRenew ? `Monthly Renewal (₹${amountInr}/mo)` : `One-Time Publish Fee (₹${amountInr})`,
+            description: isRenew ? `Monthly Renewal (₹${orderOut.amountInr}/mo)` : `One-Time Publish Fee (₹${orderOut.amountInr})`,
             prefill: {
-              name: draft.ownerName,
-              contact: `+91${draft.ownerPhone}`
+              name: orderOut.ownerName || draft.ownerName,
+              contact: `+91${draft.ownerPhone}`,
+              email: orderOut.ownerEmail || draft.ownerEmail || undefined
+            },
+            modal: {
+              ondismiss: () => {
+                dom.btnRazorpayPay.disabled = false;
+                dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+              }
             },
             handler: async (response) => {
+              dom.btnRazorpayPay.disabled = true;
+              dom.btnRazorpayPay.textContent = 'Verifying Payment...';
               try {
+                const verifyOut = await DataService.verifyRazorpayPayment({
+                  action: 'verify',
+                  orderId: response.razorpay_order_id || orderOut.orderId,
+                  paymentId: response.razorpay_payment_id,
+                  signature: response.razorpay_signature
+                });
+                if (!verifyOut || !verifyOut.ok) {
+                  throw new Error((verifyOut && verifyOut.error) || 'Payment verification failed.');
+                }
+
+                closeOwnerPaymentModal();
+                await DataService.syncFromServer();
+                await refreshPricingConfig();
+
                 if (isRenew) {
-                  const out = await DataService.renewListingPayment(draft.id, {
-                    paymentMethod: 'razorpay',
-                    paymentRef: response.razorpay_payment_id
-                  });
-                  if (!out || !out.ok) throw new Error((out && out.error) || 'Renewal save failed.');
-                  closeOwnerPaymentModal();
-                  showToast(`"${draft.title}" renewed for 30 days!`, 'success');
-                  await DataService.syncFromServer();
+                  showToast(`"${draft.title}" renewed & active for 30 days!`, 'success');
                   refreshView();
+                  if (appState.activeTab === 'dashboard') {
+                    await loadAndRenderOwnerDashboard();
+                  }
                   return;
                 }
-                await finalizeOwnerListingPublish(
-                  draft,
-                  {
-                    planType: 'initial_99',
-                    couponCode: '',
-                    paymentMethod: 'razorpay',
-                    paymentRef: response.razorpay_payment_id
-                  },
-                  dom.btnRazorpayPay,
-                  'Pay Online (Razorpay)'
-                );
+
+                clearLocalDraftSnapshot();
+                resetWizardToFresh();
+                resetAllFilters();
+                appState.highlightedId = verifyOut.status === 'pending' ? null : draft.id;
+                switchTab('discover');
+                refreshView();
+                if (verifyOut.status === 'pending') {
+                  showToast(`Payment verified! "${draft.title}" is pending admin review.`, 'success');
+                } else {
+                  showToast(`Payment verified! "${draft.title}" is now live!`, 'success');
+                }
               } catch (err) {
-                showToast((err && err.message) || 'Payment saved error.', 'error');
+                dom.paymentFormError.textContent = (err && err.message) || 'Could not verify payment. Contact support with your payment ID.';
+                dom.paymentFormError.classList.remove('hidden');
+              } finally {
+                dom.btnRazorpayPay.disabled = false;
+                dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
               }
             }
+          });
+          rzp.on('payment.failed', async (failResp) => {
+            const reason = failResp?.error?.description || failResp?.error?.reason || 'Payment failed or declined.';
+            await DataService.verifyRazorpayPayment({
+              action: 'fail',
+              orderId: orderOut.orderId,
+              paymentId: failResp?.error?.metadata?.payment_id || '',
+              reason
+            });
+            dom.btnRazorpayPay.disabled = false;
+            dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+            dom.paymentFormError.textContent = reason;
+            dom.paymentFormError.classList.remove('hidden');
+            showToast(reason, 'error');
           });
           rzp.open();
         };
@@ -5272,7 +5504,11 @@
           const s = document.createElement('script');
           s.src = 'https://checkout.razorpay.com/v1/checkout.js';
           s.onload = openRzp;
-          s.onerror = () => showToast('Could not load Razorpay. Please use UPI payment.', 'error');
+          s.onerror = () => {
+            dom.btnRazorpayPay.disabled = false;
+            dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+            showToast('Could not load Razorpay. Please use UPI payment.', 'error');
+          };
           document.head.appendChild(s);
         }
       });

@@ -15,6 +15,8 @@
     activeTab: 'listings',
     listingFilter: 'all',
     listingQuery: '',
+    paymentFilter: 'all',
+    paymentQuery: '',
     userFilter: 'all',
     userQuery: '',
     editingListingId: null,
@@ -26,7 +28,8 @@
       communityPois: [],
       recentLeads: [],
       payments: [],
-      coupons: []
+      coupons: [],
+      couponRedemptions: []
     }
   };
 
@@ -296,7 +299,8 @@
         communityPois: Array.isArray(data.communityPois) ? data.communityPois : [],
         recentLeads: Array.isArray(data.recentLeads) ? data.recentLeads : [],
         payments: Array.isArray(data.payments) ? data.payments : [],
-        coupons: Array.isArray(data.coupons) ? data.coupons : []
+        coupons: Array.isArray(data.coupons) ? data.coupons : [],
+        couponRedemptions: Array.isArray(data.couponRedemptions) ? data.couponRedemptions : []
       };
 
       dom.loginScreen.classList.add('hidden');
@@ -352,16 +356,18 @@
     dom.kpiPois.textContent = String(s.communityPoisCount ?? 0);
     if (dom.kpiRevenue) {
       dom.kpiRevenue.textContent = formatRupees(s.totalRevenueInr ?? 0);
-      dom.kpiRevenueSub.textContent = `${s.pendingPaymentsCount ?? 0} pending UPI · ${s.couponUsesCount ?? 0}/${s.couponMaxUses ?? 25} coupon used`;
+      dom.kpiRevenueSub.textContent = `${s.paidPaymentsCount ?? 0} paid · ${s.pendingPaymentsCount ?? 0} pending · ${s.expiredSubscriptionsCount ?? 0} expired`;
     }
 
     const listings = state.dashboard.listings;
+    const isListingExpired = (l) => Boolean(l.isExpired || (l.planExpiresAt && new Date(l.planExpiresAt).getTime() <= Date.now()));
     const counts = {
       all: listings.length,
       pending: listings.filter((l) => l.status === 'pending').length,
       approved: listings.filter((l) => l.status === 'approved').length,
       rejected: listings.filter((l) => l.status === 'rejected').length,
       inactive: listings.filter((l) => l.status === 'inactive' || l.status === 'hidden').length,
+      expired: listings.filter(isListingExpired).length,
       draft: listings.filter((l) => l.status === 'draft').length,
       featured: listings.filter((l) => l.isFeatured).length,
       full: listings.filter((l) => Number(l.vacantBeds) <= 0).length
@@ -372,6 +378,7 @@
       approved: 'Approved',
       rejected: 'Rejected',
       inactive: 'Inactive',
+      expired: 'Expired Plans',
       draft: 'Draft',
       featured: 'Featured',
       full: 'Full (0 Units)'
@@ -402,6 +409,7 @@
       if (state.listingFilter === 'approved' && item.status !== 'approved') return false;
       if (state.listingFilter === 'rejected' && item.status !== 'rejected') return false;
       if (state.listingFilter === 'inactive' && item.status !== 'inactive' && item.status !== 'hidden') return false;
+      if (state.listingFilter === 'expired' && !(item.isExpired || (item.planExpiresAt && new Date(item.planExpiresAt).getTime() <= Date.now()))) return false;
       if (state.listingFilter === 'draft' && item.status !== 'draft') return false;
       if (state.listingFilter === 'featured' && !item.isFeatured) return false;
       if (state.listingFilter === 'full' && Number(item.vacantBeds) > 0) return false;
@@ -462,7 +470,11 @@
                   ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
                   ${item.couponUsed ? `<span class="admin-status-badge badge-verified">Coupon: ${escapeHtml(item.couponUsed)}</span>` : ''}
                   ${item.paymentStatus === 'pending_verification' ? '<span class="admin-status-badge badge-pending">UPI Pending</span>' : ''}
-                  ${item.planExpiresAt ? `<span class="admin-status-badge badge-hidden">Renews: ${escapeHtml(formatDate(item.planExpiresAt))}</span>` : ''}
+                  ${item.planExpiresAt
+                    ? (item.isExpired || new Date(item.planExpiresAt).getTime() <= Date.now()
+                        ? `<span class="admin-status-badge badge-rejected">Expired: ${escapeHtml(formatDate(item.planExpiresAt))}</span>`
+                        : `<span class="admin-status-badge badge-hidden">Renews: ${escapeHtml(formatDate(item.planExpiresAt))}</span>`)
+                    : ''}
                   ${Number(item.vacantBeds) <= 0 ? '<span class="admin-status-badge badge-full">Full (0 units)</span>' : ''}
                 </div>
               </div>
@@ -498,12 +510,19 @@
 
   function renderPaymentsAndCoupons() {
     const cfg = state.dashboard.settings || {};
+    const s = state.dashboard.stats || {};
     if (dom.adminFeeEnabled) dom.adminFeeEnabled.checked = cfg.listingFeeEnabled !== false;
     if (dom.adminOnetimePrice) dom.adminOnetimePrice.value = String(cfg.oneTimePriceInr ?? 99);
     if (dom.adminMonthlyPrice) dom.adminMonthlyPrice.value = String(cfg.monthlyPriceInr ?? 69);
     if (dom.adminUpiId) dom.adminUpiId.value = cfg.upiId || '';
     if (dom.adminUpiName) dom.adminUpiName.value = cfg.upiPayeeName || 'HimNivas';
     if (dom.adminRazorpayKey) dom.adminRazorpayKey.value = cfg.razorpayKeyId || '';
+
+    if (dom.kpiPayPaid) dom.kpiPayPaid.textContent = String(s.paidPaymentsCount ?? 0);
+    if (dom.kpiPayPending) dom.kpiPayPending.textContent = String(s.pendingPaymentsCount ?? 0);
+    if (dom.kpiPayFailed) dom.kpiPayFailed.textContent = String(s.failedPaymentsCount ?? 0);
+    if (dom.kpiSubActive) dom.kpiSubActive.textContent = String(s.activeSubscriptionsCount ?? 0);
+    if (dom.kpiSubExpired) dom.kpiSubExpired.textContent = String(s.expiredSubscriptionsCount ?? 0);
 
     const coupons = state.dashboard.coupons || [];
     if (dom.adminCouponsList) {
@@ -523,26 +542,92 @@
         : '<div class="admin-empty">No coupons configured.</div>';
     }
 
+    const redemptions = state.dashboard.couponRedemptions || [];
+    if (dom.adminCouponRedemptionsList) {
+      dom.adminCouponRedemptionsList.innerHTML = redemptions.length
+        ? redemptions.map((r) => `
+            <div class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <p class="admin-item-meta">
+                    <strong>${escapeHtml(r.couponCode)}</strong> · +91 ${escapeHtml(r.ownerPhone)} ·
+                    ${escapeHtml(r.listingTitle)} (${escapeHtml(r.propertyCode || r.listingId)})
+                  </p>
+                  <p class="admin-item-submeta">Redeemed: ${escapeHtml(formatDate(r.redeemedAt))}</p>
+                </div>
+              </div>
+            </div>
+          `).join('')
+        : '<div class="admin-empty">No coupon redemptions yet.</div>';
+    }
+
     const payments = state.dashboard.payments || [];
+    const payCounts = {
+      all: payments.length,
+      pending_verification: payments.filter((p) => p.paymentStatus === 'pending_verification').length,
+      paid: payments.filter((p) => p.paymentStatus === 'paid').length,
+      free_coupon: payments.filter((p) => p.paymentStatus === 'free_coupon').length,
+      failed: payments.filter((p) => p.paymentStatus === 'failed' || p.paymentStatus === 'rejected').length,
+      created: payments.filter((p) => p.paymentStatus === 'created').length
+    };
+    const payFilterLabels = {
+      all: 'All',
+      pending_verification: 'Pending Review',
+      paid: 'Paid',
+      free_coupon: 'Free Coupon',
+      failed: 'Failed / Rejected',
+      created: 'Checkout Started'
+    };
+    if (dom.paymentFilterButtons) {
+      dom.paymentFilterButtons.forEach((btn) => {
+        const key = btn.dataset.payFilter;
+        btn.textContent = `${payFilterLabels[key] || key} (${payCounts[key] ?? 0})`;
+        btn.classList.toggle('active', state.paymentFilter === key);
+      });
+    }
+    if (dom.paymentSearch && dom.paymentSearch.value !== state.paymentQuery) {
+      dom.paymentSearch.value = state.paymentQuery;
+    }
+
+    const q = state.paymentQuery.trim().toLowerCase();
+    const filteredPayments = payments.filter((p) => {
+      if (state.paymentFilter === 'failed') {
+        if (p.paymentStatus !== 'failed' && p.paymentStatus !== 'rejected') return false;
+      } else if (state.paymentFilter !== 'all' && p.paymentStatus !== state.paymentFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${p.id} ${p.listingTitle} ${p.propertyCode || ''} ${p.ownerPhone} ${p.paymentRef || ''} ${p.razorpayOrderId || ''} ${p.couponCode || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
     if (dom.adminPaymentsList) {
-      dom.adminPaymentsList.innerHTML = payments.length
-        ? payments.map((p) => {
+      dom.adminPaymentsList.innerHTML = filteredPayments.length
+        ? filteredPayments.map((p) => {
             const stClass = p.paymentStatus === 'paid' || p.paymentStatus === 'free_coupon'
               ? 'badge-approved'
-              : p.paymentStatus === 'rejected'
-                ? 'badge-full'
-                : 'badge-pending';
+              : p.paymentStatus === 'rejected' || p.paymentStatus === 'failed'
+                ? 'badge-rejected'
+                : p.paymentStatus === 'created'
+                  ? 'badge-draft'
+                  : 'badge-pending';
             const stText = p.paymentStatus === 'pending_verification'
-              ? 'Pending UPI Verification'
+              ? 'Pending Verification'
               : p.paymentStatus === 'free_coupon'
                 ? `Free Coupon (${p.couponCode || 'HIMFREE25'})`
                 : p.paymentStatus === 'paid'
                   ? 'Paid & Verified'
-                  : 'Rejected';
+                  : p.paymentStatus === 'failed'
+                    ? 'Failed'
+                    : p.paymentStatus === 'created'
+                      ? 'Checkout Started'
+                      : 'Rejected';
             const reviewBtns = p.paymentStatus === 'pending_verification'
               ? `<div class="admin-item-actions">
                    <button type="button" class="btn btn-primary btn-sm" data-pay-action="verify" data-pay-id="${escapeHtml(p.id)}">Verify Payment &amp; Approve Listing</button>
-                   <button type="button" class="btn btn-danger-outline btn-sm" data-pay-action="reject" data-pay-id="${escapeHtml(p.id)}">Reject &amp; Hide</button>
+                   <button type="button" class="btn btn-danger-outline btn-sm" data-pay-action="reject" data-pay-id="${escapeHtml(p.id)}">Reject</button>
                  </div>`
               : '';
             const planLabels = {
@@ -556,16 +641,19 @@
               <article class="admin-item-card admin-compact-card">
                 <div class="admin-item-top">
                   <div>
-                    <h3>${escapeHtml(p.listingTitle)} ${p.area ? `(${escapeHtml(p.area)})` : ''}</h3>
+                    <h3>${escapeHtml(p.listingTitle)} ${p.propertyCode ? `<span class="prop-id-pill">${escapeHtml(p.propertyCode)}</span>` : ''} ${p.area ? `(${escapeHtml(p.area)})` : ''}</h3>
                     <p class="admin-item-meta">
                       Plan: <strong>${escapeHtml(planLabel)}</strong> · Amount: <strong>${formatRupees(p.amountInr)}</strong> ·
-                      Method: <strong>${escapeHtml(p.paymentMethod.toUpperCase())}</strong> ·
+                      Method: <strong>${escapeHtml((p.paymentMethod || 'upi').toUpperCase())}</strong> ·
                       Ref / UTR: <code>${escapeHtml(p.paymentRef || '—')}</code>
+                      ${p.razorpayOrderId ? ` · Order: <code>${escapeHtml(p.razorpayOrderId)}</code>` : ''}
                     </p>
                     <p class="admin-item-submeta">
                       Owner: +91 ${escapeHtml(p.ownerPhone)} · Created: ${escapeHtml(formatDate(p.createdAt))}
-                      ${p.validUntil ? ` · Active Until: ${escapeHtml(formatDate(p.validUntil))}` : ''}
+                      ${p.validUntil ? ` · Valid Until: ${escapeHtml(formatDate(p.validUntil))}` : ''}
+                      ${p.verifiedAt ? ` · Verified: ${escapeHtml(formatDate(p.verifiedAt))}${p.verifiedBy ? ` (${escapeHtml(p.verifiedBy)})` : ''}` : ''}
                     </p>
+                    ${p.failureReason ? `<p class="admin-item-submeta" style="color:#991B1B;font-weight:600;">Reason: ${escapeHtml(p.failureReason)}</p>` : ''}
                   </div>
                   <span class="admin-status-badge ${stClass}">${stText}</span>
                 </div>
@@ -573,7 +661,7 @@
               </article>
             `;
           }).join('')
-        : '<div class="admin-empty">No owner listing payments or coupon redemptions yet.</div>';
+        : '<div class="admin-empty">No matching payments or coupon redemptions found.</div>';
     }
   }
 
@@ -618,10 +706,14 @@
                 <a href="https://wa.me/91${escapeHtml(u.phone)}" target="_blank" rel="noopener">WhatsApp</a> ·
                 ${u.phoneVerified ? 'OTP Verified' : 'Unverified'}
               </p>
-              <p class="admin-item-submeta">Joined: ${escapeHtml(formatDate(u.createdAt))} · Last Login: ${escapeHtml(formatDate(u.lastLoginAt))}</p>
+              <p class="admin-item-submeta">
+                Joined: ${escapeHtml(formatDate(u.createdAt))} · Last Login: ${escapeHtml(formatDate(u.lastLoginAt))}
+                ${Number(u.paymentsCount || 0) > 0 ? ` · Paid: <strong>${formatRupees(u.totalPaidInr || 0)}</strong> (${Number(u.paymentsCount)} txn${Number(u.paymentsCount) === 1 ? '' : 's'})` : ''}
+              </p>
             </div>
             <div class="admin-badge-row" style="align-items:center;">
               ${roleBadge}
+              ${Number(u.paymentsCount || 0) > 0 ? `<button type="button" class="btn btn-secondary btn-sm" data-user-payments="${escapeHtml(u.phone)}">View Payments</button>` : ''}
               ${!u.isAdmin ? `<button type="button" class="btn btn-danger-outline btn-sm" data-user-delete="${escapeHtml(u.phone)}">Remove User</button>` : ''}
             </div>
           </div>
@@ -893,7 +985,15 @@
     dom.adminCouponDesc = document.getElementById('admin-coupon-desc');
     dom.btnSaveCoupon = document.getElementById('btn-save-coupon');
     dom.adminCouponsList = document.getElementById('admin-coupons-list');
+    dom.adminCouponRedemptionsList = document.getElementById('admin-coupon-redemptions-list');
     dom.adminPaymentsList = document.getElementById('admin-payments-list');
+    dom.paymentFilterButtons = Array.from(document.querySelectorAll('[data-pay-filter]'));
+    dom.paymentSearch = document.getElementById('admin-payment-search');
+    dom.kpiPayPaid = document.getElementById('kpi-pay-paid');
+    dom.kpiPayPending = document.getElementById('kpi-pay-pending');
+    dom.kpiPayFailed = document.getElementById('kpi-pay-failed');
+    dom.kpiSubActive = document.getElementById('kpi-sub-active');
+    dom.kpiSubExpired = document.getElementById('kpi-sub-expired');
 
     dom.listingFilterButtons = Array.from(document.querySelectorAll('[data-status-filter]'));
     dom.listingSearch = document.getElementById('admin-listing-search');
@@ -1015,6 +1115,21 @@
       renderListings();
     });
 
+    if (dom.paymentFilterButtons) {
+      dom.paymentFilterButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.paymentFilter = btn.dataset.payFilter || 'all';
+          renderPaymentsAndCoupons();
+        });
+      });
+    }
+    if (dom.paymentSearch) {
+      dom.paymentSearch.addEventListener('input', () => {
+        state.paymentQuery = dom.paymentSearch.value;
+        renderPaymentsAndCoupons();
+      });
+    }
+
     dom.userFilterButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         state.userFilter = btn.dataset.userFilter;
@@ -1035,6 +1150,14 @@
 
     if (dom.usersList) {
       dom.usersList.addEventListener('click', async (e) => {
+        const payBtn = e.target.closest('button[data-user-payments]');
+        if (payBtn) {
+          state.paymentFilter = 'all';
+          state.paymentQuery = payBtn.dataset.userPayments || '';
+          switchAdminTab('payments');
+          renderPaymentsAndCoupons();
+          return;
+        }
         const btn = e.target.closest('button[data-user-delete]');
         if (!btn || !state.authUser) return;
         const targetPhone = btn.dataset.userDelete;
