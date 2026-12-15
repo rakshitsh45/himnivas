@@ -14,7 +14,8 @@
     USER_LISTINGS: 'himnivas_user_listings_v1',
     AUTH_USER: 'himnivas_auth_user_v1',
     FAVORITES: 'himnivas_favorites_v1',
-    PROPERTY_DRAFT: 'himnivas_property_draft_v1'
+    PROPERTY_DRAFT: 'himnivas_property_draft_v1',
+    PENDING_CATEGORY: 'himnivas_pending_listing_category_v1'
   };
 
   const PHOTO_CATEGORIES = [
@@ -437,6 +438,9 @@
     async addListing(listing, paymentMeta = {}, onProgress = null) {
       let saved = listing;
       const user = this.getAuthUser();
+      if (!user || user.phone === 'guest' || !user.sessionToken) {
+        throw new Error('Verified mobile login session required before submitting a property.');
+      }
       const cloud = this.getCloudConfig();
       if (cloud.configured) {
         const photoItems = listing.photoMeta && listing.photoMeta.length ? listing.photoMeta : (listing.photos || []);
@@ -1114,7 +1118,9 @@
     paymentMode: 'create',
     renewListingTarget: null,
     appliedCoupon: null,
-    pendingListingDraft: null
+    pendingListingDraft: null,
+    pendingAuthCategory: null,
+    initialDeepLinkApplied: false
   };
 
   const dom = {};
@@ -1402,6 +1408,148 @@
     return './icon.png';
   }
 
+  function isOwnerAuthenticated() {
+    const user = DataService.getAuthUser();
+    return Boolean(user && user.phone && user.phone !== 'guest' && user.sessionToken);
+  }
+
+  function getPendingAuthCategory() {
+    if (appState.pendingAuthCategory && PROPERTY_CATEGORIES[appState.pendingAuthCategory]) {
+      return appState.pendingAuthCategory;
+    }
+    try {
+      const saved = sessionStorage.getItem(STORAGE_KEYS.PENDING_CATEGORY);
+      if (saved && PROPERTY_CATEGORIES[saved]) {
+        appState.pendingAuthCategory = saved;
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return null;
+  }
+
+  function setPendingAuthCategory(catKey) {
+    if (!catKey || !PROPERTY_CATEGORIES[catKey]) return;
+    appState.pendingAuthCategory = catKey;
+    try {
+      sessionStorage.setItem(STORAGE_KEYS.PENDING_CATEGORY, catKey);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function clearPendingAuthCategory() {
+    appState.pendingAuthCategory = null;
+    try {
+      sessionStorage.removeItem(STORAGE_KEYS.PENDING_CATEGORY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function syncBrowserUrlForTab() {
+    if (!window.history || typeof window.history.replaceState !== 'function') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (appState.activeTab === 'onboard') {
+        params.delete('pg');
+        params.set('tab', 'onboard');
+        if (isOwnerAuthenticated() && appState.selectedCategory && PROPERTY_CATEGORIES[appState.selectedCategory]) {
+          params.set('category', appState.selectedCategory);
+          params.set('step', String(appState.wizardStep || 1));
+        } else {
+          params.delete('category');
+          params.delete('step');
+        }
+      } else if (appState.activeTab === 'dashboard') {
+        params.delete('pg');
+        params.delete('category');
+        params.delete('step');
+        params.set('tab', 'dashboard');
+      } else {
+        params.delete('tab');
+        params.delete('category');
+        params.delete('step');
+      }
+      const q = params.toString();
+      const nextUrl = q ? `${window.location.pathname}?${q}` : window.location.pathname;
+      window.history.replaceState(null, '', nextUrl);
+    } catch {
+      // Ignore URL update restrictions
+    }
+  }
+
+  function lockWizardForUnauthenticated() {
+    appState.editingFullListingId = null;
+    appState.activeDraftId = null;
+    appState.selectedCategory = null;
+    appState.wizardStep = 1;
+    appState.maxUnlockedStep = 1;
+    if (dom.propertyCategoryGrid) {
+      dom.propertyCategoryGrid.querySelectorAll('.category-card').forEach((card) => {
+        card.classList.remove('selected');
+        card.setAttribute('aria-checked', 'false');
+      });
+    }
+    if (dom.categoryEmptyPrompt) dom.categoryEmptyPrompt.classList.remove('hidden');
+    if (dom.dynamicCategoryFormWrap) dom.dynamicCategoryFormWrap.classList.add('hidden');
+    document.querySelectorAll('.wizard-step-panel').forEach((panel) => {
+      const s = Number(panel.dataset.stepPanel);
+      panel.classList.toggle('hidden', s !== 1);
+      panel.classList.toggle('active', s === 1);
+    });
+    if (dom.wizardStepsNav) {
+      dom.wizardStepsNav.querySelectorAll('.wizard-step-pill').forEach((pill) => {
+        const s = Number(pill.dataset.step);
+        pill.classList.toggle('active', s === 1);
+        pill.classList.remove('done');
+      });
+    }
+    if (dom.wizardStepLabel) dom.wizardStepLabel.textContent = `Step 1 of 6 · ${WIZARD_STEP_TITLES[1]}`;
+    if (dom.wizardStepPct) dom.wizardStepPct.textContent = '17%';
+    if (dom.wizardProgressFill) dom.wizardProgressFill.style.width = '17%';
+    if (dom.btnWizardPrev) dom.btnWizardPrev.classList.add('hidden');
+    if (dom.btnWizardNext) dom.btnWizardNext.classList.remove('hidden');
+    if (dom.btnOwnerSubmit) dom.btnOwnerSubmit.classList.add('hidden');
+    closeOwnerEditModal();
+    closeOwnerPaymentModal();
+  }
+
+  function requireAuthForListingForm(catKey = null, message = '') {
+    if (catKey && PROPERTY_CATEGORIES[catKey]) {
+      setPendingAuthCategory(catKey);
+    }
+    lockWizardForUnauthenticated();
+    syncBrowserUrlForTab();
+    const catLabel = catKey && PROPERTY_CATEGORIES[catKey] ? PROPERTY_CATEGORIES[catKey].label : 'property';
+    showToast(message || `Sign in or register with your mobile to list your ${catLabel}.`, 'info');
+    openLoginModal();
+  }
+
+  function openCategoryListingForm(catKey, targetStep = 1, details = {}, listing = {}, skipResetAmenities = false) {
+    if (!PROPERTY_CATEGORIES[catKey]) return false;
+    if (!isOwnerAuthenticated()) {
+      requireAuthForListingForm(catKey);
+      return false;
+    }
+    switchTab('onboard');
+    if (!selectPropertyCategory(catKey, details, listing, skipResetAmenities)) return false;
+    const step = Math.max(1, Math.min(6, Number(targetStep) || 1));
+    if (step > 1) {
+      appState.maxUnlockedStep = Math.max(appState.maxUnlockedStep, step);
+    }
+    goToWizardStep(step);
+    syncBrowserUrlForTab();
+    if (step === 1 && dom.dynamicCategoryFormWrap) {
+      setTimeout(() => {
+        dom.dynamicCategoryFormWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        dom.ownerPgName?.focus({ preventScroll: true });
+      }, 80);
+    }
+    return true;
+  }
+
   function switchTab(tabName) {
     appState.activeTab = tabName;
     dom.navTabs.forEach((btn) => {
@@ -1419,11 +1567,16 @@
       setTimeout(() => appState.mapInstance.invalidateSize(), 120);
     }
     if (tabName === 'onboard') {
-      if (appState.wizardStep === 3) initOwnerPickerMap();
+      if (!isOwnerAuthenticated()) {
+        lockWizardForUnauthenticated();
+      } else if (appState.wizardStep === 3) {
+        initOwnerPickerMap();
+      }
     }
     if (tabName === 'dashboard') {
       loadAndRenderOwnerDashboard();
     }
+    syncBrowserUrlForTab();
   }
 
   /* =========================================================================
@@ -2906,18 +3059,43 @@
   function applyDeepLinkListing() {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
+    const catParam = (params.get('category') || '').trim();
+    const validCat = PROPERTY_CATEGORIES[catParam] ? catParam : null;
+    const reqStep = parseInt(params.get('step') || '1', 10);
+
     if (tabParam === 'onboard') {
-      switchTab('onboard');
-      return;
+      if (!isOwnerAuthenticated()) {
+        switchTab('onboard');
+        if (validCat || (Number.isFinite(reqStep) && reqStep > 1)) {
+          requireAuthForListingForm(
+            validCat,
+            'Please sign in with your mobile number before opening the property listing form.'
+          );
+        }
+        return true;
+      }
+
+      const pendingCat = getPendingAuthCategory();
+      const targetCat = validCat || pendingCat;
+      if (targetCat) {
+        clearPendingAuthCategory();
+        openCategoryListingForm(targetCat, Number.isFinite(reqStep) ? reqStep : 1);
+      } else {
+        switchTab('onboard');
+        goToWizardStep(1);
+      }
+      return true;
     }
+
     if (tabParam === 'dashboard') {
       switchTab('dashboard');
-      return;
+      return true;
     }
+
     const pgId = params.get('pg');
-    if (!pgId) return;
+    if (!pgId) return false;
     const match = DataService.getAllListings().find((l) => l.id === pgId);
-    if (!match) return;
+    if (!match) return false;
     appState.filters.radiusKm = 'all';
     if (dom.radiusFilterGroup) {
       dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
@@ -2933,6 +3111,7 @@
       const card = document.getElementById(`card-${match.id}`);
       if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 180);
+    return true;
   }
 
   function refreshPricingUI() {
@@ -2983,8 +3162,30 @@
     const cfg = await DataService.loadPricingConfig();
     if (cfg) {
       appState.pricing = { ...appState.pricing, ...cfg };
+      if (cfg.sessionValid === false && isOwnerAuthenticated()) {
+        const params = new URLSearchParams(window.location.search);
+        const rawCat = (params.get('category') || '').trim();
+        if (PROPERTY_CATEGORIES[rawCat]) setPendingAuthCategory(rawCat);
+        else if (appState.selectedCategory) setPendingAuthCategory(appState.selectedCategory);
+
+        const wasProtected =
+          appState.activeTab === 'dashboard' ||
+          appState.activeTab === 'onboard' ||
+          params.get('tab') === 'onboard';
+
+        DataService.logoutUser();
+        DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
+        lockWizardForUnauthenticated();
+        syncBrowserUrlForTab();
+
+        if (wasProtected) {
+          showToast('Your mobile session expired. Please sign in again.', 'info');
+          openLoginModal();
+        }
+      }
       refreshPricingUI();
     }
+    return cfg;
   }
 
   function closeOwnerPaymentModal() {
@@ -3476,7 +3677,11 @@
 
   function selectPropertyCategory(catKey, details = {}, listing = {}, skipResetAmenities = false) {
     const cfg = PROPERTY_CATEGORIES[catKey];
-    if (!cfg) return;
+    if (!cfg) return false;
+    if (!isOwnerAuthenticated()) {
+      requireAuthForListingForm(catKey);
+      return false;
+    }
     appState.selectedCategory = catKey;
 
     if (dom.propertyCategoryGrid) {
@@ -3508,6 +3713,7 @@
     renderOwnerAmenitiesGrid(catKey, skipResetAmenities ? listing.amenities : null);
     const errCat = document.getElementById('err-category');
     if (errCat) errCat.classList.add('hidden');
+    return true;
   }
 
   function readCategorySpecificFields(catKey) {
@@ -3932,7 +4138,20 @@
   }
 
   function goToWizardStep(step) {
-    const target = Math.max(1, Math.min(6, Number(step) || 1));
+    const requested = Math.max(1, Math.min(6, Number(step) || 1));
+    if (requested > 1 && !isOwnerAuthenticated()) {
+      requireAuthForListingForm(
+        appState.selectedCategory || getPendingAuthCategory(),
+        'Please sign in with your mobile number to continue.'
+      );
+      return;
+    }
+    if (requested > 1 && !appState.selectedCategory) {
+      appState.wizardStep = 1;
+      showToast('Please select a property category first.', 'info');
+      return;
+    }
+    const target = requested;
     appState.wizardStep = target;
     if (target > appState.maxUnlockedStep) appState.maxUnlockedStep = target;
 
@@ -3972,6 +4191,7 @@
         window.scrollTo({ top: Math.max(0, formTop), behavior: 'smooth' });
       }
     }
+    syncBrowserUrlForTab();
   }
 
   function saveLocalDraftSnapshot(showBadge = true) {
@@ -4042,6 +4262,10 @@
   }
 
   function loadListingIntoWizard(item, mode = 'edit') {
+    if (!isOwnerAuthenticated()) {
+      openLoginModal();
+      return false;
+    }
     resetWizardToFresh();
     const isDraft = mode === 'draft' || item.status === 'draft';
     appState.editingFullListingId = isDraft ? null : item.id;
@@ -4342,17 +4566,18 @@
       }
     }
 
-    const authUser = DataService.getAuthUser();
-    if (!authUser || authUser.phone === 'guest' || !authUser.sessionToken) {
-      saveLocalDraftSnapshot(true);
-      openLoginModal();
-      const errMsg = 'Please sign in with your verified Indian mobile number before publishing (your progress is saved locally).';
+    if (!isOwnerAuthenticated()) {
+      requireAuthForListingForm(
+        appState.selectedCategory || getPendingAuthCategory(),
+        'Please sign in with your verified Indian mobile number before publishing.'
+      );
       if (dom.ownerFormError) {
-        dom.ownerFormError.textContent = errMsg;
+        dom.ownerFormError.textContent = 'Please sign in with your verified Indian mobile number before publishing.';
         dom.ownerFormError.classList.remove('hidden');
       }
       return;
     }
+    const authUser = DataService.getAuthUser();
 
     const listingPayload = buildWizardPayload();
 
@@ -4573,44 +4798,83 @@
     if (dom.loginScreen) dom.loginScreen.classList.add('hidden');
   }
 
-  async function syncAuthScreen() {
+  async function syncAuthScreen(options = {}) {
+    const keepLoginOpenIfGuest = Boolean(options && options.keepLoginOpenIfGuest);
     let user = DataService.getAuthUser();
     if (!user) {
       user = DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
     }
-    closeLoginModal();
+    const authenticated = user.phone !== 'guest' && Boolean(user.sessionToken);
+    if (authenticated || !keepLoginOpenIfGuest) {
+      closeLoginModal();
+    }
     if (dom.appShell) dom.appShell.classList.remove('hidden');
 
-    const isGuest = user.phone === 'guest' || !user.sessionToken;
-    const firstName = isGuest ? 'Guest' : user.name.split(/\s+/)[0];
-    dom.headerUserName.textContent = isGuest ? 'Free Browse · All HP' : `Hi, ${firstName}`;
-    const logoutLabel = dom.btnLogout ? dom.btnLogout.querySelector('span') : null;
-    if (logoutLabel) logoutLabel.textContent = isGuest ? 'Sign In' : 'Logout';
-    if (dom.onboardGuestNotice) dom.onboardGuestNotice.classList.toggle('hidden', !isGuest);
-    if (dom.chipMyListings) {
-      dom.chipMyListings.classList.toggle('hidden', isGuest);
-      if (isGuest && dom.toggleMyListings) {
-        dom.toggleMyListings.checked = false;
-        appState.filters.myListingsOnly = false;
+    const updateAuthUiForUser = (activeUser) => {
+      const guestState = !activeUser || activeUser.phone === 'guest' || !activeUser.sessionToken;
+      const first = guestState ? 'Guest' : activeUser.name.split(/\s+/)[0];
+      dom.headerUserName.textContent = guestState ? 'Free Browse · All HP' : `Hi, ${first}`;
+      const logoutLbl = dom.btnLogout ? dom.btnLogout.querySelector('span') : null;
+      if (logoutLbl) logoutLbl.textContent = guestState ? 'Sign In' : 'Logout';
+      if (dom.onboardGuestNotice) dom.onboardGuestNotice.classList.toggle('hidden', !guestState);
+      if (dom.chipMyListings) {
+        dom.chipMyListings.classList.toggle('hidden', guestState);
+        if (guestState && dom.toggleMyListings) {
+          dom.toggleMyListings.checked = false;
+          appState.filters.myListingsOnly = false;
+        }
       }
-    }
-    if (dom.ownerForm) {
-      const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = false;
-    }
-    if (!isGuest && !appState.editingFullListingId) {
-      if (dom.ownerName && !dom.ownerName.value) dom.ownerName.value = user.name || '';
-      if (dom.ownerPhone && !dom.ownerPhone.value) dom.ownerPhone.value = user.phone || '';
-      if (dom.ownerWhatsapp && !dom.ownerWhatsapp.value && dom.ownerWhatsappSame?.checked) {
-        dom.ownerWhatsapp.value = user.phone || '';
+      if (dom.ownerForm) {
+        const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = false;
       }
-    }
+      if (!guestState && !appState.editingFullListingId) {
+        if (dom.ownerName && !dom.ownerName.value) dom.ownerName.value = activeUser.name || '';
+        if (dom.ownerPhone && !dom.ownerPhone.value) dom.ownerPhone.value = activeUser.phone || '';
+        if (dom.ownerWhatsapp && !dom.ownerWhatsapp.value && dom.ownerWhatsappSame?.checked) {
+          dom.ownerWhatsapp.value = activeUser.phone || '';
+        }
+      }
+      if (guestState) {
+        lockWizardForUnauthenticated();
+      }
+    };
+
+    updateAuthUiForUser(user);
 
     await DataService.syncFromServer();
     await refreshPricingConfig();
+    user = DataService.getAuthUser();
+    updateAuthUiForUser(user);
     updateSavedChipLabel();
     refreshView();
-    applyDeepLinkListing();
+
+    const pendingCat = getPendingAuthCategory();
+    const isNowAuthed = isOwnerAuthenticated();
+    if (isNowAuthed && pendingCat) {
+      clearPendingAuthCategory();
+      openCategoryListingForm(pendingCat, 1);
+      showToast(`Signed in! Complete your ${PROPERTY_CATEGORIES[pendingCat].label} details below.`, 'success');
+    } else {
+      const handledDeepLink = applyDeepLinkListing();
+      if (isNowAuthed && !handledDeepLink && !appState.selectedCategory && !appState.editingFullListingId) {
+        try {
+          const rawDraft = localStorage.getItem(STORAGE_KEYS.PROPERTY_DRAFT);
+          if (rawDraft) {
+            const draftObj = JSON.parse(rawDraft);
+            if (draftObj && draftObj.propertyCategory && (!draftObj.ownerPhone || draftObj.ownerPhone === user.phone)) {
+              const returnTab = appState.activeTab;
+              loadListingIntoWizard({ ...draftObj, status: 'draft' }, 'draft');
+              if (draftObj.wizardStep) goToWizardStep(draftObj.wizardStep);
+              if (returnTab !== 'onboard') switchTab(returnTab);
+            }
+          }
+        } catch {
+          // Ignore corrupt local draft
+        }
+      }
+    }
+
     if (appState.activeTab === 'dashboard') {
       loadAndRenderOwnerDashboard();
     }
@@ -4630,6 +4894,7 @@
     dom.btnChangePhone.addEventListener('click', resetLoginToPhoneStep);
     if (dom.btnGuestBrowse) {
       dom.btnGuestBrowse.addEventListener('click', () => {
+        clearPendingAuthCategory();
         if (!DataService.getAuthUser()) {
           DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
         }
@@ -4637,11 +4902,17 @@
       });
     }
     if (dom.btnCloseLogin) {
-      dom.btnCloseLogin.addEventListener('click', closeLoginModal);
+      dom.btnCloseLogin.addEventListener('click', () => {
+        clearPendingAuthCategory();
+        closeLoginModal();
+      });
     }
     if (dom.loginScreen) {
       dom.loginScreen.addEventListener('click', (e) => {
-        if (e.target === dom.loginScreen) closeLoginModal();
+        if (e.target === dom.loginScreen) {
+          clearPendingAuthCategory();
+          closeLoginModal();
+        }
       });
     }
 
@@ -4687,13 +4958,15 @@
         });
         appState.pendingOtp = null;
         appState.pendingLoginDraft = null;
-        if (data.isAdmin) {
+        if (data.isAdmin && !getPendingAuthCategory()) {
           showToast('Welcome Founder! Opening Admin Portal...', 'success');
           window.location.href = './admin.html';
           return;
         }
         await syncAuthScreen();
-        showToast(`Welcome to HimNivas, ${user.name.split(/\s+/)[0]}!`, 'success');
+        if (!appState.selectedCategory) {
+          showToast(`Welcome to HimNivas, ${user.name.split(/\s+/)[0]}!`, 'success');
+        }
       } catch {
         showLoginError('Network error while verifying OTP.');
       } finally {
@@ -4709,8 +4982,12 @@
         openLoginModal();
         return;
       }
+      clearPendingAuthCategory();
       DataService.logoutUser();
       DataService.loginUser({ name: 'Himachal Guest', phone: 'guest' });
+      resetWizardToFresh();
+      lockWizardForUnauthenticated();
+      syncBrowserUrlForTab();
       syncAuthScreen();
       showToast('Logged out successfully.');
     });
@@ -5396,7 +5673,22 @@
       dom.propertyCategoryGrid.addEventListener('click', (e) => {
         const card = e.target.closest('.category-card');
         if (!card) return;
-        selectPropertyCategory(card.dataset.category, {}, {}, Boolean(appState.editingFullListingId));
+        const catKey = card.dataset.category;
+        if (!PROPERTY_CATEGORIES[catKey]) return;
+        if (!isOwnerAuthenticated()) {
+          requireAuthForListingForm(catKey);
+          return;
+        }
+        clearPendingAuthCategory();
+        if (selectPropertyCategory(catKey, {}, {}, Boolean(appState.editingFullListingId))) {
+          syncBrowserUrlForTab();
+          if (dom.dynamicCategoryFormWrap) {
+            setTimeout(() => {
+              dom.dynamicCategoryFormWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              dom.ownerPgName?.focus({ preventScroll: true });
+            }, 60);
+          }
+        }
       });
     }
 
@@ -5451,6 +5743,10 @@
 
     if (dom.btnWizardNext) {
       dom.btnWizardNext.addEventListener('click', () => {
+        if (!isOwnerAuthenticated()) {
+          requireAuthForListingForm(appState.selectedCategory || getPendingAuthCategory());
+          return;
+        }
         if (!validateWizardStep(appState.wizardStep)) {
           return showToast('Please complete the highlighted required fields.', 'error');
         }
@@ -5461,6 +5757,10 @@
 
     if (dom.btnWizardPrev) {
       dom.btnWizardPrev.addEventListener('click', () => {
+        if (!isOwnerAuthenticated()) {
+          requireAuthForListingForm(appState.selectedCategory || getPendingAuthCategory());
+          return;
+        }
         goToWizardStep(appState.wizardStep - 1);
       });
     }
@@ -5470,6 +5770,13 @@
         const pill = e.target.closest('.wizard-step-pill');
         if (!pill) return;
         const target = parseInt(pill.dataset.step, 10);
+        if (target > 1 && !isOwnerAuthenticated()) {
+          requireAuthForListingForm(
+            appState.selectedCategory || getPendingAuthCategory(),
+            'Please sign in with your mobile number to access listing steps.'
+          );
+          return;
+        }
         if (target < appState.wizardStep || target <= appState.maxUnlockedStep) {
           if (target > appState.wizardStep && !validateWizardStep(appState.wizardStep)) return;
           goToWizardStep(target);
@@ -5491,6 +5798,13 @@
 
     if (dom.btnSaveDraft) {
       dom.btnSaveDraft.addEventListener('click', async () => {
+        if (!isOwnerAuthenticated()) {
+          requireAuthForListingForm(
+            appState.selectedCategory || getPendingAuthCategory(),
+            'Please sign in with your mobile number to save a property draft.'
+          );
+          return;
+        }
         if (!appState.selectedCategory) {
           return showToast('Select a property category first before saving draft.', 'error');
         }
@@ -5887,6 +6201,10 @@
   }
 
   function openOwnerEditModal(listing) {
+    if (!isOwnerAuthenticated()) {
+      openLoginModal();
+      return;
+    }
     appState.editingListingId = listing.id;
     dom.editModalSubtitle.textContent = `${listing.title} · ${listing.area}`;
     if (dom.labelEditRent) {
@@ -5998,24 +6316,30 @@
     if (dom.ownerAvailableFrom && !dom.ownerAvailableFrom.value) {
       dom.ownerAvailableFrom.value = getTodayIsoDate();
     }
-    try {
-      const rawDraft = localStorage.getItem(STORAGE_KEYS.PROPERTY_DRAFT);
-      if (rawDraft) {
-        const draftObj = JSON.parse(rawDraft);
-        if (draftObj && draftObj.propertyCategory) {
-          loadListingIntoWizard({ ...draftObj, status: 'draft' }, 'draft');
-          if (draftObj.wizardStep) goToWizardStep(draftObj.wizardStep);
-          switchTab('discover');
+    const initParams = new URLSearchParams(window.location.search);
+    const initTab = initParams.get('tab');
+    const initCat = (initParams.get('category') || '').trim();
+    const initStep = parseInt(initParams.get('step') || '1', 10);
+    let keepModalOpenOnBoot = false;
+
+    if (!isOwnerAuthenticated()) {
+      lockWizardForUnauthenticated();
+      if (initTab === 'onboard') {
+        switchTab('onboard');
+        if (PROPERTY_CATEGORIES[initCat] || (Number.isFinite(initStep) && initStep > 1)) {
+          keepModalOpenOnBoot = true;
+          requireAuthForListingForm(
+            PROPERTY_CATEGORIES[initCat] ? initCat : null,
+            'Please sign in with your mobile number before opening the property listing form.'
+          );
         }
       }
-    } catch {
-      // Ignore corrupt local draft
     }
+
     initMap();
     loadHpGeoData();
-    refreshPricingConfig();
     bindEvents();
-    syncAuthScreen();
+    syncAuthScreen({ keepLoginOpenIfGuest: keepModalOpenOnBoot });
     registerServiceWorker();
   }
 

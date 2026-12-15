@@ -981,14 +981,17 @@ declare
   v_cfg public.platform_settings%rowtype;
   v_coupon public.coupons%rowtype;
   v_founder boolean := false;
+  v_session_valid boolean := false;
 begin
   select * into v_cfg from public.platform_settings where id = 'default';
   select * into v_coupon from public.coupons where code = 'HIMFREE25' and is_active = true;
+  v_session_valid := public.verify_user_session(p_phone, p_session_token);
   v_founder := public.verify_admin_session(p_phone, p_session_token);
 
   return jsonb_build_object(
     'listingFeeEnabled', coalesce(v_cfg.listing_fee_enabled, true),
     'isFounderBypass', v_founder,
+    'sessionValid', v_session_valid,
     'oneTimePriceInr', coalesce(v_cfg.one_time_price_inr, 99),
     'monthlyPriceInr', coalesce(v_cfg.monthly_price_inr, 69),
     'upiId', coalesce(v_cfg.upi_id, ''),
