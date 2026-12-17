@@ -281,6 +281,7 @@ input[type='range'] {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .brand-group > div {
@@ -312,6 +313,8 @@ input[type='range'] {
   background: var(--brand-soft);
   padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .brand-subtitle {
@@ -2249,10 +2252,13 @@ input[type='range'] {
   background: var(--danger);
 }
 
-@media (max-width: 639px) {
+@media (max-width: 1180px) {
   .free-student-pill {
     display: none;
   }
+}
+
+@media (max-width: 720px) {
   .header-inner {
     flex-wrap: wrap;
     padding-top: 8px;
@@ -2261,7 +2267,7 @@ input[type='range'] {
     min-height: 56px;
   }
   .brand-group {
-    flex: 1 1 160px;
+    flex: 1 1 180px;
     min-width: 0;
   }
   .header-area-tag {
@@ -2335,6 +2341,31 @@ input[type='range'] {
 @media (min-width: 860px) {
   .main-nav {
     display: flex;
+  }
+
+  #admin-shell .header-inner {
+    flex-wrap: wrap;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    row-gap: 10px;
+  }
+
+  #admin-shell .brand-group {
+    order: 1;
+  }
+
+  #admin-shell .header-right-actions {
+    order: 2;
+  }
+
+  #admin-shell .main-nav {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    gap: 6px;
+    flex-wrap: wrap;
   }
 
   .mobile-nav {
