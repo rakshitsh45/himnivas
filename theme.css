@@ -381,6 +381,38 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 .poi-cat-library { background: #F3E8FF; color: #6B21A8; }
 .poi-cat-organisation { background: #E2E8F0; color: #334155; }
 .poi-cat-town { background: #E9F5EE; color: #1B4332; }
+.poi-cat-state { background: #E0F2FE; color: #075985; }
+.poi-cat-place { background: #F1F5F9; color: #334155; }
+
+.poi-ac-loading {
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  color: var(--slate-600);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-pill-select {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--slate-900);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+}
+
+.filter-pill-select.active {
+  background: var(--pine-800);
+  border-color: var(--pine-800);
+  color: #ffffff;
+}
 
 .leaflet-container {
   background: var(--stone);

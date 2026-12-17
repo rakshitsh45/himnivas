@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=21" />
-  <link rel="stylesheet" href="./theme.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="stylesheet" href="./theme.css?v=13" />
 </head>
 <body>
   <!-- ==================== FOUNDER LOGIN GATE ==================== -->
@@ -23,7 +23,7 @@
         <img src="./icon.png" alt="HimNivas logo" class="brand-badge-square brand-logo-img" width="38" height="38" />
         <div>
           <h1 class="brand-name login-brand-title">HimNivas Admin</h1>
-          <p class="brand-subtitle">Founder Control Center · Chamba, HP</p>
+          <p class="brand-subtitle">Founder Control Center · Pan-India</p>
         </div>
       </div>
 
@@ -380,11 +380,11 @@
       <!-- TAB: COMMUNITY MAP PINS -->
       <section id="admin-tab-pois" class="admin-tab-panel hidden">
         <article class="admin-item-card" style="margin-bottom:16px;">
-          <h2 class="admin-section-heading" style="margin-bottom:10px;">Add Coaching, Library or Institute Pin to Himachal Map</h2>
+          <h2 class="admin-section-heading" style="margin-bottom:10px;">Add Coaching, Library or Institute Pin to Live India Map</h2>
           <form id="admin-poi-form" class="contact-form-grid">
             <div class="form-field">
               <label for="admin-poi-name" class="field-label">Institute / Coaching / Library Name *</label>
-              <input type="text" id="admin-poi-name" class="text-input" placeholder="e.g. Chamba Central Study Library" maxlength="80" required />
+              <input type="text" id="admin-poi-name" class="text-input" placeholder="e.g. Koramangala Central Study Library" maxlength="80" required />
             </div>
             <div class="form-field">
               <label for="admin-poi-cat" class="field-label">Category *</label>
@@ -393,21 +393,25 @@
                 <option value="library">Library / Study Hall</option>
                 <option value="college">College / ITI / Polytechnic</option>
                 <option value="university">University / Campus</option>
-                <option value="organisation">Organisation / Govt Office</option>
+                <option value="organisation">Organisation / Tech Park / Govt Office</option>
               </select>
             </div>
             <div class="form-field">
-              <label for="admin-poi-place" class="field-label">Himachal Town / Place *</label>
+              <label for="admin-poi-state" class="field-label">State / UT <span class="label-hint">(Optional, auto-filled on Find Coords)</span></label>
+              <input type="text" id="admin-poi-state" class="text-input" placeholder="e.g. Karnataka, Delhi, Himachal Pradesh" maxlength="60" />
+            </div>
+            <div class="form-field">
+              <label for="admin-poi-place" class="field-label">City / Town / Locality *</label>
               <div class="email-otp-row">
-                <input type="text" id="admin-poi-place" class="text-input" placeholder="e.g. Chamba, Himachal Pradesh" maxlength="80" required />
+                <input type="text" id="admin-poi-place" class="text-input" placeholder="e.g. Koramangala, Bengaluru" maxlength="80" required />
                 <button type="button" id="btn-admin-poi-geocode" class="btn btn-secondary btn-sm nowrap-btn">Find Coords</button>
               </div>
             </div>
             <div class="form-field">
-              <label class="field-label">Latitude &amp; Longitude (HP) *</label>
+              <label class="field-label">Latitude &amp; Longitude (India) *</label>
               <div class="email-otp-row">
-                <input type="number" id="admin-poi-lat" class="text-input" placeholder="Lat (32.5534)" step="0.00001" required />
-                <input type="number" id="admin-poi-lng" class="text-input" placeholder="Lng (76.1258)" step="0.00001" required />
+                <input type="number" id="admin-poi-lat" class="text-input" placeholder="Lat (28.6139)" step="0.00001" required />
+                <input type="number" id="admin-poi-lng" class="text-input" placeholder="Lng (77.2090)" step="0.00001" required />
               </div>
             </div>
             <div class="contact-field-full">
@@ -489,6 +493,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=9"></script>
+  <script src="./admin.js?v=10"></script>
 </body>
 </html>

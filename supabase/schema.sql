@@ -197,7 +197,6 @@ begin
   );
 end;
 $$;
-
 revoke all on function public.verify_user_session(text, text) from public, anon, authenticated;
 
 create or replace function public.create_listing_with_contact(
@@ -377,7 +376,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.update_listing_by_owner(text, text, text, integer, integer, text, text) to anon, authenticated;
 
 create or replace function public.record_listing_contact_click(
@@ -464,7 +462,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.add_hp_community_poi(text, text, text, double precision, double precision, text, text) to anon, authenticated;
 
 insert into storage.buckets (id, name, public)
@@ -529,7 +526,6 @@ begin
   );
 end;
 $$;
-
 revoke all on function public.verify_admin_session(text, text) from public, anon, authenticated;
 
 create or replace function public.admin_get_dashboard(p_phone text, p_session_token text)
@@ -719,7 +715,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.admin_get_dashboard(text, text) to anon, authenticated;
 
 create or replace function public.admin_set_auto_approve(
@@ -817,7 +812,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.admin_update_listing(text, text, text, text, boolean, boolean, integer, integer) to anon, authenticated;
 
 create or replace function public.admin_approve_all_pending(p_phone text, p_session_token text)
@@ -1004,7 +998,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.get_listing_pricing_config(text, text) to anon, authenticated;
 
 create or replace function public.validate_listing_coupon(p_code text, p_phone text default '')
@@ -1053,7 +1046,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.validate_listing_coupon(text, text) to anon, authenticated;
 
 drop function if exists public.create_listing_with_contact(
@@ -1212,7 +1204,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.create_listing_with_contact(
   text, text, text, text, double precision, double precision, text, text,
   integer, integer, integer, text, text, jsonb, text, text, text[],
@@ -1420,7 +1411,6 @@ begin
   );
 end;
 $$;
-
 grant execute on function public.renew_listing_with_payment(text, text, text, text, text) to anon, authenticated;
 
 create or replace function public.admin_add_poi(
@@ -1975,3 +1965,2156 @@ create index if not exists idx_booking_issues_booking_id on public.booking_issue
 create index if not exists idx_booking_issues_status on public.booking_issues (issue_status, created_at desc);
 
 alter table public.booking_issues enable row level security;
+
+
+-- ============================================================================
+-- PAN-INDIA EXPANSION MIGRATIONS (2026-12-17)
+-- ============================================================================
+
+-- ============================================================================
+-- Migration 1: Pan-India Location Columns, Directory & Server Normalization
+-- Backward-compatible, additive-only migration. Preserves all existing rows,
+-- IDs, ownership, payments, coupons, bookings, and RLS policies.
+-- ============================================================================
+
+-- 1. Add country & state to listings and community POIs (safe defaults preserve HP rows)
+alter table public.listings
+  add column if not exists country text not null default 'India',
+  add column if not exists state text not null default 'Himachal Pradesh';
+
+alter table public.hp_community_pois
+  add column if not exists country text not null default 'India',
+  add column if not exists state text not null default 'Himachal Pradesh';
+
+create index if not exists idx_listings_state_city
+  on public.listings (state, city)
+  where status = 'approved';
+
+create index if not exists idx_community_pois_state
+  on public.hp_community_pois (state);
+
+-- 2. Maintainable, dynamically manageable India States/UTs & Districts directory
+create table if not exists public.india_locations (
+  id text primary key,
+  country text not null default 'India',
+  state_name text unique not null,
+  state_type text not null check (state_type in ('State', 'Union Territory')),
+  state_code text not null,
+  center_lat double precision not null,
+  center_lng double precision not null,
+  districts text[] not null default '{}',
+  is_active boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.india_locations enable row level security;
+
+drop policy if exists "Public read active india locations" on public.india_locations;
+create policy "Public read active india locations"
+  on public.india_locations for select
+  to anon, authenticated
+  using (is_active = true);
+
+-- Seed all 28 States and 8 Union Territories with official districts
+insert into public.india_locations (id, country, state_name, state_type, state_code, center_lat, center_lng, districts)
+values
+  ('andhra-pradesh', 'India', 'Andhra Pradesh', 'State', 'AP', 15.9129, 79.7400, array[
+    'Alluri Sitharama Raju', 'Anakapalli', 'Ananthapuramu', 'Annamayya', 'Bapatla',
+    'Chittoor', 'Dr. B.R. Ambedkar Konaseema', 'East Godavari', 'Eluru', 'Guntur',
+    'Kakinada', 'Krishna', 'Kurnool', 'Nandyal', 'NTR', 'Palnadu',
+    'Parvathipuram Manyam', 'Prakasam', 'Sri Potti Sriramulu Nellore', 'Sri Sathya Sai',
+    'Srikakulam', 'Tirupati', 'Visakhapatnam', 'Vizianagaram', 'West Godavari', 'YSR Kadapa'
+  ]),
+  ('arunachal-pradesh', 'India', 'Arunachal Pradesh', 'State', 'AR', 28.2180, 94.7278, array[
+    'Anjaw', 'Bichom', 'Changlang', 'Dibang Valley', 'East Kameng', 'East Siang',
+    'Itanagar Capital Complex', 'Kamle', 'Keyi Panyor', 'Kra Daadi', 'Kurung Kumey',
+    'Lepa Rada', 'Lohit', 'Longding', 'Lower Dibang Valley', 'Lower Siang',
+    'Lower Subansiri', 'Namsai', 'Pakke-Kessang', 'Papum Pare', 'Shi-Yomi',
+    'Siang', 'Tawang', 'Tirap', 'Upper Siang', 'Upper Subansiri', 'West Kameng', 'West Siang'
+  ]),
+  ('assam', 'India', 'Assam', 'State', 'AS', 26.2006, 92.9376, array[
+    'Bajali', 'Baksa', 'Barpeta', 'Biswanath', 'Bongaigaon', 'Cachar',
+    'Charaideo', 'Chirang', 'Darrang', 'Dhemaji', 'Dhubri', 'Dibrugarh',
+    'Dima Hasao', 'Goalpara', 'Golaghat', 'Hailakandi', 'Hojai', 'Jorhat',
+    'Kamrup', 'Kamrup Metropolitan', 'Karbi Anglong', 'Karimganj', 'Kokrajhar',
+    'Lakhimpur', 'Majuli', 'Morigaon', 'Nagaon', 'Nalbari', 'Sivasagar',
+    'Sonitpur', 'South Salmara-Mankachar', 'Tamulpur', 'Tinsukia', 'Udalguri', 'West Karbi Anglong'
+  ]),
+  ('bihar', 'India', 'Bihar', 'State', 'BR', 25.0961, 85.3131, array[
+    'Araria', 'Arwal', 'Aurangabad', 'Banka', 'Begusarai', 'Bhagalpur',
+    'Bhojpur', 'Buxar', 'Darbhanga', 'East Champaran', 'Gaya', 'Gopalganj',
+    'Jamui', 'Jehanabad', 'Kaimur', 'Katihar', 'Khagaria', 'Kishanganj',
+    'Lakhisarai', 'Madhepura', 'Madhubani', 'Munger', 'Muzaffarpur', 'Nalanda',
+    'Nawada', 'Patna', 'Purnia', 'Rohtas', 'Saharsa', 'Samastipur', 'Saran',
+    'Sheikhpura', 'Sheohar', 'Sitamarhi', 'Siwan', 'Supaul', 'Vaishali', 'West Champaran'
+  ]),
+  ('chhattisgarh', 'India', 'Chhattisgarh', 'State', 'CG', 21.2787, 81.8661, array[
+    'Balod', 'Baloda Bazar', 'Balrampur', 'Bastar', 'Bemetara', 'Bijapur',
+    'Bilaspur', 'Dantewada', 'Dhamtari', 'Durg', 'Gariaband', 'Gaurela-Pendra-Marwahi',
+    'Janjgir-Champa', 'Jashpur', 'Kabirdham', 'Kanker', 'Khairagarh-Chhuikhadan-Gandai',
+    'Kondagaon', 'Korba', 'Koriya', 'Mahasamund', 'Manendragarh-Chirmiri-Bharatpur',
+    'Mohla-Manpur-Ambagarh Chowki', 'Mungeli', 'Narayanpur', 'Raigarh', 'Raipur',
+    'Rajnandgaon', 'Sakti', 'Sarangarh-Bilaigarh', 'Sukma', 'Surajpur', 'Surguja'
+  ]),
+  ('goa', 'India', 'Goa', 'State', 'GA', 15.2993, 74.1240, array[
+    'North Goa', 'South Goa'
+  ]),
+  ('gujarat', 'India', 'Gujarat', 'State', 'GJ', 22.2587, 71.1924, array[
+    'Ahmedabad', 'Amreli', 'Anand', 'Aravalli', 'Banaskantha', 'Bharuch',
+    'Bhavnagar', 'Botad', 'Chhota Udaipur', 'Dahod', 'Dang', 'Devbhoomi Dwarka',
+    'Gandhinagar', 'Gir Somnath', 'Jamnagar', 'Junagadh', 'Kheda', 'Kutch',
+    'Mahisagar', 'Mehsana', 'Morbi', 'Narmada', 'Navsari', 'Panchmahal',
+    'Patan', 'Porbandar', 'Rajkot', 'Sabarkantha', 'Surat', 'Surendranagar',
+    'Tapi', 'Vadodara', 'Valsad'
+  ]),
+  ('haryana', 'India', 'Haryana', 'State', 'HR', 29.0588, 76.0856, array[
+    'Ambala', 'Bhiwani', 'Charkhi Dadri', 'Faridabad', 'Fatehabad', 'Gurugram',
+    'Hisar', 'Jhajjar', 'Jind', 'Kaithal', 'Karnal', 'Kurukshetra', 'Mahendragarh',
+    'Nuh', 'Palwal', 'Panchkula', 'Panipat', 'Rewari', 'Rohtak', 'Sirsa',
+    'Sonipat', 'Yamunanagar'
+  ]),
+  ('himachal-pradesh', 'India', 'Himachal Pradesh', 'State', 'HP', 31.8500, 77.1500, array[
+    'Bilaspur', 'Chamba', 'Hamirpur', 'Kangra', 'Kinnaur', 'Kullu',
+    'Lahaul and Spiti', 'Mandi', 'Shimla', 'Sirmaur', 'Solan', 'Una'
+  ]),
+  ('jharkhand', 'India', 'Jharkhand', 'State', 'JH', 23.6102, 85.2799, array[
+    'Bokaro', 'Chatra', 'Deoghar', 'Dhanbad', 'Dumka', 'East Singhbhum',
+    'Garhwa', 'Giridih', 'Godda', 'Gumla', 'Hazaribagh', 'Jamtara',
+    'Khunti', 'Koderma', 'Latehar', 'Lohardaga', 'Pakur', 'Palamu',
+    'Ramgarh', 'Ranchi', 'Sahibganj', 'Seraikela Kharsawan', 'Simdega', 'West Singhbhum'
+  ]),
+  ('karnataka', 'India', 'Karnataka', 'State', 'KA', 15.3173, 75.7139, array[
+    'Bagalkot', 'Ballari', 'Belagavi', 'Bengaluru Rural', 'Bengaluru Urban',
+    'Bidar', 'Chamarajanagar', 'Chikkaballapur', 'Chikkamagaluru', 'Chitradurga',
+    'Dakshina Kannada', 'Davanagere', 'Dharwad', 'Gadag', 'Hassan', 'Haveri',
+    'Kalaburagi', 'Kodagu', 'Kolar', 'Koppal', 'Mandya', 'Mysuru', 'Raichur',
+    'Ramanagara', 'Shivamogga', 'Tumakuru', 'Udupi', 'Uttara Kannada',
+    'Vijayanagara', 'Vijayapura', 'Yadgir'
+  ]),
+  ('kerala', 'India', 'Kerala', 'State', 'KL', 10.8505, 76.2711, array[
+    'Alappuzha', 'Ernakulam', 'Idukki', 'Kannur', 'Kasaragod', 'Kollam',
+    'Kottayam', 'Kozhikode', 'Malappuram', 'Palakkad', 'Pathanamthitta',
+    'Thiruvananthapuram', 'Thrissur', 'Wayanad'
+  ]),
+  ('madhya-pradesh', 'India', 'Madhya Pradesh', 'State', 'MP', 22.9734, 78.6569, array[
+    'Agar Malwa', 'Alirajpur', 'Anuppur', 'Ashoknagar', 'Balaghat', 'Barwani',
+    'Betul', 'Bhind', 'Bhopal', 'Burhanpur', 'Chhatarpur', 'Chhindwara',
+    'Damoh', 'Datia', 'Dewas', 'Dhar', 'Dindori', 'Guna', 'Gwalior',
+    'Harda', 'Indore', 'Jabalpur', 'Jhabua', 'Katni', 'Khandwa', 'Khargone',
+    'Maihar', 'Mandla', 'Mandsaur', 'Mauganj', 'Morena', 'Narmadapuram',
+    'Narsinghpur', 'Neemuch', 'Niwari', 'Pandhurna', 'Panna', 'Raisen',
+    'Rajgarh', 'Ratlam', 'Rewa', 'Sagar', 'Satna', 'Sehore', 'Seoni',
+    'Shahdol', 'Shajapur', 'Sheopur', 'Shivpuri', 'Sidhi', 'Singrauli',
+    'Tikamgarh', 'Ujjain', 'Umaria', 'Vidisha'
+  ]),
+  ('maharashtra', 'India', 'Maharashtra', 'State', 'MH', 19.7515, 75.7139, array[
+    'Ahilyanagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
+    'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli',
+    'Gondia', 'Hingoli', 'Jalgaon', 'Jalna', 'Kolhapur', 'Latur', 'Mumbai City',
+    'Mumbai Suburban', 'Nagpur', 'Nanded', 'Nandurbar', 'Nashik', 'Palghar',
+    'Parbhani', 'Pune', 'Raigad', 'Ratnagiri', 'Sangli', 'Satara',
+    'Sindhudurg', 'Solapur', 'Thane', 'Wardha', 'Washim', 'Yavatmal'
+  ]),
+  ('manipur', 'India', 'Manipur', 'State', 'MN', 24.6637, 93.9063, array[
+    'Bishnupur', 'Chandel', 'Churachandpur', 'Imphal East', 'Imphal West',
+    'Jiribam', 'Kakching', 'Kamjong', 'Kangpokpi', 'Noney', 'Pherzawl',
+    'Senapati', 'Tamenglong', 'Tengnoupal', 'Thoubal', 'Ukhrul'
+  ]),
+  ('meghalaya', 'India', 'Meghalaya', 'State', 'ML', 25.4670, 91.3662, array[
+    'East Garo Hills', 'East Jaintia Hills', 'East Khasi Hills', 'Eastern West Khasi Hills',
+    'North Garo Hills', 'Ri Bhoi', 'South Garo Hills', 'South West Garo Hills',
+    'South West Khasi Hills', 'West Garo Hills', 'West Jaintia Hills', 'West Khasi Hills'
+  ]),
+  ('mizoram', 'India', 'Mizoram', 'State', 'MZ', 23.1645, 92.9376, array[
+    'Aizawl', 'Champhai', 'Hnahthial', 'Khawzawl', 'Kolasib', 'Lawngtlai',
+    'Lunglei', 'Mamit', 'Saiha', 'Saitual', 'Serchhip'
+  ]),
+  ('nagaland', 'India', 'Nagaland', 'State', 'NL', 26.1584, 94.5624, array[
+    'Chümoukedima', 'Dimapur', 'Kiphire', 'Kohima', 'Longleng', 'Mokokchung',
+    'Mon', 'Niuland', 'Noklak', 'Peren', 'Phek', 'Shamator', 'Tseminyü',
+    'Tuensang', 'Wokha', 'Zünheboto'
+  ]),
+  ('odisha', 'India', 'Odisha', 'State', 'OD', 20.9517, 85.0985, array[
+    'Angul', 'Balangir', 'Balasore', 'Bargarh', 'Bhadrak', 'Boudh',
+    'Cuttack', 'Deogarh', 'Dhenkanal', 'Gajapati', 'Ganjam', 'Jagatsinghpur',
+    'Jajpur', 'Jharsuguda', 'Kalahandi', 'Kandhamal', 'Kendrapara', 'Kendujhar',
+    'Khordha', 'Koraput', 'Malkangiri', 'Mayurbhanj', 'Nabarangpur', 'Nayagarh',
+    'Nuapada', 'Puri', 'Rayagada', 'Sambalpur', 'Subarnapur', 'Sundargarh'
+  ]),
+  ('punjab', 'India', 'Punjab', 'State', 'PB', 31.1471, 75.3412, array[
+    'Amritsar', 'Barnala', 'Bathinda', 'Faridkot', 'Fatehgarh Sahib', 'Fazilka',
+    'Ferozepur', 'Gurdaspur', 'Hoshiarpur', 'Jalandhar', 'Kapurthala', 'Ludhiana',
+    'Malerkotla', 'Mansa', 'Moga', 'Pathankot', 'Patiala', 'Rupnagar',
+    'Sahibzada Ajit Singh Nagar', 'Sangrur', 'Shaheed Bhagat Singh Nagar',
+    'Sri Muktsar Sahib', 'Tarn Taran'
+  ]),
+  ('rajasthan', 'India', 'Rajasthan', 'State', 'RJ', 27.0238, 74.2179, array[
+    'Ajmer', 'Alwar', 'Anupgarh', 'Balotra', 'Banswara', 'Baran', 'Barmer',
+    'Beawar', 'Bharatpur', 'Bhilwara', 'Bikaner', 'Bundi', 'Chittorgarh',
+    'Churu', 'Dausa', 'Deeg', 'Dholpur', 'Didwana-Kuchaman', 'Dudu', 'Dungarpur',
+    'Gangapur City', 'Hanumangarh', 'Jaipur', 'Jaipur Rural', 'Jaisalmer',
+    'Jalore', 'Jhalawar', 'Jhunjhunu', 'Jodhpur', 'Jodhpur Rural', 'Karauli',
+    'Kekri', 'Khairthal-Tijara', 'Kota', 'Kotputli-Behror', 'Nagaur', 'Neem Ka Thana',
+    'Pali', 'Phalodi', 'Pratapgarh', 'Rajsamand', 'Salumbar', 'Sanchore',
+    'Sawai Madhopur', 'Shahpura', 'Sikar', 'Sirohi', 'Sri Ganganagar', 'Tonk', 'Udaipur'
+  ]),
+  ('sikkim', 'India', 'Sikkim', 'State', 'SK', 27.5330, 88.5122, array[
+    'Gangtok', 'Gyalshing', 'Mangan', 'Namchi', 'Pakyong', 'Soreng'
+  ]),
+  ('tamil-nadu', 'India', 'Tamil Nadu', 'State', 'TN', 11.1271, 78.6569, array[
+    'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore',
+    'Dharmapuri', 'Dindigul', 'Erode', 'Kallakurichi', 'Kanchipuram',
+    'Kanniyakumari', 'Karur', 'Krishnagiri', 'Madurai', 'Mayiladuthurai',
+    'Nagapattinam', 'Namakkal', 'Nilgiris', 'Perambalur', 'Pudukkottai',
+    'Ramanathapuram', 'Ranipet', 'Salem', 'Sivaganga', 'Tenkasi', 'Thanjavur',
+    'Theni', 'Thoothukudi', 'Tiruchirappalli', 'Tirunelveli', 'Tirupathur',
+    'Tiruppur', 'Tiruvallur', 'Tiruvannamalai', 'Tiruvarur', 'Vellore',
+    'Viluppuram', 'Virudhunagar'
+  ]),
+  ('telangana', 'India', 'Telangana', 'State', 'TS', 18.1124, 79.0193, array[
+    'Adilabad', 'Bhadradri Kothagudem', 'Hanumakonda', 'Hyderabad', 'Jagtial',
+    'Jangaon', 'Jayashankar Bhupalpally', 'Jogulamba Gadwal', 'Kamareddy',
+    'Karimnagar', 'Khammam', 'Kumuram Bheem Asifabad', 'Mahabubabad',
+    'Mahabubnagar', 'Mancherial', 'Medak', 'Medchal-Malkajgiri', 'Mulugu',
+    'Nagarkurnool', 'Nalgonda', 'Narayanpet', 'Nirmal', 'Nizamabad',
+    'Peddapalli', 'Rajanna Sircilla', 'Rangareddy', 'Sangareddy', 'Siddipet',
+    'Suryapet', 'Vikarabad', 'Wanaparthy', 'Warangal', 'Yadadri Bhuvanagiri'
+  ]),
+  ('tripura', 'India', 'Tripura', 'State', 'TR', 23.9408, 91.9882, array[
+    'Dhalai', 'Gomati', 'Khowai', 'North Tripura', 'Sepahijala',
+    'South Tripura', 'Unakoti', 'West Tripura'
+  ]),
+  ('uttar-pradesh', 'India', 'Uttar Pradesh', 'State', 'UP', 26.8467, 80.9462, array[
+    'Agra', 'Aligarh', 'Ambedkar Nagar', 'Amethi', 'Amroha', 'Auraiya',
+    'Ayodhya', 'Azamgarh', 'Baghpat', 'Bahraich', 'Ballia', 'Balrampur',
+    'Banda', 'Barabanki', 'Bareilly', 'Basti', 'Bhadohi', 'Bijnor', 'Budaun',
+    'Bulandshahr', 'Chandauli', 'Chitrakoot', 'Deoria', 'Etah', 'Etawah',
+    'Farrukhabad', 'Fatehpur', 'Firozabad', 'Gautam Buddha Nagar', 'Ghaziabad',
+    'Ghazipur', 'Gonda', 'Gorakhpur', 'Hamirpur', 'Hapur', 'Hardoi', 'Hathras',
+    'Jalaun', 'Jaunpur', 'Jhansi', 'Kannauj', 'Kanpur Dehat', 'Kanpur Nagar',
+    'Kasganj', 'Kaushambi', 'Kheri', 'Kushinagar', 'Lalitpur', 'Lucknow',
+    'Maharajganj', 'Mahoba', 'Mainpuri', 'Mathura', 'Mau', 'Meerut', 'Mirzapur',
+    'Moradabad', 'Muzaffarnagar', 'Pilibhit', 'Pratapgarh', 'Prayagraj',
+    'Raebareli', 'Rampur', 'Saharanpur', 'Sambhal', 'Sant Kabir Nagar',
+    'Shahjahanpur', 'Shamli', 'Shravasti', 'Siddharthnagar', 'Sitapur',
+    'Sonbhadra', 'Sultanpur', 'Unnao', 'Varanasi'
+  ]),
+  ('uttarakhand', 'India', 'Uttarakhand', 'State', 'UK', 30.0668, 79.0193, array[
+    'Almora', 'Bageshwar', 'Chamoli', 'Champawat', 'Dehradun', 'Haridwar',
+    'Nainital', 'Pauri Garhwal', 'Pithoragarh', 'Rudraprayag', 'Tehri Garhwal',
+    'Udham Singh Nagar', 'Uttarkashi'
+  ]),
+  ('west-bengal', 'India', 'West Bengal', 'State', 'WB', 22.9868, 87.8550, array[
+    'Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur',
+    'Darjeeling', 'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram', 'Kalimpong',
+    'Kolkata', 'Malda', 'Murshidabad', 'Nadia', 'North 24 Parganas',
+    'Paschim Bardhaman', 'Paschim Medinipur', 'Purba Bardhaman', 'Purba Medinipur',
+    'Purulia', 'South 24 Parganas', 'Uttar Dinajpur'
+  ]),
+  ('andaman-and-nicobar-islands', 'India', 'Andaman and Nicobar Islands', 'Union Territory', 'AN', 11.7401, 92.6586, array[
+    'Nicobar', 'North and Middle Andaman', 'South Andaman'
+  ]),
+  ('chandigarh', 'India', 'Chandigarh', 'Union Territory', 'CH', 30.7333, 76.7794, array[
+    'Chandigarh'
+  ]),
+  ('dadra-and-nagar-haveli-and-daman-and-diu', 'India', 'Dadra and Nagar Haveli and Daman and Diu', 'Union Territory', 'DN', 20.3974, 72.8328, array[
+    'Dadra and Nagar Haveli', 'Daman', 'Diu'
+  ]),
+  ('delhi', 'India', 'Delhi', 'Union Territory', 'DL', 28.6139, 77.2090, array[
+    'Central Delhi', 'East Delhi', 'New Delhi', 'North Delhi', 'North East Delhi',
+    'North West Delhi', 'Shahdara', 'South Delhi', 'South East Delhi',
+    'South West Delhi', 'West Delhi'
+  ]),
+  ('jammu-and-kashmir', 'India', 'Jammu and Kashmir', 'Union Territory', 'JK', 33.7782, 76.5762, array[
+    'Anantnag', 'Bandipora', 'Baramulla', 'Budgam', 'Doda', 'Ganderbal',
+    'Jammu', 'Kathua', 'Kishtwar', 'Kulgam', 'Kupwara', 'Poonch', 'Pulwama',
+    'Rajouri', 'Ramban', 'Reasi', 'Samba', 'Shopian', 'Srinagar', 'Udhampur'
+  ]),
+  ('ladakh', 'India', 'Ladakh', 'Union Territory', 'LA', 34.1526, 77.5771, array[
+    'Kargil', 'Leh'
+  ]),
+  ('lakshadweep', 'India', 'Lakshadweep', 'Union Territory', 'LD', 10.5667, 72.6417, array[
+    'Lakshadweep'
+  ]),
+  ('puducherry', 'India', 'Puducherry', 'Union Territory', 'PY', 11.9416, 79.8083, array[
+    'Karaikal', 'Mahe', 'Puducherry', 'Yanam'
+  ])
+on conflict (id) do update
+  set state_name = excluded.state_name,
+      state_type = excluded.state_type,
+      state_code = excluded.state_code,
+      center_lat = excluded.center_lat,
+      center_lng = excluded.center_lng,
+      districts = excluded.districts,
+      updated_at = now();
+
+-- 3. Server-side geographic validation & normalization helpers
+create or replace function public.is_inside_india(p_lat double precision, p_lng double precision)
+returns boolean
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select p_lat is not null
+    and p_lng is not null
+    and p_lat between 6.5 and 37.5
+    and p_lng between 68.0 and 97.5;
+$$;
+
+create or replace function public.normalize_india_country(p_country text default 'India')
+returns text
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := lower(trim(coalesce(p_country, '')));
+begin
+  if v_clean = '' or v_clean in ('india', 'in', 'bharat', 'republic of india') then
+    return 'India';
+  end if;
+  return null;
+end;
+$$;
+
+create or replace function public.normalize_india_state(p_state text)
+returns text
+language plpgsql
+stable
+set search_path = public, pg_temp
+as $$
+declare
+  v_raw text := lower(regexp_replace(trim(coalesce(p_state, '')), '\s+', ' ', 'g'));
+  v_canonical text;
+begin
+  if v_raw = '' then
+    return null;
+  end if;
+
+  -- Common aliases / abbreviations
+  v_raw := case v_raw
+    when 'hp' then 'himachal pradesh'
+    when 'nct of delhi' then 'delhi'
+    when 'new delhi' then 'delhi'
+    when 'dl' then 'delhi'
+    when 'orissa' then 'odisha'
+    when 'uttaranchal' then 'uttarakhand'
+    when 'pondicherry' then 'puducherry'
+    when 'j&k' then 'jammu and kashmir'
+    when 'j & k' then 'jammu and kashmir'
+    when 'jammu & kashmir' then 'jammu and kashmir'
+    when 'andaman & nicobar' then 'andaman and nicobar islands'
+    when 'andaman & nicobar islands' then 'andaman and nicobar islands'
+    when 'a&n islands' then 'andaman and nicobar islands'
+    when 'daman and diu' then 'dadra and nagar haveli and daman and diu'
+    when 'dadra and nagar haveli' then 'dadra and nagar haveli and daman and diu'
+    when 'dadra & nagar haveli and daman & diu' then 'dadra and nagar haveli and daman and diu'
+    when 'uk' then 'uttarakhand'
+    when 'up' then 'uttar pradesh'
+    when 'mp' then 'madhya pradesh'
+    when 'ap' then 'andhra pradesh'
+    when 'ts' then 'telangana'
+    when 'tn' then 'tamil nadu'
+    when 'ka' then 'karnataka'
+    when 'mh' then 'maharashtra'
+    when 'wb' then 'west bengal'
+    when 'rj' then 'rajasthan'
+    when 'gj' then 'gujarat'
+    when 'pb' then 'punjab'
+    when 'hr' then 'haryana'
+    when 'cg' then 'chhattisgarh'
+    when 'jh' then 'jharkhand'
+    when 'br' then 'bihar'
+    when 'kl' then 'kerala'
+    when 'ga' then 'goa'
+    when 'ch' then 'chandigarh'
+    else v_raw
+  end;
+
+  select il.state_name
+  into v_canonical
+  from public.india_locations il
+  where il.is_active = true
+    and (lower(il.state_name) = v_raw or lower(il.state_code) = v_raw)
+  limit 1;
+
+  return v_canonical;
+end;
+$$;
+
+-- 4. Dynamic admin location manager RPC (allows adding/updating districts & states dynamically)
+create or replace function public.admin_upsert_india_location(
+  p_phone text,
+  p_session_token text,
+  p_state_name text,
+  p_state_type text,
+  p_state_code text,
+  p_center_lat double precision,
+  p_center_lng double precision,
+  p_districts text[],
+  p_is_active boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_name text := trim(coalesce(p_state_name, ''));
+  v_id text := regexp_replace(lower(v_name), '[^a-z0-9]+', '-', 'g');
+  v_type text := case when p_state_type = 'Union Territory' then 'Union Territory' else 'State' end;
+  v_code text := upper(left(trim(coalesce(p_state_code, '')), 4));
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if length(v_name) < 2 or v_code = '' then
+    return jsonb_build_object('ok', false, 'error', 'Valid state name and code required.');
+  end if;
+
+  if not public.is_inside_india(p_center_lat, p_center_lng) then
+    return jsonb_build_object('ok', false, 'error', 'Coordinates must be inside India.');
+  end if;
+
+  v_id := trim(both '-' from v_id);
+
+  insert into public.india_locations (
+    id, country, state_name, state_type, state_code, center_lat, center_lng, districts, is_active, updated_at
+  ) values (
+    v_id, 'India', v_name, v_type, v_code, p_center_lat, p_center_lng, coalesce(p_districts, '{}'::text[]), coalesce(p_is_active, true), now()
+  )
+  on conflict (id) do update
+    set state_name = excluded.state_name,
+        state_type = excluded.state_type,
+        state_code = excluded.state_code,
+        center_lat = excluded.center_lat,
+        center_lng = excluded.center_lng,
+        districts = excluded.districts,
+        is_active = excluded.is_active,
+        updated_at = now();
+
+  return jsonb_build_object('ok', true, 'id', v_id, 'stateName', v_name);
+end;
+$$;
+
+grant execute on function public.admin_upsert_india_location(text, text, text, text, text, double precision, double precision, text[], boolean) to anon, authenticated;
+
+-- ============================================================================
+-- Migration 2: Pan-India Listing, Draft & Community POI RPCs
+-- Replaces HP-only bounding box restrictions with India-wide validation and
+-- server-side state/country normalization, preserving all existing auth,
+-- ownership, booking, payment, and coupon logic.
+-- ============================================================================
+
+-- 1. Community POI (user)
+drop function if exists public.add_hp_community_poi(text, text, text, double precision, double precision, text, text);
+
+create or replace function public.add_hp_community_poi(
+  p_name text,
+  p_cat text,
+  p_place text,
+  p_lat double precision,
+  p_lng double precision,
+  p_phone text,
+  p_session_token text,
+  p_state text default '',
+  p_country text default 'India'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_cat text := lower(trim(coalesce(p_cat, '')));
+  v_name text := trim(coalesce(p_name, ''));
+  v_place text := trim(coalesce(p_place, ''));
+  v_country text := public.normalize_india_country(p_country);
+  v_state text := case
+    when trim(coalesce(p_state, '')) <> '' then coalesce(public.normalize_india_state(p_state), '')
+    when p_lat between 30.25 and 33.45 and p_lng between 75.45 and 79.15 then 'Himachal Pradesh'
+    else ''
+  end;
+  v_id text := 'in-user-' || floor(extract(epoch from now()) * 1000)::bigint::text;
+begin
+  if not public.verify_user_session(v_clean, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Please sign in with Mobile OTP to add a missing coaching or library.');
+  end if;
+
+  if length(v_name) < 3 then
+    return jsonb_build_object('ok', false, 'error', 'Enter a valid institute/library name (min 3 chars).');
+  end if;
+
+  if v_cat not in ('university','college','coaching','library','organisation') then
+    return jsonb_build_object('ok', false, 'error', 'Invalid category.');
+  end if;
+
+  if v_country is null then
+    return jsonb_build_object('ok', false, 'error', 'HimNivas currently supports locations in India only.');
+  end if;
+
+  if trim(coalesce(p_state, '')) <> '' and v_state = '' then
+    return jsonb_build_object('ok', false, 'error', 'Invalid Indian State or Union Territory.');
+  end if;
+
+  if not public.is_inside_india(p_lat, p_lng) then
+    return jsonb_build_object('ok', false, 'error', 'Location must be inside India.');
+  end if;
+
+  insert into public.hp_community_pois (id, name, cat, place, lat, lng, submitted_by_phone, country, state)
+  values (v_id, v_name, v_cat, v_place, round(p_lat::numeric, 5)::double precision, round(p_lng::numeric, 5)::double precision, v_clean, v_country, v_state);
+
+  return jsonb_build_object(
+    'ok', true,
+    'poi', jsonb_build_object(
+      'id', v_id,
+      'name', v_name,
+      'cat', v_cat,
+      'place', v_place,
+      'country', v_country,
+      'state', v_state,
+      'lat', round(p_lat::numeric, 5)::double precision,
+      'lng', round(p_lng::numeric, 5)::double precision
+    )
+  );
+end;
+$$;
+grant execute on function public.add_hp_community_poi(text, text, text, double precision, double precision, text, text, text, text) to anon, authenticated;
+
+-- 2. Community POI (admin)
+drop function if exists public.admin_add_poi(text, text, text, text, text, double precision, double precision);
+
+create or replace function public.admin_add_poi(
+  p_phone text,
+  p_session_token text,
+  p_name text,
+  p_cat text,
+  p_place text,
+  p_lat double precision,
+  p_lng double precision,
+  p_state text default '',
+  p_country text default 'India'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_cat text := lower(trim(coalesce(p_cat, '')));
+  v_name text := trim(coalesce(p_name, ''));
+  v_place text := trim(coalesce(p_place, ''));
+  v_country text := public.normalize_india_country(p_country);
+  v_state text := case
+    when trim(coalesce(p_state, '')) <> '' then coalesce(public.normalize_india_state(p_state), '')
+    when p_lat between 30.25 and 33.45 and p_lng between 75.45 and 79.15 then 'Himachal Pradesh'
+    else ''
+  end;
+  v_id text := 'in-admin-' || floor(extract(epoch from now()) * 1000)::bigint::text;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized.');
+  end if;
+
+  if length(v_name) < 3 then
+    return jsonb_build_object('ok', false, 'error', 'Enter a valid name (min 3 characters).');
+  end if;
+
+  if v_cat not in ('university', 'college', 'coaching', 'library', 'organisation') then
+    return jsonb_build_object('ok', false, 'error', 'Invalid category.');
+  end if;
+
+  if v_country is null then
+    return jsonb_build_object('ok', false, 'error', 'Country must be India.');
+  end if;
+
+  if trim(coalesce(p_state, '')) <> '' and v_state = '' then
+    return jsonb_build_object('ok', false, 'error', 'Invalid Indian State or Union Territory.');
+  end if;
+
+  if not public.is_inside_india(p_lat, p_lng) then
+    return jsonb_build_object('ok', false, 'error', 'Coordinates must be inside India.');
+  end if;
+
+  insert into public.hp_community_pois (id, name, cat, place, lat, lng, submitted_by_phone, country, state)
+  values (v_id, v_name, v_cat, v_place, round(p_lat::numeric, 5)::double precision, round(p_lng::numeric, 5)::double precision, v_clean, v_country, v_state);
+
+  return jsonb_build_object('ok', true, 'id', v_id, 'state', v_state, 'country', v_country);
+end;
+$$;
+
+grant execute on function public.admin_add_poi(text, text, text, text, text, double precision, double precision, text, text) to anon, authenticated;
+
+-- 3. Create listing with contact (Pan-India + monetization preserved untouched)
+drop function if exists public.create_listing_with_contact(
+  text, text, text, text, double precision, double precision, text, text,
+  integer, integer, integer, text, text, jsonb, text, text, text[],
+  boolean, boolean, boolean, text, text, text, text, text, text, text, text,
+  text, text, text, text, text, text, text, text, text, integer, date, text, text,
+  jsonb, jsonb, text, text, text, boolean
+);
+
+create or replace function public.create_listing_with_contact(
+  p_id text,
+  p_title text,
+  p_area text,
+  p_nearest_landmark_id text,
+  p_lat double precision,
+  p_lng double precision,
+  p_gender text,
+  p_room_type text,
+  p_rent integer,
+  p_deposit integer,
+  p_vacant_beds integer,
+  p_electricity text,
+  p_gate_rule text,
+  p_amenities jsonb,
+  p_owner_name text,
+  p_owner_phone text,
+  p_photos text[],
+  p_is_off_maps boolean,
+  p_is_featured boolean,
+  p_verified_vacant_today boolean,
+  p_last_verified_text text,
+  p_note text,
+  p_created_by_phone text default '',
+  p_session_token text default '',
+  p_plan_type text default 'initial_99',
+  p_coupon_code text default '',
+  p_payment_method text default 'upi',
+  p_payment_ref text default '',
+  p_property_category text default 'pg',
+  p_description text default '',
+  p_district text default '',
+  p_city text default '',
+  p_locality text default '',
+  p_full_address text default '',
+  p_nearby_landmark text default '',
+  p_nearby_college text default '',
+  p_price_unit text default 'month',
+  p_total_units integer default 1,
+  p_available_from date default null,
+  p_availability_status text default 'available',
+  p_min_stay text default '1 Month',
+  p_category_details jsonb default '{}'::jsonb,
+  p_photo_meta jsonb default '[]'::jsonb,
+  p_whatsapp_number text default '',
+  p_owner_email text default '',
+  p_owner_type text default 'Individual',
+  p_authorization_confirmed boolean default true,
+  p_state text default 'Himachal Pradesh',
+  p_country text default 'India'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_owner_clean text := regexp_replace(coalesce(p_owner_phone, ''), '\D', '', 'g');
+  v_creator_clean text := coalesce(nullif(regexp_replace(coalesce(p_created_by_phone, ''), '\D', '', 'g'), ''), v_owner_clean);
+  v_wa_clean text := regexp_replace(coalesce(nullif(trim(p_whatsapp_number), ''), v_owner_clean), '\D', '', 'g');
+  v_cfg public.platform_settings%rowtype;
+  v_auto_approve boolean := true;
+  v_fee_enabled boolean := true;
+  v_is_admin boolean := false;
+  v_coupon_code text := upper(trim(coalesce(p_coupon_code, '')));
+  v_coupon public.coupons%rowtype;
+  v_plan text := 'initial_99';
+  v_method text := lower(coalesce(nullif(trim(p_payment_method), ''), 'upi'));
+  v_ref text := trim(coalesce(p_payment_ref, ''));
+  v_amount integer := 0;
+  v_pay_status text := 'paid';
+  v_list_status text := 'approved';
+  v_list_expires_at timestamptz := null;
+  v_pay_valid_until timestamptz := null;
+  v_pay_id text := 'pay-' || replace(gen_random_uuid()::text, '-', '');
+  v_owner_id uuid;
+  v_cat text := case when p_property_category in ('individual_room','pg','hostel','flat','independent_house','homestay') then p_property_category else 'pg' end;
+  v_price_unit text := case when p_price_unit = 'night' then 'night' else 'month' end;
+  v_avail_status text := case when p_availability_status in ('available','limited','full','coming_soon') then p_availability_status else 'available' end;
+  v_owner_type text := case when p_owner_type in ('Individual','Property Manager','Dealer') then p_owner_type else 'Individual' end;
+  v_prop_code text;
+  v_existing public.listings%rowtype;
+  v_total_units integer := greatest(coalesce(p_total_units, 1), coalesce(p_vacant_beds, 0), 1);
+  v_country text := public.normalize_india_country(p_country);
+  v_state text := public.normalize_india_state(p_state);
+  v_district text := trim(coalesce(p_district, ''));
+  v_city text := trim(coalesce(p_city, ''));
+  v_locality text := trim(coalesce(p_locality, ''));
+  v_area text;
+begin
+  if not public.validate_indian_mobile(v_owner_clean) then
+    raise exception 'Invalid owner WhatsApp/mobile number. Must be a real 10-digit Indian mobile number.';
+  end if;
+
+  if not public.verify_user_session(v_creator_clean, p_session_token) then
+    raise exception 'Verified mobile login session required to publish a property.';
+  end if;
+
+  v_is_admin := public.verify_admin_session(v_creator_clean, p_session_token);
+  if not v_is_admin and v_owner_clean <> v_creator_clean then
+    raise exception 'Owner mobile number must match your verified signed-in mobile number.';
+  end if;
+
+  if v_country is null then
+    raise exception 'HimNivas currently accepts properties in India only.';
+  end if;
+
+  if v_state is null then
+    raise exception 'Please select a valid Indian State or Union Territory.';
+  end if;
+
+  if not public.is_inside_india(p_lat, p_lng) then
+    raise exception 'Please pin your property location inside India.';
+  end if;
+
+  if not coalesce(p_authorization_confirmed, true) then
+    raise exception 'Owner authorization confirmation is required before publishing.';
+  end if;
+
+  v_area := coalesce(
+    nullif(trim(p_area), ''),
+    nullif(trim(concat_ws(', ', nullif(v_locality, ''), nullif(v_city, ''), nullif(v_district, ''), v_state)), ''),
+    v_state
+  );
+
+  select * into v_existing from public.listings where id = p_id;
+  if found and not public.is_listing_owner(v_existing.created_by_phone, v_existing.owner_phone, v_creator_clean) then
+    raise exception 'Listing ID already belongs to another owner.';
+  end if;
+  if found and v_existing.status <> 'draft' then
+    raise exception 'This listing has already been submitted. Use Edit Listing to update details.';
+  end if;
+
+  v_prop_code := coalesce(nullif(v_existing.property_code, ''), public.generate_property_code(v_cat));
+
+  select * into v_cfg from public.platform_settings where id = 'default';
+  v_auto_approve := coalesce(v_cfg.auto_approve_listings, true);
+  v_fee_enabled := coalesce(v_cfg.listing_fee_enabled, true);
+
+  if not v_fee_enabled or v_is_admin then
+    v_plan := 'free';
+    v_amount := 0;
+    v_method := case when v_is_admin then 'founder_free' else 'free' end;
+    v_pay_status := 'paid';
+    v_list_status := case when v_is_admin or v_auto_approve then 'approved' else 'pending' end;
+  elsif v_coupon_code <> '' then
+    select * into v_coupon from public.coupons where code = v_coupon_code for update;
+    if not found or not v_coupon.is_active then
+      raise exception 'Invalid or inactive coupon code.';
+    end if;
+    if v_coupon.used_count >= v_coupon.max_uses then
+      raise exception 'Coupon % has reached its limit of % users.', v_coupon_code, v_coupon.max_uses;
+    end if;
+    if exists (select 1 from public.coupon_redemptions where coupon_code = v_coupon_code and owner_phone = v_creator_clean) then
+      raise exception 'You have already used coupon % on your mobile number.', v_coupon_code;
+    end if;
+
+    update public.coupons set used_count = used_count + 1 where code = v_coupon_code;
+    insert into public.coupon_redemptions (coupon_code, owner_phone, listing_id)
+    values (v_coupon_code, v_creator_clean, p_id);
+
+    v_plan := 'coupon_free_2m';
+    v_amount := 0;
+    v_method := 'coupon';
+    v_ref := v_coupon_code;
+    v_pay_status := 'free_coupon';
+    v_list_expires_at := now() + make_interval(months => v_coupon.free_months);
+    v_pay_valid_until := v_list_expires_at;
+    v_list_status := case when v_auto_approve then 'approved' else 'pending' end;
+  else
+    if length(v_ref) < 6 then
+      raise exception 'Please enter a valid UPI UTR / Payment Reference ID (min 6 characters).';
+    end if;
+
+    v_method := case when v_method = 'razorpay' then 'razorpay' else 'upi' end;
+    if exists (
+      select 1 from public.listing_payments
+      where payment_ref = v_ref
+        and payment_method in ('upi', 'razorpay')
+        and payment_status in ('paid', 'pending_verification')
+    ) then
+      raise exception 'This payment reference / UTR has already been submitted for another listing.';
+    end if;
+
+    v_plan := 'initial_99';
+    v_amount := coalesce(v_cfg.one_time_price_inr, 99);
+    v_pay_valid_until := now() + interval '30 days';
+    v_list_expires_at := null;
+    v_pay_status := 'pending_verification';
+    v_list_status := 'pending';
+  end if;
+
+  v_owner_id := public.upsert_owner_profile(
+    v_creator_clean,
+    trim(p_owner_name),
+    v_owner_clean,
+    v_wa_clean,
+    trim(coalesce(p_owner_email, '')),
+    v_owner_type
+  );
+
+  insert into public.listings (
+    id, title, area, nearest_landmark_id, lat, lng, gender, room_type,
+    rent, deposit, vacant_beds, electricity, gate_rule, amenities,
+    owner_name, owner_phone, created_by_phone,
+    photos, is_off_maps, is_featured, verified_vacant_today, last_verified_text, note,
+    status, is_verified, listing_plan, plan_expires_at, payment_status, coupon_used,
+    owner_id, property_code, property_category, description, country, state, district, city, locality,
+    nearby_landmark, nearby_college, price_unit, total_units, available_from,
+    availability_status, min_stay, category_details, photo_meta,
+    owner_type, whatsapp_number, authorization_confirmed, rejection_reason, updated_at
+  ) values (
+    p_id, trim(p_title), v_area, coalesce(p_nearest_landmark_id, 'custom'), p_lat, p_lng, p_gender, p_room_type,
+    p_rent, p_deposit, p_vacant_beds, trim(p_electricity), trim(p_gate_rule), coalesce(p_amenities, '{}'::jsonb),
+    trim(p_owner_name), v_owner_clean, v_creator_clean,
+    coalesce(p_photos, '{}'::text[]), coalesce(p_is_off_maps, true), false,
+    (p_vacant_beds > 0), coalesce(p_last_verified_text, 'Verified Live'), coalesce(nullif(trim(p_note), ''), trim(coalesce(p_description, ''))),
+    v_list_status, false, v_plan, v_list_expires_at, v_pay_status, v_coupon_code,
+    v_owner_id, v_prop_code, v_cat, trim(coalesce(p_description, '')), v_country, v_state, v_district, v_city, v_locality,
+    trim(coalesce(p_nearby_landmark, '')), trim(coalesce(p_nearby_college, '')), v_price_unit, v_total_units, p_available_from,
+    v_avail_status, coalesce(nullif(trim(p_min_stay), ''), '1 Month'), coalesce(p_category_details, '{}'::jsonb), coalesce(p_photo_meta, '[]'::jsonb),
+    v_owner_type, v_wa_clean, coalesce(p_authorization_confirmed, true), '', now()
+  )
+  on conflict (id) do update
+    set title = excluded.title,
+        area = excluded.area,
+        nearest_landmark_id = excluded.nearest_landmark_id,
+        lat = excluded.lat,
+        lng = excluded.lng,
+        gender = excluded.gender,
+        room_type = excluded.room_type,
+        rent = excluded.rent,
+        deposit = excluded.deposit,
+        vacant_beds = excluded.vacant_beds,
+        electricity = excluded.electricity,
+        gate_rule = excluded.gate_rule,
+        amenities = excluded.amenities,
+        owner_name = excluded.owner_name,
+        owner_phone = excluded.owner_phone,
+        photos = excluded.photos,
+        is_off_maps = excluded.is_off_maps,
+        verified_vacant_today = excluded.verified_vacant_today,
+        last_verified_text = excluded.last_verified_text,
+        note = excluded.note,
+        status = excluded.status,
+        listing_plan = excluded.listing_plan,
+        plan_expires_at = excluded.plan_expires_at,
+        payment_status = excluded.payment_status,
+        coupon_used = excluded.coupon_used,
+        owner_id = excluded.owner_id,
+        property_code = excluded.property_code,
+        property_category = excluded.property_category,
+        description = excluded.description,
+        country = excluded.country,
+        state = excluded.state,
+        district = excluded.district,
+        city = excluded.city,
+        locality = excluded.locality,
+        nearby_landmark = excluded.nearby_landmark,
+        nearby_college = excluded.nearby_college,
+        price_unit = excluded.price_unit,
+        total_units = excluded.total_units,
+        available_from = excluded.available_from,
+        availability_status = excluded.availability_status,
+        min_stay = excluded.min_stay,
+        category_details = excluded.category_details,
+        photo_meta = excluded.photo_meta,
+        owner_type = excluded.owner_type,
+        whatsapp_number = excluded.whatsapp_number,
+        authorization_confirmed = excluded.authorization_confirmed,
+        rejection_reason = '',
+        updated_at = now();
+
+  insert into public.listing_contacts (
+    listing_id, owner_name, owner_phone, owner_id, full_address, owner_email, whatsapp_number, owner_type
+  )
+  values (
+    p_id, trim(p_owner_name), v_owner_clean, v_owner_id,
+    trim(coalesce(p_full_address, '')), trim(coalesce(p_owner_email, '')), v_wa_clean, v_owner_type
+  )
+  on conflict (listing_id) do update
+    set owner_name = excluded.owner_name,
+        owner_phone = excluded.owner_phone,
+        owner_id = excluded.owner_id,
+        full_address = excluded.full_address,
+        owner_email = excluded.owner_email,
+        whatsapp_number = excluded.whatsapp_number,
+        owner_type = excluded.owner_type;
+
+  perform public.sync_primary_property_unit(
+    p_id, v_cat, p_room_type, v_total_units, p_vacant_beds,
+    p_rent, v_price_unit, p_deposit, v_avail_status, p_available_from,
+    p_min_stay, (v_list_status = 'approved')
+  );
+
+  insert into public.listing_payments (
+    id, listing_id, property_code, listing_title, owner_phone, plan_type, amount_inr, coupon_code, payment_method, payment_ref, payment_status, valid_until
+  ) values (
+    v_pay_id, p_id, v_prop_code, trim(p_title), v_creator_clean, v_plan, v_amount, v_coupon_code, v_method, v_ref, v_pay_status, v_pay_valid_until
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', p_id,
+    'propertyCode', v_prop_code,
+    'ownerId', v_owner_id,
+    'country', v_country,
+    'state', v_state,
+    'status', v_list_status,
+    'plan', v_plan,
+    'amountInr', v_amount,
+    'paymentStatus', v_pay_status,
+    'validUntil', v_list_expires_at
+  );
+end;
+$$;
+grant execute on function public.create_listing_with_contact(
+  text, text, text, text, double precision, double precision, text, text,
+  integer, integer, integer, text, text, jsonb, text, text, text[],
+  boolean, boolean, boolean, text, text, text, text, text, text, text, text,
+  text, text, text, text, text, text, text, text, text, integer, date, text, text,
+  jsonb, jsonb, text, text, text, boolean, text, text
+) to anon, authenticated;
+
+-- 4. Owner update full listing (Pan-India)
+drop function if exists public.owner_update_full_listing(
+  text, text, text, text, text, text, text, text, text, text, text, text, text,
+  double precision, double precision, text, text, integer, text, integer, integer, integer,
+  date, text, text, text, text, jsonb, jsonb, text[], jsonb, boolean,
+  text, text, text, text, text, boolean
+);
+
+create or replace function public.owner_update_full_listing(
+  p_id text,
+  p_phone text,
+  p_session_token text,
+  p_property_category text,
+  p_title text,
+  p_description text,
+  p_district text,
+  p_city text,
+  p_locality text,
+  p_area text,
+  p_full_address text,
+  p_nearby_landmark text,
+  p_nearby_college text,
+  p_lat double precision,
+  p_lng double precision,
+  p_gender text,
+  p_room_type text,
+  p_rent integer,
+  p_price_unit text,
+  p_deposit integer,
+  p_total_units integer,
+  p_vacant_beds integer,
+  p_available_from date,
+  p_availability_status text,
+  p_min_stay text,
+  p_electricity text,
+  p_gate_rule text,
+  p_amenities jsonb,
+  p_category_details jsonb,
+  p_photos text[],
+  p_photo_meta jsonb,
+  p_is_off_maps boolean,
+  p_owner_name text,
+  p_owner_phone text,
+  p_whatsapp_number text,
+  p_owner_email text,
+  p_owner_type text,
+  p_authorization_confirmed boolean default true,
+  p_state text default 'Himachal Pradesh',
+  p_country text default 'India'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_owner_clean text := regexp_replace(coalesce(p_owner_phone, ''), '\D', '', 'g');
+  v_wa_clean text := regexp_replace(coalesce(nullif(trim(p_whatsapp_number), ''), v_owner_clean), '\D', '', 'g');
+  v_cat text := case when p_property_category in ('individual_room','pg','hostel','flat','independent_house','homestay') then p_property_category else 'pg' end;
+  v_price_unit text := case when p_price_unit = 'night' then 'night' else 'month' end;
+  v_avail_status text := case when p_availability_status in ('available','limited','full','coming_soon') then p_availability_status else 'available' end;
+  v_owner_type text := case when p_owner_type in ('Individual','Property Manager','Dealer') then p_owner_type else 'Individual' end;
+  v_existing public.listings%rowtype;
+  v_owner_id uuid;
+  v_total_units integer := greatest(coalesce(p_total_units, 1), coalesce(p_vacant_beds, 0), 1);
+  v_next_status text;
+  v_is_admin boolean := false;
+  v_country text := public.normalize_india_country(p_country);
+  v_state text := public.normalize_india_state(p_state);
+  v_district text := trim(coalesce(p_district, ''));
+  v_city text := trim(coalesce(p_city, ''));
+  v_locality text := trim(coalesce(p_locality, ''));
+  v_area text;
+begin
+  if not public.verify_user_session(v_clean, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Verified owner login session required.');
+  end if;
+  if not public.validate_indian_mobile(v_owner_clean) then
+    return jsonb_build_object('ok', false, 'error', 'Invalid 10-digit Indian mobile number.');
+  end if;
+  v_is_admin := public.verify_admin_session(v_clean, p_session_token);
+  if not v_is_admin and v_owner_clean <> v_clean then
+    return jsonb_build_object('ok', false, 'error', 'Owner mobile number must match your verified signed-in mobile number.');
+  end if;
+  if v_country is null then
+    return jsonb_build_object('ok', false, 'error', 'HimNivas currently supports properties inside India only.');
+  end if;
+  if v_state is null then
+    return jsonb_build_object('ok', false, 'error', 'Please select a valid Indian State or Union Territory.');
+  end if;
+  if not public.is_inside_india(p_lat, p_lng) then
+    return jsonb_build_object('ok', false, 'error', 'Location must be inside India.');
+  end if;
+
+  v_area := coalesce(
+    nullif(trim(p_area), ''),
+    nullif(trim(concat_ws(', ', nullif(v_locality, ''), nullif(v_city, ''), nullif(v_district, ''), v_state)), ''),
+    v_state
+  );
+
+  select * into v_existing
+  from public.listings
+  where id = p_id and public.is_listing_owner(created_by_phone, owner_phone, v_clean)
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Property not found or not owned by you.');
+  end if;
+
+  v_next_status := case when v_existing.status = 'rejected' then 'pending' else v_existing.status end;
+
+  v_owner_id := public.upsert_owner_profile(
+    v_clean, trim(p_owner_name), v_owner_clean, v_wa_clean, trim(coalesce(p_owner_email, '')), v_owner_type
+  );
+
+  update public.listings
+  set
+    owner_id = v_owner_id,
+    property_code = coalesce(nullif(property_code, ''), public.generate_property_code(v_cat)),
+    property_category = v_cat,
+    title = trim(p_title),
+    description = trim(coalesce(p_description, '')),
+    note = trim(coalesce(p_description, '')),
+    country = v_country,
+    state = v_state,
+    district = v_district,
+    city = v_city,
+    locality = v_locality,
+    area = v_area,
+    nearby_landmark = trim(coalesce(p_nearby_landmark, '')),
+    nearby_college = trim(coalesce(p_nearby_college, '')),
+    lat = p_lat,
+    lng = p_lng,
+    gender = p_gender,
+    room_type = p_room_type,
+    rent = p_rent,
+    price_unit = v_price_unit,
+    deposit = greatest(0, coalesce(p_deposit, 0)),
+    total_units = v_total_units,
+    vacant_beds = greatest(0, coalesce(p_vacant_beds, 0)),
+    available_from = p_available_from,
+    availability_status = v_avail_status,
+    min_stay = coalesce(nullif(trim(p_min_stay), ''), '1 Month'),
+    electricity = trim(p_electricity),
+    gate_rule = trim(p_gate_rule),
+    amenities = coalesce(p_amenities, '{}'::jsonb),
+    category_details = coalesce(p_category_details, '{}'::jsonb),
+    photos = coalesce(p_photos, '{}'::text[]),
+    photo_meta = coalesce(p_photo_meta, '[]'::jsonb),
+    is_off_maps = coalesce(p_is_off_maps, true),
+    owner_name = trim(p_owner_name),
+    owner_phone = v_owner_clean,
+    whatsapp_number = v_wa_clean,
+    owner_type = v_owner_type,
+    authorization_confirmed = coalesce(p_authorization_confirmed, true),
+    verified_vacant_today = (coalesce(p_vacant_beds, 0) > 0),
+    last_verified_text = case
+      when coalesce(p_vacant_beds, 0) > 0 then 'Verified Vacant · Updated Today'
+      else 'Waitlist / Full · Updated Today'
+    end,
+    status = v_next_status,
+    rejection_reason = case when v_existing.status = 'rejected' then '' else rejection_reason end,
+    updated_at = now()
+  where id = p_id;
+
+  insert into public.listing_contacts (
+    listing_id, owner_name, owner_phone, owner_id, full_address, owner_email, whatsapp_number, owner_type
+  )
+  values (
+    p_id, trim(p_owner_name), v_owner_clean, v_owner_id,
+    trim(coalesce(p_full_address, '')), trim(coalesce(p_owner_email, '')), v_wa_clean, v_owner_type
+  )
+  on conflict (listing_id) do update
+    set owner_name = excluded.owner_name,
+        owner_phone = excluded.owner_phone,
+        owner_id = excluded.owner_id,
+        full_address = excluded.full_address,
+        owner_email = excluded.owner_email,
+        whatsapp_number = excluded.whatsapp_number,
+        owner_type = excluded.owner_type;
+
+  perform public.sync_primary_property_unit(
+    p_id, v_cat, p_room_type, v_total_units, greatest(0, coalesce(p_vacant_beds, 0)),
+    p_rent, v_price_unit, greatest(0, coalesce(p_deposit, 0)),
+    v_avail_status, p_available_from, p_min_stay, (v_next_status = 'approved')
+  );
+
+  return jsonb_build_object('ok', true, 'id', p_id, 'status', v_next_status, 'state', v_state, 'country', v_country);
+end;
+$$;
+
+grant execute on function public.owner_update_full_listing(
+  text, text, text, text, text, text, text, text, text, text, text, text, text,
+  double precision, double precision, text, text, integer, text, integer, integer, integer,
+  date, text, text, text, text, jsonb, jsonb, text[], jsonb, boolean,
+  text, text, text, text, text, boolean, text, text
+) to anon, authenticated;
+
+-- 5. Save listing draft (Pan-India)
+drop function if exists public.save_listing_draft(
+  text, text, text, text, text, text, text, text, text, text, text, text, text,
+  double precision, double precision, text, text, integer, text, integer, integer, integer,
+  date, text, text, text, text, jsonb, jsonb, text[], jsonb, boolean,
+  text, text, text, text, text
+);
+
+create or replace function public.save_listing_draft(
+  p_id text,
+  p_phone text,
+  p_session_token text,
+  p_property_category text default 'pg',
+  p_title text default '',
+  p_description text default '',
+  p_district text default '',
+  p_city text default '',
+  p_locality text default '',
+  p_area text default '',
+  p_full_address text default '',
+  p_nearby_landmark text default '',
+  p_nearby_college text default '',
+  p_lat double precision default 22.5937,
+  p_lng double precision default 78.9629,
+  p_gender text default 'Co-ed / Any',
+  p_room_type text default 'Shared PG',
+  p_rent integer default 0,
+  p_price_unit text default 'month',
+  p_deposit integer default 0,
+  p_total_units integer default 1,
+  p_vacant_beds integer default 1,
+  p_available_from date default null,
+  p_availability_status text default 'available',
+  p_min_stay text default '1 Month',
+  p_electricity text default 'Sub-meter ₹7/unit',
+  p_gate_rule text default '9:30 PM Gate · Room heater allowed',
+  p_amenities jsonb default '{}'::jsonb,
+  p_category_details jsonb default '{}'::jsonb,
+  p_photos text[] default '{}'::text[],
+  p_photo_meta jsonb default '[]'::jsonb,
+  p_is_off_maps boolean default true,
+  p_owner_name text default '',
+  p_owner_phone text default '',
+  p_whatsapp_number text default '',
+  p_owner_email text default '',
+  p_owner_type text default 'Individual',
+  p_state text default '',
+  p_country text default 'India'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_owner_clean text := coalesce(nullif(regexp_replace(coalesce(p_owner_phone, ''), '\D', '', 'g'), ''), v_clean);
+  v_wa_clean text := regexp_replace(coalesce(nullif(trim(p_whatsapp_number), ''), v_owner_clean), '\D', '', 'g');
+  v_cat text := case when p_property_category in ('individual_room','pg','hostel','flat','independent_house','homestay') then p_property_category else 'pg' end;
+  v_price_unit text := case when p_price_unit = 'night' then 'night' else 'month' end;
+  v_avail_status text := case when p_availability_status in ('available','limited','full','coming_soon') then p_availability_status else 'available' end;
+  v_owner_type text := case when p_owner_type in ('Individual','Property Manager','Dealer') then p_owner_type else 'Individual' end;
+  v_lat double precision := case when public.is_inside_india(p_lat, p_lng) then p_lat else 22.5937 end;
+  v_lng double precision := case when public.is_inside_india(p_lat, p_lng) then p_lng else 78.9629 end;
+  v_country text := coalesce(public.normalize_india_country(p_country), 'India');
+  v_state text := coalesce(public.normalize_india_state(p_state), '');
+  v_existing public.listings%rowtype;
+  v_owner_id uuid;
+  v_prop_code text;
+  v_title text := coalesce(nullif(trim(p_title), ''), 'Untitled Property Draft');
+  v_area text := coalesce(
+    nullif(trim(p_area), ''),
+    nullif(trim(concat_ws(', ', nullif(trim(p_locality), ''), nullif(trim(p_city), ''), nullif(trim(p_district), ''), nullif(v_state, ''))), ''),
+    nullif(v_state, ''),
+    'India'
+  );
+begin
+  if not public.verify_user_session(v_clean, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Verified mobile login session required to save draft.');
+  end if;
+
+  if not public.verify_admin_session(v_clean, p_session_token) then
+    v_owner_clean := v_clean;
+  end if;
+
+  select * into v_existing from public.listings where id = p_id;
+  if found then
+    if not public.is_listing_owner(v_existing.created_by_phone, v_existing.owner_phone, v_clean) then
+      return jsonb_build_object('ok', false, 'error', 'You do not have permission to edit this draft.');
+    end if;
+    if v_existing.status <> 'draft' then
+      return jsonb_build_object('ok', false, 'error', 'Submitted listings cannot be reverted to draft. Use Edit Listing instead.');
+    end if;
+  end if;
+
+  v_prop_code := coalesce(nullif(v_existing.property_code, ''), public.generate_property_code(v_cat));
+  v_owner_id := public.upsert_owner_profile(
+    v_clean,
+    coalesce(nullif(trim(p_owner_name), ''), 'Property Owner'),
+    v_owner_clean,
+    v_wa_clean,
+    trim(coalesce(p_owner_email, '')),
+    v_owner_type
+  );
+
+  insert into public.listings (
+    id, title, area, nearest_landmark_id, lat, lng, gender, room_type,
+    rent, deposit, vacant_beds, electricity, gate_rule, amenities,
+    owner_name, owner_phone, created_by_phone,
+    photos, is_off_maps, is_featured, verified_vacant_today, last_verified_text, note,
+    status, is_verified, listing_plan, payment_status,
+    owner_id, property_code, property_category, description, country, state, district, city, locality,
+    nearby_landmark, nearby_college, price_unit, total_units, available_from,
+    availability_status, min_stay, category_details, photo_meta,
+    owner_type, whatsapp_number, authorization_confirmed, updated_at
+  ) values (
+    p_id, v_title, v_area, 'custom', v_lat, v_lng, coalesce(nullif(trim(p_gender), ''), 'Co-ed / Any'), coalesce(nullif(trim(p_room_type), ''), 'Shared PG'),
+    greatest(0, coalesce(p_rent, 0)), greatest(0, coalesce(p_deposit, 0)), greatest(0, coalesce(p_vacant_beds, 0)),
+    coalesce(nullif(trim(p_electricity), ''), 'Sub-meter ₹7/unit'),
+    coalesce(nullif(trim(p_gate_rule), ''), 'Standard house rules'),
+    coalesce(p_amenities, '{}'::jsonb),
+    coalesce(nullif(trim(p_owner_name), ''), 'Property Owner'), v_owner_clean, v_clean,
+    coalesce(p_photos, '{}'::text[]), coalesce(p_is_off_maps, true), false,
+    false, 'Draft', trim(coalesce(p_description, '')),
+    'draft', false, 'free', 'paid',
+    v_owner_id, v_prop_code, v_cat, trim(coalesce(p_description, '')), v_country, v_state, trim(coalesce(p_district, '')), trim(coalesce(p_city, '')), trim(coalesce(p_locality, '')),
+    trim(coalesce(p_nearby_landmark, '')), trim(coalesce(p_nearby_college, '')), v_price_unit, greatest(1, coalesce(p_total_units, 1)), p_available_from,
+    v_avail_status, coalesce(nullif(trim(p_min_stay), ''), '1 Month'), coalesce(p_category_details, '{}'::jsonb), coalesce(p_photo_meta, '[]'::jsonb),
+    v_owner_type, v_wa_clean, false, now()
+  )
+  on conflict (id) do update
+    set title = excluded.title,
+        area = excluded.area,
+        lat = excluded.lat,
+        lng = excluded.lng,
+        gender = excluded.gender,
+        room_type = excluded.room_type,
+        rent = excluded.rent,
+        deposit = excluded.deposit,
+        vacant_beds = excluded.vacant_beds,
+        electricity = excluded.electricity,
+        gate_rule = excluded.gate_rule,
+        amenities = excluded.amenities,
+        owner_name = excluded.owner_name,
+        owner_phone = excluded.owner_phone,
+        photos = excluded.photos,
+        is_off_maps = excluded.is_off_maps,
+        note = excluded.note,
+        owner_id = excluded.owner_id,
+        property_code = excluded.property_code,
+        property_category = excluded.property_category,
+        description = excluded.description,
+        country = excluded.country,
+        state = excluded.state,
+        district = excluded.district,
+        city = excluded.city,
+        locality = excluded.locality,
+        nearby_landmark = excluded.nearby_landmark,
+        nearby_college = excluded.nearby_college,
+        price_unit = excluded.price_unit,
+        total_units = excluded.total_units,
+        available_from = excluded.available_from,
+        availability_status = excluded.availability_status,
+        min_stay = excluded.min_stay,
+        category_details = excluded.category_details,
+        photo_meta = excluded.photo_meta,
+        owner_type = excluded.owner_type,
+        whatsapp_number = excluded.whatsapp_number,
+        updated_at = now();
+
+  insert into public.listing_contacts (
+    listing_id, owner_name, owner_phone, owner_id, full_address, owner_email, whatsapp_number, owner_type
+  )
+  values (
+    p_id, coalesce(nullif(trim(p_owner_name), ''), 'Property Owner'), v_owner_clean, v_owner_id,
+    trim(coalesce(p_full_address, '')), trim(coalesce(p_owner_email, '')), v_wa_clean, v_owner_type
+  )
+  on conflict (listing_id) do update
+    set owner_name = excluded.owner_name,
+        owner_phone = excluded.owner_phone,
+        owner_id = excluded.owner_id,
+        full_address = excluded.full_address,
+        owner_email = excluded.owner_email,
+        whatsapp_number = excluded.whatsapp_number,
+        owner_type = excluded.owner_type;
+
+  perform public.sync_primary_property_unit(
+    p_id, v_cat, coalesce(nullif(trim(p_room_type), ''), 'Shared PG'),
+    greatest(1, coalesce(p_total_units, 1)), greatest(0, coalesce(p_vacant_beds, 0)),
+    greatest(0, coalesce(p_rent, 0)), v_price_unit, greatest(0, coalesce(p_deposit, 0)),
+    v_avail_status, p_available_from, p_min_stay, false
+  );
+
+  return jsonb_build_object('ok', true, 'id', p_id, 'propertyCode', v_prop_code, 'status', 'draft');
+end;
+$$;
+
+grant execute on function public.save_listing_draft(
+  text, text, text, text, text, text, text, text, text, text, text, text, text,
+  double precision, double precision, text, text, integer, text, integer, integer, integer,
+  date, text, text, text, text, jsonb, jsonb, text[], jsonb, boolean,
+  text, text, text, text, text, text, text
+) to anon, authenticated;
+
+-- ============================================================================
+-- Migration 3: Include country & state in Owner & Admin Dashboard RPC payloads
+-- Preserves all existing fields, queries, stats, and auth checks.
+-- ============================================================================
+
+create or replace function public.owner_get_my_dashboard(p_phone text, p_session_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_owner jsonb := null;
+  v_listings jsonb := '[]'::jsonb;
+  v_payments jsonb := '[]'::jsonb;
+  v_bookings jsonb := '[]'::jsonb;
+  v_enquiries jsonb := '[]'::jsonb;
+  v_notifications jsonb := '[]'::jsonb;
+  v_stats jsonb := '{}'::jsonb;
+  v_total_props integer := 0;
+  v_active_props integer := 0;
+  v_pending_props integer := 0;
+  v_total_views integer := 0;
+  v_unique_visitors integer := 0;
+  v_total_enquiries integer := 0;
+  v_whatsapp_clicks integer := 0;
+  v_call_clicks integer := 0;
+  v_total_bookings integer := 0;
+  v_new_requests integer := 0;
+  v_pending_bookings integer := 0;
+  v_accepted_bookings integer := 0;
+  v_confirmed_bookings integer := 0;
+  v_rejected_bookings integer := 0;
+  v_cancelled_bookings integer := 0;
+  v_unread_notif integer := 0;
+begin
+  if not public.verify_user_session(v_clean, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Verified mobile login required.');
+  end if;
+
+  perform public.expire_overdue_listings();
+
+  select jsonb_build_object(
+    'id', o.id,
+    'userPhone', o.user_phone,
+    'ownerName', o.owner_name,
+    'mobileNumber', o.mobile_number,
+    'whatsappNumber', o.whatsapp_number,
+    'email', o.email,
+    'ownerType', o.owner_type,
+    'isVerified', o.is_verified
+  )
+  into v_owner
+  from public.owners o
+  where o.user_phone = v_clean;
+
+  select
+    count(*),
+    count(*) filter (where l.status = 'approved' and (l.plan_expires_at is null or l.plan_expires_at > now())),
+    count(*) filter (where l.status = 'pending'),
+    coalesce(sum(l.views_count), 0),
+    coalesce(sum(l.contact_clicks), 0)
+  into v_total_props, v_active_props, v_pending_props, v_total_views, v_total_enquiries
+  from public.listings l
+  where public.is_listing_owner(l.created_by_phone, l.owner_phone, v_clean);
+
+  select count(distinct pv.visitor_id)
+  into v_unique_visitors
+  from public.property_views pv
+  join public.listings l on l.id = pv.listing_id
+  where public.is_listing_owner(l.created_by_phone, l.owner_phone, v_clean);
+
+  select
+    count(*) filter (where ce.channel = 'whatsapp'),
+    count(*) filter (where ce.channel = 'call')
+  into v_whatsapp_clicks, v_call_clicks
+  from public.contact_events ce
+  join public.listings l on l.id = ce.listing_id
+  where public.is_listing_owner(l.created_by_phone, l.owner_phone, v_clean);
+
+  select
+    count(*),
+    count(*) filter (where b.booking_status = 'Request Submitted'),
+    count(*) filter (where b.booking_status in ('Pending Owner Approval', 'Visit Scheduled')),
+    count(*) filter (where b.booking_status = 'Accepted'),
+    count(*) filter (where b.booking_status = 'Booking Confirmed'),
+    count(*) filter (where b.booking_status = 'Rejected'),
+    count(*) filter (where b.booking_status = 'Cancelled')
+  into
+    v_total_bookings,
+    v_new_requests,
+    v_pending_bookings,
+    v_accepted_bookings,
+    v_confirmed_bookings,
+    v_rejected_bookings,
+    v_cancelled_bookings
+  from public.bookings b
+  join public.listings l on l.id = b.listing_id
+  where public.is_listing_owner(l.created_by_phone, l.owner_phone, v_clean);
+
+  select count(*)
+  into v_unread_notif
+  from public.notifications n
+  where n.recipient_phone = v_clean and n.role_scope = 'owner' and n.is_read = false;
+
+  v_stats := jsonb_build_object(
+    'totalProperties', v_total_props,
+    'activeProperties', v_active_props,
+    'pendingApproval', v_pending_props,
+    'totalViews', v_total_views,
+    'uniqueVisitors', v_unique_visitors,
+    'totalEnquiries', v_total_enquiries,
+    'whatsappClicks', v_whatsapp_clicks,
+    'callClicks', v_call_clicks,
+    'totalBookings', v_total_bookings,
+    'newRequests', v_new_requests,
+    'pendingBookings', v_pending_bookings,
+    'acceptedBookings', v_accepted_bookings,
+    'confirmedBookings', v_confirmed_bookings,
+    'rejectedBookings', v_rejected_bookings,
+    'cancelledBookings', v_cancelled_bookings,
+    'unreadNotifications', v_unread_notif,
+    'conversionRate', case when v_total_views > 0 then round((v_confirmed_bookings::numeric / v_total_views::numeric) * 100, 1) else 0 end
+  );
+
+  select coalesce(jsonb_agg((
+    jsonb_build_object(
+      'id', l.id,
+      'propertyCode', coalesce(l.property_code, upper(l.id)),
+      'ownerId', l.owner_id,
+      'propertyCategory', l.property_category,
+      'title', l.title,
+      'description', l.description,
+      'country', l.country,
+      'state', l.state,
+      'district', l.district,
+      'city', l.city,
+      'locality', l.locality,
+      'area', l.area,
+      'fullAddress', coalesce(lc.full_address, ''),
+      'nearbyLandmark', l.nearby_landmark,
+      'nearbyCollege', l.nearby_college,
+      'lat', l.lat,
+      'lng', l.lng,
+      'gender', l.gender,
+      'roomType', l.room_type,
+      'rent', l.rent,
+      'priceUnit', l.price_unit,
+      'deposit', l.deposit,
+      'totalUnits', l.total_units,
+      'vacantBeds', l.vacant_beds,
+      'availableFrom', l.available_from,
+      'availabilityStatus', l.availability_status,
+      'minStay', l.min_stay
+    ) || jsonb_build_object(
+      'electricity', l.electricity,
+      'gateRule', l.gate_rule,
+      'amenities', l.amenities,
+      'categoryDetails', l.category_details,
+      'photos', to_jsonb(l.photos),
+      'photoMeta', l.photo_meta,
+      'isOffMaps', l.is_off_maps,
+      'isFeatured', l.is_featured,
+      'isVerified', l.is_verified,
+      'verifiedVacantToday', l.verified_vacant_today,
+      'lastVerifiedText', l.last_verified_text,
+      'ownerName', l.owner_name,
+      'ownerPhone', l.owner_phone,
+      'whatsappNumber', coalesce(nullif(l.whatsapp_number, ''), lc.whatsapp_number, l.owner_phone),
+      'ownerEmail', coalesce(lc.owner_email, ''),
+      'ownerType', coalesce(nullif(l.owner_type, ''), 'Individual'),
+      'createdByPhone', l.created_by_phone,
+      'contactClicks', l.contact_clicks,
+      'viewsCount', l.views_count,
+      'uniqueVisitors', (select count(distinct pv.visitor_id) from public.property_views pv where pv.listing_id = l.id),
+      'whatsappClicks', (select count(*) from public.contact_events ce where ce.listing_id = l.id and ce.channel = 'whatsapp'),
+      'callClicks', (select count(*) from public.contact_events ce where ce.listing_id = l.id and ce.channel = 'call'),
+      'bookingRequestsCount', (select count(*) from public.bookings b where b.listing_id = l.id),
+      'acceptedBookingsCount', (select count(*) from public.bookings b where b.listing_id = l.id and b.booking_status = 'Accepted'),
+      'confirmedBookingsCount', (select count(*) from public.bookings b where b.listing_id = l.id and b.booking_status = 'Booking Confirmed'),
+      'status', l.status,
+      'rejectionReason', l.rejection_reason,
+      'listingPlan', l.listing_plan,
+      'planExpiresAt', l.plan_expires_at,
+      'isExpired', (l.plan_expires_at is not null and l.plan_expires_at <= now()),
+      'hasPendingRenewal', exists (
+        select 1 from public.listing_payments lp
+        where lp.listing_id = l.id
+          and lp.plan_type = 'renewal_69'
+          and lp.payment_status = 'pending_verification'
+      ),
+      'paymentStatus', l.payment_status,
+      'couponUsed', l.coupon_used,
+      'createdAt', l.created_at,
+      'updatedAt', l.updated_at
+    )
+  ) order by l.updated_at desc, l.created_at desc), '[]'::jsonb)
+  into v_listings
+  from public.listings l
+  left join public.listing_contacts lc on lc.listing_id = l.id
+  where public.is_listing_owner(l.created_by_phone, l.owner_phone, v_clean);
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', b.id,
+    'bookingCode', b.booking_code,
+    'listingId', b.listing_id,
+    'propertyCode', coalesce(nullif(b.property_code, ''), l.property_code, upper(b.listing_id)),
+    'propertyTitle', l.title,
+    'propertyArea', l.area,
+    'propertyImage', coalesce(l.photos[1], ''),
+    'rent', l.rent,
+    'priceUnit', l.price_unit,
+    'userPhone', b.user_phone,
+    'guestName', b.guest_name,
+    'guestMobile', b.guest_mobile,
+    'guestEmail', b.guest_email,
+    'checkInDate', b.check_in_date,
+    'durationOfStay', b.duration_of_stay,
+    'roomsRequired', b.units_requested,
+    'guestsCount', b.guests_count,
+    'additionalRequirements', b.additional_requirements,
+    'quotedAmountInr', b.quoted_amount_inr,
+    'bookingStatus', b.booking_status,
+    'ownerNote', b.owner_note,
+    'visitScheduledAt', b.visit_scheduled_at,
+    'rejectionReason', b.rejection_reason,
+    'cancellationReason', b.cancellation_reason,
+    'cancelledBy', b.cancelled_by,
+    'createdAt', b.created_at,
+    'acceptedAt', b.accepted_at,
+    'confirmedAt', b.confirmed_at,
+    'updatedAt', b.updated_at,
+    'verification', case
+      when bvr.id is not null then jsonb_build_object(
+        'exists', true,
+        'isVerified', bvr.is_verified,
+        'verifiedAt', bvr.verified_at,
+        'verifiedByPhone', bvr.verified_by_phone,
+        'expiresAt', bvr.expires_at,
+        'isExpired', (not bvr.is_verified and bvr.expires_at <= now()),
+        'attempts', bvr.attempts,
+        'maxAttempts', bvr.max_attempts,
+        'isLocked', (not bvr.is_verified and bvr.attempts >= bvr.max_attempts)
+      )
+      else jsonb_build_object('exists', false)
+    end,
+    'timeline', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', bal.id,
+        'actorRole', bal.actor_role,
+        'action', bal.action,
+        'fromStatus', bal.from_status,
+        'toStatus', bal.to_status,
+        'note', bal.note,
+        'createdAt', bal.created_at
+      ) order by bal.created_at asc, bal.id asc)
+      from public.booking_activity_logs bal
+      where bal.booking_id = b.id
+    ), '[]'::jsonb)
+  ) order by b.created_at desc), '[]'::jsonb)
+  into v_bookings
+  from public.bookings b
+  join public.listings l on l.id = b.listing_id
+  left join public.booking_verification_records bvr on bvr.booking_id = b.id
+  where public.is_listing_owner(l.created_by_phone, l.owner_phone, v_clean);
+
+  select coalesce(jsonb_agg(enq_row), '[]'::jsonb)
+  into v_enquiries
+  from (
+    select jsonb_build_object(
+      'id', ce.id,
+      'listingId', ce.listing_id,
+      'propertyCode', coalesce(l.property_code, upper(l.id)),
+      'propertyTitle', l.title,
+      'area', l.area,
+      'channel', ce.channel,
+      'createdAt', ce.created_at
+    ) as enq_row
+    from public.contact_events ce
+    join public.listings l on l.id = ce.listing_id
+    where public.is_listing_owner(l.created_by_phone, l.owner_phone, v_clean)
+    order by ce.created_at desc
+    limit 100
+  ) sub;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', n.id,
+    'roleScope', n.role_scope,
+    'type', n.type,
+    'title', n.title,
+    'message', n.message,
+    'bookingId', n.booking_id,
+    'listingId', n.listing_id,
+    'isRead', n.is_read,
+    'createdAt', n.created_at
+  ) order by n.created_at desc), '[]'::jsonb)
+  into v_notifications
+  from (
+    select * from public.notifications
+    where recipient_phone = v_clean and role_scope = 'owner'
+    order by created_at desc
+    limit 40
+  ) n;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', lp.id,
+    'listingId', lp.listing_id,
+    'propertyCode', coalesce(nullif(lp.property_code, ''), upper(coalesce(lp.listing_id, ''))),
+    'listingTitle', coalesce(nullif(lp.listing_title, ''), lp.listing_id, 'Deleted Listing'),
+    'planType', lp.plan_type,
+    'amountInr', lp.amount_inr,
+    'couponCode', lp.coupon_code,
+    'paymentMethod', lp.payment_method,
+    'paymentRef', lp.payment_ref,
+    'razorpayOrderId', lp.razorpay_order_id,
+    'paymentStatus', lp.payment_status,
+    'failureReason', lp.failure_reason,
+    'validUntil', lp.valid_until,
+    'createdAt', lp.created_at
+  ) order by lp.created_at desc), '[]'::jsonb)
+  into v_payments
+  from (
+    select * from public.listing_payments
+    where owner_phone = v_clean
+    order by created_at desc
+    limit 50
+  ) lp;
+
+  return jsonb_build_object(
+    'ok', true,
+    'owner', v_owner,
+    'stats', v_stats,
+    'listings', v_listings,
+    'bookings', v_bookings,
+    'enquiries', v_enquiries,
+    'notifications', v_notifications,
+    'payments', v_payments
+  );
+end;
+$$;
+create or replace function public.admin_get_dashboard(p_phone text, p_session_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_cfg public.platform_settings%rowtype;
+  v_total_users integer := 0;
+  v_verified_users integer := 0;
+  v_pg_owners integer := 0;
+  v_students integer := 0;
+  v_total_listings integer := 0;
+  v_approved_listings integer := 0;
+  v_pending_listings integer := 0;
+  v_hidden_listings integer := 0;
+  v_rejected_listings integer := 0;
+  v_draft_listings integer := 0;
+  v_featured_listings integer := 0;
+  v_full_listings integer := 0;
+  v_total_clicks integer := 0;
+  v_total_views integer := 0;
+  v_whatsapp_clicks integer := 0;
+  v_call_clicks integer := 0;
+  v_pois_count integer := 0;
+  v_revenue_inr integer := 0;
+  v_pending_payments integer := 0;
+  v_paid_payments integer := 0;
+  v_failed_payments integer := 0;
+  v_active_subs integer := 0;
+  v_expired_subs integer := 0;
+  v_coupon_uses integer := 0;
+  v_coupon_max integer := 25;
+  v_total_bookings integer := 0;
+  v_confirmed_bookings integer := 0;
+  v_pending_bookings integer := 0;
+  v_accepted_bookings integer := 0;
+  v_open_issues integer := 0;
+  v_listing_reports_count integer := 0;
+  v_listings jsonb := '[]'::jsonb;
+  v_users jsonb := '[]'::jsonb;
+  v_pois jsonb := '[]'::jsonb;
+  v_leads jsonb := '[]'::jsonb;
+  v_payments jsonb := '[]'::jsonb;
+  v_coupons jsonb := '[]'::jsonb;
+  v_redemptions jsonb := '[]'::jsonb;
+  v_bookings jsonb := '[]'::jsonb;
+  v_verifications jsonb := '[]'::jsonb;
+  v_booking_issues jsonb := '[]'::jsonb;
+  v_listing_reports jsonb := '[]'::jsonb;
+begin
+  if not public.verify_admin_session(p_phone, p_session_token) then
+    return jsonb_build_object('ok', false, 'error', 'Unauthorized. Founder mobile verification required.');
+  end if;
+
+  perform public.expire_overdue_listings();
+
+  select * into v_cfg from public.platform_settings where id = 'default';
+
+  select count(*), count(*) filter (where phone_verified = true)
+  into v_total_users, v_verified_users
+  from public.users;
+
+  with owner_phones as (
+    select distinct nullif(trim(created_by_phone), '') as phone from public.listings
+    union
+    select distinct nullif(trim(owner_phone), '') as phone from public.listings
+  )
+  select count(*) filter (where phone is not null)
+  into v_pg_owners
+  from owner_phones;
+
+  with owner_phones as (
+    select distinct nullif(trim(created_by_phone), '') as phone from public.listings
+    union
+    select distinct nullif(trim(owner_phone), '') as phone from public.listings
+  )
+  select count(*)
+  into v_students
+  from public.users u
+  where u.is_admin = false
+    and not exists (select 1 from owner_phones o where o.phone = u.phone);
+
+  select
+    count(*),
+    count(*) filter (where status = 'approved'),
+    count(*) filter (where status = 'pending'),
+    count(*) filter (where status in ('hidden', 'inactive')),
+    count(*) filter (where status = 'rejected'),
+    count(*) filter (where status = 'draft'),
+    count(*) filter (where is_featured = true),
+    count(*) filter (where vacant_beds <= 0),
+    coalesce(sum(contact_clicks), 0),
+    coalesce(sum(views_count), 0),
+    count(*) filter (where status = 'approved' and (plan_expires_at is null or plan_expires_at > now())),
+    count(*) filter (where plan_expires_at is not null and plan_expires_at <= now())
+  into
+    v_total_listings,
+    v_approved_listings,
+    v_pending_listings,
+    v_hidden_listings,
+    v_rejected_listings,
+    v_draft_listings,
+    v_featured_listings,
+    v_full_listings,
+    v_total_clicks,
+    v_total_views,
+    v_active_subs,
+    v_expired_subs
+  from public.listings;
+
+  select
+    count(*) filter (where channel = 'whatsapp'),
+    count(*) filter (where channel = 'call')
+  into v_whatsapp_clicks, v_call_clicks
+  from public.contact_events;
+
+  select count(*) into v_pois_count from public.hp_community_pois;
+
+  select
+    coalesce(sum(amount_inr) filter (where payment_status = 'paid'), 0),
+    count(*) filter (where payment_status = 'pending_verification'),
+    count(*) filter (where payment_status = 'paid'),
+    count(*) filter (where payment_status in ('failed', 'rejected'))
+  into v_revenue_inr, v_pending_payments, v_paid_payments, v_failed_payments
+  from public.listing_payments;
+
+  select coalesce(sum(used_count), 0), coalesce(max(max_uses), 25)
+  into v_coupon_uses, v_coupon_max
+  from public.coupons;
+
+  select
+    count(*),
+    count(*) filter (where booking_status = 'Booking Confirmed'),
+    count(*) filter (where booking_status in ('Request Submitted', 'Pending Owner Approval', 'Visit Scheduled')),
+    count(*) filter (where booking_status = 'Accepted')
+  into v_total_bookings, v_confirmed_bookings, v_pending_bookings, v_accepted_bookings
+  from public.bookings;
+
+  select count(*) filter (where issue_status in ('open', 'investigating'))
+  into v_open_issues
+  from public.booking_issues;
+
+  select count(*) into v_listing_reports_count from public.listing_reports;
+
+  select coalesce(jsonb_agg((
+    jsonb_build_object(
+      'id', l.id,
+      'propertyCode', coalesce(l.property_code, upper(l.id)),
+      'ownerId', l.owner_id,
+      'propertyCategory', l.property_category,
+      'title', l.title,
+      'description', l.description,
+      'country', l.country,
+      'state', l.state,
+      'district', l.district,
+      'city', l.city,
+      'locality', l.locality,
+      'area', l.area,
+      'fullAddress', coalesce(lc.full_address, ''),
+      'nearbyLandmark', l.nearby_landmark,
+      'nearbyCollege', l.nearby_college,
+      'lat', l.lat,
+      'lng', l.lng,
+      'gender', l.gender,
+      'roomType', l.room_type,
+      'rent', l.rent,
+      'priceUnit', l.price_unit,
+      'deposit', l.deposit,
+      'totalUnits', l.total_units,
+      'vacantBeds', l.vacant_beds,
+      'availableFrom', l.available_from,
+      'availabilityStatus', l.availability_status,
+      'minStay', l.min_stay
+    ) || jsonb_build_object(
+      'electricity', l.electricity,
+      'gateRule', l.gate_rule,
+      'amenities', l.amenities,
+      'categoryDetails', l.category_details,
+      'ownerName', l.owner_name,
+      'ownerPhone', l.owner_phone,
+      'whatsappNumber', coalesce(nullif(l.whatsapp_number, ''), lc.whatsapp_number, l.owner_phone),
+      'ownerEmail', coalesce(lc.owner_email, ''),
+      'ownerType', coalesce(nullif(l.owner_type, ''), 'Individual'),
+      'createdByPhone', l.created_by_phone,
+      'status', l.status,
+      'rejectionReason', l.rejection_reason,
+      'isFeatured', l.is_featured,
+      'isVerified', l.is_verified,
+      'isOffMaps', l.is_off_maps,
+      'listingPlan', l.listing_plan,
+      'paymentStatus', l.payment_status,
+      'couponUsed', l.coupon_used,
+      'planExpiresAt', l.plan_expires_at,
+      'isExpired', (l.plan_expires_at is not null and l.plan_expires_at <= now()),
+      'contactClicks', l.contact_clicks,
+      'viewsCount', l.views_count,
+      'bookingsCount', (select count(*) from public.bookings b where b.listing_id = l.id),
+      'confirmedBookingsCount', (select count(*) from public.bookings b where b.listing_id = l.id and b.booking_status = 'Booking Confirmed'),
+      'photos', to_jsonb(l.photos),
+      'photoMeta', l.photo_meta,
+      'createdAt', l.created_at,
+      'updatedAt', l.updated_at
+    )
+  ) order by l.created_at desc), '[]'::jsonb)
+  into v_listings
+  from public.listings l
+  left join public.listing_contacts lc on lc.listing_id = l.id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'phone', u.phone,
+    'fullName', u.full_name,
+    'phoneVerified', u.phone_verified,
+    'isAdmin', u.is_admin,
+    'lastLoginAt', u.last_login_at,
+    'createdAt', u.created_at,
+    'listingsCount', (
+      select count(*) from public.listings l
+      where l.created_by_phone = u.phone or l.owner_phone = u.phone
+    ),
+    'totalPaidInr', (
+      select coalesce(sum(lp.amount_inr), 0) from public.listing_payments lp
+      where lp.owner_phone = u.phone and lp.payment_status = 'paid'
+    ),
+    'paymentsCount', (
+      select count(*) from public.listing_payments lp
+      where lp.owner_phone = u.phone
+    )
+  ) order by u.last_login_at desc), '[]'::jsonb)
+  into v_users
+  from public.users u;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', p.id,
+    'name', p.name,
+    'cat', p.cat,
+    'place', p.place,
+    'country', p.country,
+    'state', p.state,
+    'lat', p.lat,
+    'lng', p.lng,
+    'submittedByPhone', p.submitted_by_phone,
+    'createdAt', p.created_at
+  ) order by p.created_at desc), '[]'::jsonb)
+  into v_pois
+  from public.hp_community_pois p;
+
+  select coalesce(jsonb_agg(lead_row), '[]'::jsonb)
+  into v_leads
+  from (
+    select jsonb_build_object(
+      'id', ce.id,
+      'listingId', ce.listing_id,
+      'listingTitle', coalesce(l.title, ce.listing_id),
+      'area', coalesce(l.area, ''),
+      'ownerPhone', coalesce(l.owner_phone, ''),
+      'channel', ce.channel,
+      'createdAt', ce.created_at
+    ) as lead_row
+    from public.contact_events ce
+    left join public.listings l on l.id = ce.listing_id
+    order by ce.created_at desc
+    limit 50
+  ) sub;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', lp.id,
+    'listingId', lp.listing_id,
+    'propertyCode', coalesce(nullif(lp.property_code, ''), l.property_code, upper(coalesce(lp.listing_id, ''))),
+    'listingTitle', coalesce(l.title, nullif(lp.listing_title, ''), lp.listing_id, 'Deleted Listing'),
+    'area', coalesce(l.area, ''),
+    'ownerPhone', lp.owner_phone,
+    'planType', lp.plan_type,
+    'amountInr', lp.amount_inr,
+    'couponCode', lp.coupon_code,
+    'paymentMethod', lp.payment_method,
+    'paymentRef', lp.payment_ref,
+    'razorpayOrderId', lp.razorpay_order_id,
+    'paymentStatus', lp.payment_status,
+    'failureReason', lp.failure_reason,
+    'verifiedAt', lp.verified_at,
+    'verifiedBy', lp.verified_by,
+    'validUntil', lp.valid_until,
+    'createdAt', lp.created_at
+  ) order by lp.created_at desc), '[]'::jsonb)
+  into v_payments
+  from public.listing_payments lp
+  left join public.listings l on l.id = lp.listing_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'code', c.code,
+    'description', c.description,
+    'freeMonths', c.free_months,
+    'maxUses', c.max_uses,
+    'usedCount', c.used_count,
+    'isActive', c.is_active,
+    'createdAt', c.created_at
+  ) order by c.created_at asc), '[]'::jsonb)
+  into v_coupons
+  from public.coupons c;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', cr.id,
+    'couponCode', cr.coupon_code,
+    'ownerPhone', cr.owner_phone,
+    'listingId', cr.listing_id,
+    'listingTitle', coalesce(l.title, cr.listing_id),
+    'propertyCode', coalesce(l.property_code, upper(cr.listing_id)),
+    'redeemedAt', cr.redeemed_at
+  ) order by cr.redeemed_at desc), '[]'::jsonb)
+  into v_redemptions
+  from public.coupon_redemptions cr
+  left join public.listings l on l.id = cr.listing_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', b.id,
+    'bookingCode', b.booking_code,
+    'listingId', b.listing_id,
+    'propertyCode', coalesce(nullif(b.property_code, ''), l.property_code, upper(b.listing_id)),
+    'propertyTitle', coalesce(l.title, 'Deleted Property'),
+    'propertyArea', coalesce(l.area, ''),
+    'ownerId', b.owner_id,
+    'ownerName', coalesce(l.owner_name, ''),
+    'ownerPhone', coalesce(l.owner_phone, b.owner_phone),
+    'userPhone', b.user_phone,
+    'guestName', b.guest_name,
+    'guestMobile', b.guest_mobile,
+    'guestEmail', b.guest_email,
+    'checkInDate', b.check_in_date,
+    'durationOfStay', b.duration_of_stay,
+    'roomsRequired', b.units_requested,
+    'guestsCount', b.guests_count,
+    'additionalRequirements', b.additional_requirements,
+    'quotedAmountInr', b.quoted_amount_inr,
+    'bookingStatus', b.booking_status,
+    'ownerNote', b.owner_note,
+    'visitScheduledAt', b.visit_scheduled_at,
+    'rejectionReason', b.rejection_reason,
+    'cancellationReason', b.cancellation_reason,
+    'cancelledBy', b.cancelled_by,
+    'createdAt', b.created_at,
+    'acceptedAt', b.accepted_at,
+    'confirmedAt', b.confirmed_at,
+    'verification', case
+      when bvr.id is not null then jsonb_build_object(
+        'isVerified', bvr.is_verified,
+        'verifiedAt', bvr.verified_at,
+        'verifiedByPhone', bvr.verified_by_phone,
+        'attempts', bvr.attempts,
+        'maxAttempts', bvr.max_attempts,
+        'expiresAt', bvr.expires_at,
+        'isExpired', (not bvr.is_verified and bvr.expires_at <= now())
+      )
+      else null
+    end,
+    'timeline', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'actorRole', bal.actor_role,
+        'actorPhone', bal.actor_phone,
+        'action', bal.action,
+        'fromStatus', bal.from_status,
+        'toStatus', bal.to_status,
+        'note', bal.note,
+        'createdAt', bal.created_at
+      ) order by bal.created_at asc, bal.id asc)
+      from public.booking_activity_logs bal
+      where bal.booking_id = b.id
+    ), '[]'::jsonb)
+  ) order by b.created_at desc), '[]'::jsonb)
+  into v_bookings
+  from public.bookings b
+  left join public.listings l on l.id = b.listing_id
+  left join public.booking_verification_records bvr on bvr.booking_id = b.id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', bvr.id,
+    'bookingId', bvr.booking_id,
+    'bookingCode', bvr.booking_code,
+    'propertyTitle', coalesce(l.title, b.listing_id),
+    'propertyCode', coalesce(nullif(b.property_code, ''), l.property_code, upper(b.listing_id)),
+    'guestName', b.guest_name,
+    'guestPhone', b.user_phone,
+    'ownerName', coalesce(l.owner_name, ''),
+    'ownerPhone', coalesce(l.owner_phone, b.owner_phone),
+    'isVerified', bvr.is_verified,
+    'verifiedAt', bvr.verified_at,
+    'verifiedByPhone', bvr.verified_by_phone,
+    'attempts', bvr.attempts,
+    'maxAttempts', bvr.max_attempts,
+    'expiresAt', bvr.expires_at,
+    'isExpired', (not bvr.is_verified and bvr.expires_at <= now()),
+    'createdAt', bvr.created_at
+  ) order by coalesce(bvr.verified_at, bvr.created_at) desc), '[]'::jsonb)
+  into v_verifications
+  from public.booking_verification_records bvr
+  join public.bookings b on b.id = bvr.booking_id
+  left join public.listings l on l.id = b.listing_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', bi.id,
+    'bookingId', bi.booking_id,
+    'bookingCode', bi.booking_code,
+    'listingId', bi.listing_id,
+    'propertyTitle', coalesce(l.title, bi.listing_id),
+    'ownerPhone', coalesce(l.owner_phone, b.owner_phone, ''),
+    'reporterPhone', bi.reporter_phone,
+    'guestName', coalesce(b.guest_name, ''),
+    'reason', bi.reason,
+    'details', bi.details,
+    'issueStatus', bi.issue_status,
+    'adminNote', bi.admin_note,
+    'resolvedAt', bi.resolved_at,
+    'createdAt', bi.created_at
+  ) order by bi.created_at desc), '[]'::jsonb)
+  into v_booking_issues
+  from public.booking_issues bi
+  left join public.bookings b on b.id = bi.booking_id
+  left join public.listings l on l.id = bi.listing_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', lr.id,
+    'listingId', lr.listing_id,
+    'propertyTitle', coalesce(l.title, lr.listing_id),
+    'propertyCode', coalesce(l.property_code, upper(lr.listing_id)),
+    'reason', lr.reason,
+    'details', lr.details,
+    'reporterPhone', lr.reporter_phone,
+    'createdAt', lr.created_at
+  ) order by lr.created_at desc), '[]'::jsonb)
+  into v_listing_reports
+  from public.listing_reports lr
+  left join public.listings l on l.id = lr.listing_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'settings', jsonb_build_object(
+      'autoApproveListings', coalesce(v_cfg.auto_approve_listings, true),
+      'listingFeeEnabled', coalesce(v_cfg.listing_fee_enabled, true),
+      'oneTimePriceInr', coalesce(v_cfg.one_time_price_inr, 99),
+      'monthlyPriceInr', coalesce(v_cfg.monthly_price_inr, 69),
+      'upiId', coalesce(v_cfg.upi_id, ''),
+      'upiPayeeName', coalesce(nullif(v_cfg.upi_payee_name, ''), 'HimNivas'),
+      'razorpayKeyId', coalesce(v_cfg.razorpay_key_id, ''),
+      'bookingCodeExpiryHours', coalesce(v_cfg.booking_code_expiry_hours, 72),
+      'updatedAt', v_cfg.updated_at
+    ),
+    'stats', jsonb_build_object(
+      'totalUsers', v_total_users,
+      'verifiedUsers', v_verified_users,
+      'pgOwnersCount', v_pg_owners,
+      'studentsCount', v_students,
+      'totalListings', v_total_listings,
+      'approvedListings', v_approved_listings,
+      'pendingListings', v_pending_listings,
+      'hiddenListings', v_hidden_listings,
+      'rejectedListings', v_rejected_listings,
+      'draftListings', v_draft_listings,
+      'featuredListings', v_featured_listings,
+      'fullListings', v_full_listings,
+      'totalContactClicks', v_total_clicks,
+      'totalPropertyViews', v_total_views,
+      'whatsappClicks', v_whatsapp_clicks,
+      'callClicks', v_call_clicks,
+      'communityPoisCount', v_pois_count,
+      'totalRevenueInr', v_revenue_inr,
+      'pendingPaymentsCount', v_pending_payments,
+      'paidPaymentsCount', v_paid_payments,
+      'failedPaymentsCount', v_failed_payments,
+      'activeSubscriptionsCount', v_active_subs,
+      'expiredSubscriptionsCount', v_expired_subs,
+      'couponUsesCount', v_coupon_uses,
+      'couponMaxUses', v_coupon_max,
+      'totalBookings', v_total_bookings,
+      'confirmedBookings', v_confirmed_bookings,
+      'pendingBookings', v_pending_bookings,
+      'acceptedBookings', v_accepted_bookings,
+      'openBookingIssues', v_open_issues,
+      'listingReportsCount', v_listing_reports_count
+    ),
+    'listings', v_listings,
+    'users', v_users,
+    'communityPois', v_pois,
+    'recentLeads', v_leads,
+    'payments', v_payments,
+    'coupons', v_coupons,
+    'couponRedemptions', v_redemptions,
+    'bookings', v_bookings,
+    'bookingVerifications', v_verifications,
+    'bookingIssues', v_booking_issues,
+    'listingReports', v_listing_reports
+  );
+end;
+$$;

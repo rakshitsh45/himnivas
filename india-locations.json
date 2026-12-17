@@ -1,0 +1,559 @@
+{
+  "country": "India",
+  "bounds": {
+    "minLat": 6.5,
+    "maxLat": 37.5,
+    "minLng": 68.0,
+    "maxLng": 97.5
+  },
+  "center": {
+    "lat": 22.5937,
+    "lng": 78.9629,
+    "zoom": 5
+  },
+  "states": [
+    {
+      "name": "Andhra Pradesh",
+      "type": "State",
+      "code": "AP",
+      "lat": 15.9129,
+      "lng": 79.7400,
+      "districts": [
+        "Alluri Sitharama Raju", "Anakapalli", "Ananthapuramu", "Annamayya", "Bapatla",
+        "Chittoor", "Dr. B.R. Ambedkar Konaseema", "East Godavari", "Eluru", "Guntur",
+        "Kakinada", "Krishna", "Kurnool", "Nandyal", "NTR", "Palnadu",
+        "Parvathipuram Manyam", "Prakasam", "Sri Potti Sriramulu Nellore", "Sri Sathya Sai",
+        "Srikakulam", "Tirupati", "Visakhapatnam", "Vizianagaram", "West Godavari", "YSR Kadapa"
+      ]
+    },
+    {
+      "name": "Arunachal Pradesh",
+      "type": "State",
+      "code": "AR",
+      "lat": 28.2180,
+      "lng": 94.7278,
+      "districts": [
+        "Anjaw", "Bichom", "Changlang", "Dibang Valley", "East Kameng", "East Siang",
+        "Itanagar Capital Complex", "Kamle", "Keyi Panyor", "Kra Daadi", "Kurung Kumey",
+        "Lepa Rada", "Lohit", "Longding", "Lower Dibang Valley", "Lower Siang",
+        "Lower Subansiri", "Namsai", "Pakke-Kessang", "Papum Pare", "Shi-Yomi",
+        "Siang", "Tawang", "Tirap", "Upper Siang", "Upper Subansiri", "West Kameng", "West Siang"
+      ]
+    },
+    {
+      "name": "Assam",
+      "type": "State",
+      "code": "AS",
+      "lat": 26.2006,
+      "lng": 92.9376,
+      "districts": [
+        "Bajali", "Baksa", "Barpeta", "Biswanath", "Bongaigaon", "Cachar",
+        "Charaideo", "Chirang", "Darrang", "Dhemaji", "Dhubri", "Dibrugarh",
+        "Dima Hasao", "Goalpara", "Golaghat", "Hailakandi", "Hojai", "Jorhat",
+        "Kamrup", "Kamrup Metropolitan", "Karbi Anglong", "Karimganj", "Kokrajhar",
+        "Lakhimpur", "Majuli", "Morigaon", "Nagaon", "Nalbari", "Sivasagar",
+        "Sonitpur", "South Salmara-Mankachar", "Tamulpur", "Tinsukia", "Udalguri", "West Karbi Anglong"
+      ]
+    },
+    {
+      "name": "Bihar",
+      "type": "State",
+      "code": "BR",
+      "lat": 25.0961,
+      "lng": 85.3131,
+      "districts": [
+        "Araria", "Arwal", "Aurangabad", "Banka", "Begusarai", "Bhagalpur",
+        "Bhojpur", "Buxar", "Darbhanga", "East Champaran", "Gaya", "Gopalganj",
+        "Jamui", "Jehanabad", "Kaimur", "Katihar", "Khagaria", "Kishanganj",
+        "Lakhisarai", "Madhepura", "Madhubani", "Munger", "Muzaffarpur", "Nalanda",
+        "Nawada", "Patna", "Purnia", "Rohtas", "Saharsa", "Samastipur", "Saran",
+        "Sheikhpura", "Sheohar", "Sitamarhi", "Siwan", "Supaul", "Vaishali", "West Champaran"
+      ]
+    },
+    {
+      "name": "Chhattisgarh",
+      "type": "State",
+      "code": "CG",
+      "lat": 21.2787,
+      "lng": 81.8661,
+      "districts": [
+        "Balod", "Baloda Bazar", "Balrampur", "Bastar", "Bemetara", "Bijapur",
+        "Bilaspur", "Dantewada", "Dhamtari", "Durg", "Gariaband", "Gaurela-Pendra-Marwahi",
+        "Janjgir-Champa", "Jashpur", "Kabirdham", "Kanker", "Khairagarh-Chhuikhadan-Gandai",
+        "Kondagaon", "Korba", "Koriya", "Mahasamund", "Manendragarh-Chirmiri-Bharatpur",
+        "Mohla-Manpur-Ambagarh Chowki", "Mungeli", "Narayanpur", "Raigarh", "Raipur",
+        "Rajnandgaon", "Sakti", "Sarangarh-Bilaigarh", "Sukma", "Surajpur", "Surguja"
+      ]
+    },
+    {
+      "name": "Goa",
+      "type": "State",
+      "code": "GA",
+      "lat": 15.2993,
+      "lng": 74.1240,
+      "districts": [
+        "North Goa", "South Goa"
+      ]
+    },
+    {
+      "name": "Gujarat",
+      "type": "State",
+      "code": "GJ",
+      "lat": 22.2587,
+      "lng": 71.1924,
+      "districts": [
+        "Ahmedabad", "Amreli", "Anand", "Aravalli", "Banaskantha", "Bharuch",
+        "Bhavnagar", "Botad", "Chhota Udaipur", "Dahod", "Dang", "Devbhoomi Dwarka",
+        "Gandhinagar", "Gir Somnath", "Jamnagar", "Junagadh", "Kheda", "Kutch",
+        "Mahisagar", "Mehsana", "Morbi", "Narmada", "Navsari", "Panchmahal",
+        "Patan", "Porbandar", "Rajkot", "Sabarkantha", "Surat", "Surendranagar",
+        "Tapi", "Vadodara", "Valsad"
+      ]
+    },
+    {
+      "name": "Haryana",
+      "type": "State",
+      "code": "HR",
+      "lat": 29.0588,
+      "lng": 76.0856,
+      "districts": [
+        "Ambala", "Bhiwani", "Charkhi Dadri", "Faridabad", "Fatehabad", "Gurugram",
+        "Hisar", "Jhajjar", "Jind", "Kaithal", "Karnal", "Kurukshetra", "Mahendragarh",
+        "Nuh", "Palwal", "Panchkula", "Panipat", "Rewari", "Rohtak", "Sirsa",
+        "Sonipat", "Yamunanagar"
+      ]
+    },
+    {
+      "name": "Himachal Pradesh",
+      "type": "State",
+      "code": "HP",
+      "lat": 31.8500,
+      "lng": 77.1500,
+      "districts": [
+        "Bilaspur", "Chamba", "Hamirpur", "Kangra", "Kinnaur", "Kullu",
+        "Lahaul and Spiti", "Mandi", "Shimla", "Sirmaur", "Solan", "Una"
+      ]
+    },
+    {
+      "name": "Jharkhand",
+      "type": "State",
+      "code": "JH",
+      "lat": 23.6102,
+      "lng": 85.2799,
+      "districts": [
+        "Bokaro", "Chatra", "Deoghar", "Dhanbad", "Dumka", "East Singhbhum",
+        "Garhwa", "Giridih", "Godda", "Gumla", "Hazaribagh", "Jamtara",
+        "Khunti", "Koderma", "Latehar", "Lohardaga", "Pakur", "Palamu",
+        "Ramgarh", "Ranchi", "Sahibganj", "Seraikela Kharsawan", "Simdega", "West Singhbhum"
+      ]
+    },
+    {
+      "name": "Karnataka",
+      "type": "State",
+      "code": "KA",
+      "lat": 15.3173,
+      "lng": 75.7139,
+      "districts": [
+        "Bagalkot", "Ballari", "Belagavi", "Bengaluru Rural", "Bengaluru Urban",
+        "Bidar", "Chamarajanagar", "Chikkaballapur", "Chikkamagaluru", "Chitradurga",
+        "Dakshina Kannada", "Davanagere", "Dharwad", "Gadag", "Hassan", "Haveri",
+        "Kalaburagi", "Kodagu", "Kolar", "Koppal", "Mandya", "Mysuru", "Raichur",
+        "Ramanagara", "Shivamogga", "Tumakuru", "Udupi", "Uttara Kannada",
+        "Vijayanagara", "Vijayapura", "Yadgir"
+      ]
+    },
+    {
+      "name": "Kerala",
+      "type": "State",
+      "code": "KL",
+      "lat": 10.8505,
+      "lng": 76.2711,
+      "districts": [
+        "Alappuzha", "Ernakulam", "Idukki", "Kannur", "Kasaragod", "Kollam",
+        "Kottayam", "Kozhikode", "Malappuram", "Palakkad", "Pathanamthitta",
+        "Thiruvananthapuram", "Thrissur", "Wayanad"
+      ]
+    },
+    {
+      "name": "Madhya Pradesh",
+      "type": "State",
+      "code": "MP",
+      "lat": 22.9734,
+      "lng": 78.6569,
+      "districts": [
+        "Agar Malwa", "Alirajpur", "Anuppur", "Ashoknagar", "Balaghat", "Barwani",
+        "Betul", "Bhind", "Bhopal", "Burhanpur", "Chhatarpur", "Chhindwara",
+        "Damoh", "Datia", "Dewas", "Dhar", "Dindori", "Guna", "Gwalior",
+        "Harda", "Indore", "Jabalpur", "Jhabua", "Katni", "Khandwa", "Khargone",
+        "Maihar", "Mandla", "Mandsaur", "Mauganj", "Morena", "Narmadapuram",
+        "Narsinghpur", "Neemuch", "Niwari", "Pandhurna", "Panna", "Raisen",
+        "Rajgarh", "Ratlam", "Rewa", "Sagar", "Satna", "Sehore", "Seoni",
+        "Shahdol", "Shajapur", "Sheopur", "Shivpuri", "Sidhi", "Singrauli",
+        "Tikamgarh", "Ujjain", "Umaria", "Vidisha"
+      ]
+    },
+    {
+      "name": "Maharashtra",
+      "type": "State",
+      "code": "MH",
+      "lat": 19.7515,
+      "lng": 75.7139,
+      "districts": [
+        "Ahilyanagar", "Akola", "Amravati", "Beed", "Bhandara", "Buldhana",
+        "Chandrapur", "Chhatrapati Sambhajinagar", "Dharashiv", "Dhule", "Gadchiroli",
+        "Gondia", "Hingoli", "Jalgaon", "Jalna", "Kolhapur", "Latur", "Mumbai City",
+        "Mumbai Suburban", "Nagpur", "Nanded", "Nandurbar", "Nashik", "Palghar",
+        "Parbhani", "Pune", "Raigad", "Ratnagiri", "Sangli", "Satara",
+        "Sindhudurg", "Solapur", "Thane", "Wardha", "Washim", "Yavatmal"
+      ]
+    },
+    {
+      "name": "Manipur",
+      "type": "State",
+      "code": "MN",
+      "lat": 24.6637,
+      "lng": 93.9063,
+      "districts": [
+        "Bishnupur", "Chandel", "Churachandpur", "Imphal East", "Imphal West",
+        "Jiribam", "Kakching", "Kamjong", "Kangpokpi", "Noney", "Pherzawl",
+        "Senapati", "Tamenglong", "Tengnoupal", "Thoubal", "Ukhrul"
+      ]
+    },
+    {
+      "name": "Meghalaya",
+      "type": "State",
+      "code": "ML",
+      "lat": 25.4670,
+      "lng": 91.3662,
+      "districts": [
+        "East Garo Hills", "East Jaintia Hills", "East Khasi Hills", "Eastern West Khasi Hills",
+        "North Garo Hills", "Ri Bhoi", "South Garo Hills", "South West Garo Hills",
+        "South West Khasi Hills", "West Garo Hills", "West Jaintia Hills", "West Khasi Hills"
+      ]
+    },
+    {
+      "name": "Mizoram",
+      "type": "State",
+      "code": "MZ",
+      "lat": 23.1645,
+      "lng": 92.9376,
+      "districts": [
+        "Aizawl", "Champhai", "Hnahthial", "Khawzawl", "Kolasib", "Lawngtlai",
+        "Lunglei", "Mamit", "Saiha", "Saitual", "Serchhip"
+      ]
+    },
+    {
+      "name": "Nagaland",
+      "type": "State",
+      "code": "NL",
+      "lat": 26.1584,
+      "lng": 94.5624,
+      "districts": [
+        "Chümoukedima", "Dimapur", "Kiphire", "Kohima", "Longleng", "Mokokchung",
+        "Mon", "Niuland", "Noklak", "Peren", "Phek", "Shamator", "Tseminyü",
+        "Tuensang", "Wokha", "Zünheboto"
+      ]
+    },
+    {
+      "name": "Odisha",
+      "type": "State",
+      "code": "OD",
+      "lat": 20.9517,
+      "lng": 85.0985,
+      "districts": [
+        "Angul", "Balangir", "Balasore", "Bargarh", "Bhadrak", "Boudh",
+        "Cuttack", "Deogarh", "Dhenkanal", "Gajapati", "Ganjam", "Jagatsinghpur",
+        "Jajpur", "Jharsuguda", "Kalahandi", "Kandhamal", "Kendrapara", "Kendujhar",
+        "Khordha", "Koraput", "Malkangiri", "Mayurbhanj", "Nabarangpur", "Nayagarh",
+        "Nuapada", "Puri", "Rayagada", "Sambalpur", "Subarnapur", "Sundargarh"
+      ]
+    },
+    {
+      "name": "Punjab",
+      "type": "State",
+      "code": "PB",
+      "lat": 31.1471,
+      "lng": 75.3412,
+      "districts": [
+        "Amritsar", "Barnala", "Bathinda", "Faridkot", "Fatehgarh Sahib", "Fazilka",
+        "Ferozepur", "Gurdaspur", "Hoshiarpur", "Jalandhar", "Kapurthala", "Ludhiana",
+        "Malerkotla", "Mansa", "Moga", "Pathankot", "Patiala", "Rupnagar",
+        "Sahibzada Ajit Singh Nagar", "Sangrur", "Shaheed Bhagat Singh Nagar",
+        "Sri Muktsar Sahib", "Tarn Taran"
+      ]
+    },
+    {
+      "name": "Rajasthan",
+      "type": "State",
+      "code": "RJ",
+      "lat": 27.0238,
+      "lng": 74.2179,
+      "districts": [
+        "Ajmer", "Alwar", "Anupgarh", "Balotra", "Banswara", "Baran", "Barmer",
+        "Beawar", "Bharatpur", "Bhilwara", "Bikaner", "Bundi", "Chittorgarh",
+        "Churu", "Dausa", "Deeg", "Dholpur", "Didwana-Kuchaman", "Dudu", "Dungarpur",
+        "Gangapur City", "Hanumangarh", "Jaipur", "Jaipur Rural", "Jaisalmer",
+        "Jalore", "Jhalawar", "Jhunjhunu", "Jodhpur", "Jodhpur Rural", "Karauli",
+        "Kekri", "Khairthal-Tijara", "Kota", "Kotputli-Behror", "Nagaur", "Neem Ka Thana",
+        "Pali", "Phalodi", "Pratapgarh", "Rajsamand", "Salumbar", "Sanchore",
+        "Sawai Madhopur", "Shahpura", "Sikar", "Sirohi", "Sri Ganganagar", "Tonk", "Udaipur"
+      ]
+    },
+    {
+      "name": "Sikkim",
+      "type": "State",
+      "code": "SK",
+      "lat": 27.5330,
+      "lng": 88.5122,
+      "districts": [
+        "Gangtok", "Gyalshing", "Mangan", "Namchi", "Pakyong", "Soreng"
+      ]
+    },
+    {
+      "name": "Tamil Nadu",
+      "type": "State",
+      "code": "TN",
+      "lat": 11.1271,
+      "lng": 78.6569,
+      "districts": [
+        "Ariyalur", "Chengalpattu", "Chennai", "Coimbatore", "Cuddalore",
+        "Dharmapuri", "Dindigul", "Erode", "Kallakurichi", "Kanchipuram",
+        "Kanniyakumari", "Karur", "Krishnagiri", "Madurai", "Mayiladuthurai",
+        "Nagapattinam", "Namakkal", "Nilgiris", "Perambalur", "Pudukkottai",
+        "Ramanathapuram", "Ranipet", "Salem", "Sivaganga", "Tenkasi", "Thanjavur",
+        "Theni", "Thoothukudi", "Tiruchirappalli", "Tirunelveli", "Tirupathur",
+        "Tiruppur", "Tiruvallur", "Tiruvannamalai", "Tiruvarur", "Vellore",
+        "Viluppuram", "Virudhunagar"
+      ]
+    },
+    {
+      "name": "Telangana",
+      "type": "State",
+      "code": "TS",
+      "lat": 18.1124,
+      "lng": 79.0193,
+      "districts": [
+        "Adilabad", "Bhadradri Kothagudem", "Hanumakonda", "Hyderabad", "Jagtial",
+        "Jangaon", "Jayashankar Bhupalpally", "Jogulamba Gadwal", "Kamareddy",
+        "Karimnagar", "Khammam", "Kumuram Bheem Asifabad", "Mahabubabad",
+        "Mahabubnagar", "Mancherial", "Medak", "Medchal-Malkajgiri", "Mulugu",
+        "Nagarkurnool", "Nalgonda", "Narayanpet", "Nirmal", "Nizamabad",
+        "Peddapalli", "Rajanna Sircilla", "Rangareddy", "Sangareddy", "Siddipet",
+        "Suryapet", "Vikarabad", "Wanaparthy", "Warangal", "Yadadri Bhuvanagiri"
+      ]
+    },
+    {
+      "name": "Tripura",
+      "type": "State",
+      "code": "TR",
+      "lat": 23.9408,
+      "lng": 91.9882,
+      "districts": [
+        "Dhalai", "Gomati", "Khowai", "North Tripura", "Sepahijala",
+        "South Tripura", "Unakoti", "West Tripura"
+      ]
+    },
+    {
+      "name": "Uttar Pradesh",
+      "type": "State",
+      "code": "UP",
+      "lat": 26.8467,
+      "lng": 80.9462,
+      "districts": [
+        "Agra", "Aligarh", "Ambedkar Nagar", "Amethi", "Amroha", "Auraiya",
+        "Ayodhya", "Azamgarh", "Baghpat", "Bahraich", "Ballia", "Balrampur",
+        "Banda", "Barabanki", "Bareilly", "Basti", "Bhadohi", "Bijnor", "Budaun",
+        "Bulandshahr", "Chandauli", "Chitrakoot", "Deoria", "Etah", "Etawah",
+        "Farrukhabad", "Fatehpur", "Firozabad", "Gautam Buddha Nagar", "Ghaziabad",
+        "Ghazipur", "Gonda", "Gorakhpur", "Hamirpur", "Hapur", "Hardoi", "Hathras",
+        "Jalaun", "Jaunpur", "Jhansi", "Kannauj", "Kanpur Dehat", "Kanpur Nagar",
+        "Kasganj", "Kaushambi", "Kheri", "Kushinagar", "Lalitpur", "Lucknow",
+        "Maharajganj", "Mahoba", "Mainpuri", "Mathura", "Mau", "Meerut", "Mirzapur",
+        "Moradabad", "Muzaffarnagar", "Pilibhit", "Pratapgarh", "Prayagraj",
+        "Raebareli", "Rampur", "Saharanpur", "Sambhal", "Sant Kabir Nagar",
+        "Shahjahanpur", "Shamli", "Shravasti", "Siddharthnagar", "Sitapur",
+        "Sonbhadra", "Sultanpur", "Unnao", "Varanasi"
+      ]
+    },
+    {
+      "name": "Uttarakhand",
+      "type": "State",
+      "code": "UK",
+      "lat": 30.0668,
+      "lng": 79.0193,
+      "districts": [
+        "Almora", "Bageshwar", "Chamoli", "Champawat", "Dehradun", "Haridwar",
+        "Nainital", "Pauri Garhwal", "Pithoragarh", "Rudraprayag", "Tehri Garhwal",
+        "Udham Singh Nagar", "Uttarkashi"
+      ]
+    },
+    {
+      "name": "West Bengal",
+      "type": "State",
+      "code": "WB",
+      "lat": 22.9868,
+      "lng": 87.8550,
+      "districts": [
+        "Alipurduar", "Bankura", "Birbhum", "Cooch Behar", "Dakshin Dinajpur",
+        "Darjeeling", "Hooghly", "Howrah", "Jalpaiguri", "Jhargram", "Kalimpong",
+        "Kolkata", "Malda", "Murshidabad", "Nadia", "North 24 Parganas",
+        "Paschim Bardhaman", "Paschim Medinipur", "Purba Bardhaman", "Purba Medinipur",
+        "Purulia", "South 24 Parganas", "Uttar Dinajpur"
+      ]
+    },
+    {
+      "name": "Andaman and Nicobar Islands",
+      "type": "Union Territory",
+      "code": "AN",
+      "lat": 11.7401,
+      "lng": 92.6586,
+      "districts": [
+        "Nicobar", "North and Middle Andaman", "South Andaman"
+      ]
+    },
+    {
+      "name": "Chandigarh",
+      "type": "Union Territory",
+      "code": "CH",
+      "lat": 30.7333,
+      "lng": 76.7794,
+      "districts": [
+        "Chandigarh"
+      ]
+    },
+    {
+      "name": "Dadra and Nagar Haveli and Daman and Diu",
+      "type": "Union Territory",
+      "code": "DN",
+      "lat": 20.3974,
+      "lng": 72.8328,
+      "districts": [
+        "Dadra and Nagar Haveli", "Daman", "Diu"
+      ]
+    },
+    {
+      "name": "Delhi",
+      "type": "Union Territory",
+      "code": "DL",
+      "lat": 28.6139,
+      "lng": 77.2090,
+      "districts": [
+        "Central Delhi", "East Delhi", "New Delhi", "North Delhi", "North East Delhi",
+        "North West Delhi", "Shahdara", "South Delhi", "South East Delhi",
+        "South West Delhi", "West Delhi"
+      ]
+    },
+    {
+      "name": "Jammu and Kashmir",
+      "type": "Union Territory",
+      "code": "JK",
+      "lat": 33.7782,
+      "lng": 76.5762,
+      "districts": [
+        "Anantnag", "Bandipora", "Baramulla", "Budgam", "Doda", "Ganderbal",
+        "Jammu", "Kathua", "Kishtwar", "Kulgam", "Kupwara", "Poonch", "Pulwama",
+        "Rajouri", "Ramban", "Reasi", "Samba", "Shopian", "Srinagar", "Udhampur"
+      ]
+    },
+    {
+      "name": "Ladakh",
+      "type": "Union Territory",
+      "code": "LA",
+      "lat": 34.1526,
+      "lng": 77.5771,
+      "districts": [
+        "Kargil", "Leh"
+      ]
+    },
+    {
+      "name": "Lakshadweep",
+      "type": "Union Territory",
+      "code": "LD",
+      "lat": 10.5667,
+      "lng": 72.6417,
+      "districts": [
+        "Lakshadweep"
+      ]
+    },
+    {
+      "name": "Puducherry",
+      "type": "Union Territory",
+      "code": "PY",
+      "lat": 11.9416,
+      "lng": 79.8083,
+      "districts": [
+        "Karaikal", "Mahe", "Puducherry", "Yanam"
+      ]
+    }
+  ],
+  "hubs": [
+    { "name": "New Delhi, Delhi", "city": "New Delhi", "district": "New Delhi", "state": "Delhi", "lat": 28.6139, "lng": 77.2090, "keys": ["new delhi", "delhi", "connaught place", "karol bagh", "lajpat nagar", "saket", "hauz khas", "dwarka", "rohini", "laxmi nagar", "mukherjee nagar"] },
+    { "name": "Delhi University (North Campus), Delhi", "city": "Delhi", "district": "North Delhi", "state": "Delhi", "lat": 28.6880, "lng": 77.2111, "keys": ["delhi university", "du north campus", "north campus", "kamla nagar", "gtb nagar", "vishwavidyalaya", "hudson lane", "south campus"] },
+    { "name": "Bengaluru, Karnataka", "city": "Bengaluru", "district": "Bengaluru Urban", "state": "Karnataka", "lat": 12.9716, "lng": 77.5946, "keys": ["bangalore", "bengaluru", "blr", "koramangala", "indiranagar", "whitefield", "electronic city", "marathahalli", "hsr layout", "btm layout", "yelahanka", "jayanagar", "bellandur", "hebbal"] },
+    { "name": "Pune, Maharashtra", "city": "Pune", "district": "Pune", "state": "Maharashtra", "lat": 18.5204, "lng": 73.8567, "keys": ["pune", "hinjewadi", "wakad", "kharadi", "viman nagar", "kothrud", "baner", "aundh", "shivajinagar", "karve nagar", "hadapsar", "magarpatta"] },
+    { "name": "Mumbai, Maharashtra", "city": "Mumbai", "district": "Mumbai Suburban", "state": "Maharashtra", "lat": 19.0760, "lng": 72.8777, "keys": ["mumbai", "bombay", "andheri", "bandra", "powai", "dadar", "borivali", "malad", "goregaon", "lower parel", "kurla"] },
+    { "name": "Thane & Navi Mumbai, Maharashtra", "city": "Navi Mumbai", "district": "Thane", "state": "Maharashtra", "lat": 19.1828, "lng": 72.9781, "keys": ["thane", "navi mumbai", "vashi", "nerul", "kharghar", "airoli", "ghodbunder"] },
+    { "name": "Hyderabad, Telangana", "city": "Hyderabad", "district": "Hyderabad", "state": "Telangana", "lat": 17.3850, "lng": 78.4867, "keys": ["hyderabad", "madhapur", "gachibowli", "hitech city", "kondapur", "kukatpally", "ameerpet", "banjara hills", "begumpet", "secunderabad", "osmania"] },
+    { "name": "Chandigarh", "city": "Chandigarh", "district": "Chandigarh", "state": "Chandigarh", "lat": 30.7333, "lng": 76.7794, "keys": ["chandigarh", "sector 15", "sector 17", "sector 22", "sector 34", "panjab university", "pec chandigarh"] },
+    { "name": "Mohali, Punjab", "city": "Mohali", "district": "Sahibzada Ajit Singh Nagar", "state": "Punjab", "lat": 30.7046, "lng": 76.7179, "keys": ["mohali", "sas nagar", "kharar", "zirakpur", "landran"] },
+    { "name": "Panchkula, Haryana", "city": "Panchkula", "district": "Panchkula", "state": "Haryana", "lat": 30.6942, "lng": 76.8606, "keys": ["panchkula", "pinjore", "kalka"] },
+    { "name": "Gurugram, Haryana", "city": "Gurugram", "district": "Gurugram", "state": "Haryana", "lat": 28.4595, "lng": 77.0266, "keys": ["gurugram", "gurgaon", "cyber city", "dlf phase", "sohna road", "mg road gurugram", "sector 14 gurugram", "sector 44"] },
+    { "name": "Noida & Greater Noida, UP", "city": "Noida", "district": "Gautam Buddha Nagar", "state": "Uttar Pradesh", "lat": 28.5355, "lng": 77.3910, "keys": ["noida", "greater noida", "sector 62", "sector 18", "sector 15 noida", "knowledge park", "pari chowk"] },
+    { "name": "Ghaziabad, Uttar Pradesh", "city": "Ghaziabad", "district": "Ghaziabad", "state": "Uttar Pradesh", "lat": 28.6692, "lng": 77.4538, "keys": ["ghaziabad", "indirapuram", "vaishali", "kaushambi", "raj nagar"] },
+    { "name": "Faridabad, Haryana", "city": "Faridabad", "district": "Faridabad", "state": "Haryana", "lat": 28.4089, "lng": 77.3178, "keys": ["faridabad", "nit faridabad", "ballabhgarh"] },
+    { "name": "Chennai, Tamil Nadu", "city": "Chennai", "district": "Chennai", "state": "Tamil Nadu", "lat": 13.0827, "lng": 80.2707, "keys": ["chennai", "madras", "adyar", "velachery", "t nagar", "anna nagar", "omr", "thoraipakkam", "guindy", "tambaram", "sholinganallur"] },
+    { "name": "Kolkata, West Bengal", "city": "Kolkata", "district": "Kolkata", "state": "West Bengal", "lat": 22.5726, "lng": 88.3639, "keys": ["kolkata", "calcutta", "salt lake", "new town", "jadavpur", "ballygunge", "park street", "howrah", "rajarhat"] },
+    { "name": "Ahmedabad, Gujarat", "city": "Ahmedabad", "district": "Ahmedabad", "state": "Gujarat", "lat": 23.0225, "lng": 72.5714, "keys": ["ahmedabad", "navrangpura", "sg highway", "bopal", "prahlad nagar", "satellite", "gandhinagar"] },
+    { "name": "Jaipur, Rajasthan", "city": "Jaipur", "district": "Jaipur", "state": "Rajasthan", "lat": 26.9124, "lng": 75.7873, "keys": ["jaipur", "malviya nagar", "vaishali nagar", "mansarovar", "raja park", "tonk road"] },
+    { "name": "Kota, Rajasthan", "city": "Kota", "district": "Kota", "state": "Rajasthan", "lat": 25.2138, "lng": 75.8648, "keys": ["kota", "talwandi", "vigyan nagar", "mahaveer nagar", "landmark city", "rajeev gandhi nagar"] },
+    { "name": "Lucknow, Uttar Pradesh", "city": "Lucknow", "district": "Lucknow", "state": "Uttar Pradesh", "lat": 26.8467, "lng": 80.9462, "keys": ["lucknow", "gomti nagar", "hazratganj", "aliganj", "indira nagar lucknow", "kapoorthala"] },
+    { "name": "Indore, Madhya Pradesh", "city": "Indore", "district": "Indore", "state": "Madhya Pradesh", "lat": 22.7196, "lng": 75.8577, "keys": ["indore", "vijay nagar", "bhawarkua", "palasia", "rauwala"] },
+    { "name": "Bhopal, Madhya Pradesh", "city": "Bhopal", "district": "Bhopal", "state": "Madhya Pradesh", "lat": 23.2599, "lng": 77.4126, "keys": ["bhopal", "mp nagar", "arera colony", "kolar road"] },
+    { "name": "Patna, Bihar", "city": "Patna", "district": "Patna", "state": "Bihar", "lat": 25.5941, "lng": 85.1376, "keys": ["patna", "boring road", "kankarbagh", "ashok rajpath", "bazar samiti"] },
+    { "name": "Bhubaneswar, Odisha", "city": "Bhubaneswar", "district": "Khordha", "state": "Odisha", "lat": 20.2961, "lng": 85.8245, "keys": ["bhubaneswar", "patia", "saheed nagar", "khandagiri", "kiit"] },
+    { "name": "Kochi, Kerala", "city": "Kochi", "district": "Ernakulam", "state": "Kerala", "lat": 9.9312, "lng": 76.2673, "keys": ["kochi", "cochin", "ernakulam", "kakkanad", "edappally", "infopark"] },
+    { "name": "Thiruvananthapuram, Kerala", "city": "Thiruvananthapuram", "district": "Thiruvananthapuram", "state": "Kerala", "lat": 8.5241, "lng": 76.9366, "keys": ["thiruvananthapuram", "trivandrum", "technopark", "kazhakkoottam"] },
+    { "name": "Coimbatore, Tamil Nadu", "city": "Coimbatore", "district": "Coimbatore", "state": "Tamil Nadu", "lat": 11.0168, "lng": 76.9558, "keys": ["coimbatore", "peelamedu", "gandhipuram", "saravanampatti"] },
+    { "name": "Dehradun, Uttarakhand", "city": "Dehradun", "district": "Dehradun", "state": "Uttarakhand", "lat": 30.3165, "lng": 78.0322, "keys": ["dehradun", "rajpur road", "prem nagar", "ballupur", "mussoorie"] },
+    { "name": "Guwahati, Assam", "city": "Guwahati", "district": "Kamrup Metropolitan", "state": "Assam", "lat": 26.1445, "lng": 91.7362, "keys": ["guwahati", "dispur", "beltola", "gs road", "iit guwahati"] },
+    { "name": "Nagpur, Maharashtra", "city": "Nagpur", "district": "Nagpur", "state": "Maharashtra", "lat": 21.1458, "lng": 79.0882, "keys": ["nagpur", "dharampeth", "sitabuldi", "hingna"] },
+    { "name": "Surat, Gujarat", "city": "Surat", "district": "Surat", "state": "Gujarat", "lat": 21.1702, "lng": 72.8311, "keys": ["surat", "vesu", "adajan", "piplod"] },
+    { "name": "Vadodara, Gujarat", "city": "Vadodara", "district": "Vadodara", "state": "Gujarat", "lat": 22.3072, "lng": 73.1812, "keys": ["vadodara", "baroda", "alkapuri", "fatehgunj"] },
+    { "name": "Visakhapatnam, Andhra Pradesh", "city": "Visakhapatnam", "district": "Visakhapatnam", "state": "Andhra Pradesh", "lat": 17.6868, "lng": 83.2185, "keys": ["visakhapatnam", "vizag", "mvp colony", "madhurawada", "gajuwaka"] },
+    { "name": "Mysuru, Karnataka", "city": "Mysuru", "district": "Mysuru", "state": "Karnataka", "lat": 12.2958, "lng": 76.6394, "keys": ["mysuru", "mysore", "vijaynagar mysore", "gokulam"] },
+    { "name": "Mangaluru, Karnataka", "city": "Mangaluru", "district": "Dakshina Kannada", "state": "Karnataka", "lat": 12.9141, "lng": 74.8560, "keys": ["mangaluru", "mangalore", "manipal", "surathkal"] },
+    { "name": "Prayagraj, Uttar Pradesh", "city": "Prayagraj", "district": "Prayagraj", "state": "Uttar Pradesh", "lat": 25.4358, "lng": 81.8463, "keys": ["prayagraj", "allahabad", "civil lines prayagraj", "katra"] },
+    { "name": "Varanasi, Uttar Pradesh", "city": "Varanasi", "district": "Varanasi", "state": "Uttar Pradesh", "lat": 25.3176, "lng": 82.9739, "keys": ["varanasi", "banaras", "bhu", "lanka varanasi", "sigra"] },
+    { "name": "Kanpur, Uttar Pradesh", "city": "Kanpur", "district": "Kanpur Nagar", "state": "Uttar Pradesh", "lat": 26.4499, "lng": 80.3319, "keys": ["kanpur", "kakadeo", "kalyanpur", "iit kanpur"] },
+    { "name": "Ranchi, Jharkhand", "city": "Ranchi", "district": "Ranchi", "state": "Jharkhand", "lat": 23.3441, "lng": 85.3096, "keys": ["ranchi", "lalpur", "kanke road", "bariatu"] },
+    { "name": "Raipur, Chhattisgarh", "city": "Raipur", "district": "Raipur", "state": "Chhattisgarh", "lat": 21.2514, "lng": 81.6296, "keys": ["raipur", "shankar nagar", "telibandha", "naya raipur"] },
+    { "name": "Ludhiana, Punjab", "city": "Ludhiana", "district": "Ludhiana", "state": "Punjab", "lat": 30.9010, "lng": 75.8573, "keys": ["ludhiana", "sarabha nagar", "model town ludhiana"] },
+    { "name": "Amritsar, Punjab", "city": "Amritsar", "district": "Amritsar", "state": "Punjab", "lat": 31.6340, "lng": 74.8723, "keys": ["amritsar", "ranjit avenue", "gndu"] },
+    { "name": "Jalandhar, Punjab", "city": "Jalandhar", "district": "Jalandhar", "state": "Punjab", "lat": 31.3260, "lng": 75.5762, "keys": ["jalandhar", "lpu", "phagwara", "model town jalandhar"] },
+    { "name": "Panaji, Goa", "city": "Panaji", "district": "North Goa", "state": "Goa", "lat": 15.4909, "lng": 73.8278, "keys": ["panaji", "panjim", "calangute", "anjuna", "margao", "goa"] },
+    { "name": "Jammu, Jammu and Kashmir", "city": "Jammu", "district": "Jammu", "state": "Jammu and Kashmir", "lat": 32.7266, "lng": 74.8570, "keys": ["jammu", "gandhi nagar jammu", "trikuta nagar"] },
+    { "name": "Srinagar, Jammu and Kashmir", "city": "Srinagar", "district": "Srinagar", "state": "Jammu and Kashmir", "lat": 34.0837, "lng": 74.7973, "keys": ["srinagar", "lal chowk", "rajbagh", "hazratbal"] },
+    { "name": "Leh, Ladakh", "city": "Leh", "district": "Leh", "state": "Ladakh", "lat": 34.1526, "lng": 77.5771, "keys": ["leh", "ladakh"] },
+    { "name": "Gangtok, Sikkim", "city": "Gangtok", "district": "Gangtok", "state": "Sikkim", "lat": 27.3314, "lng": 88.6138, "keys": ["gangtok", "tadong", "mg marg gangtok"] },
+    { "name": "Shillong, Meghalaya", "city": "Shillong", "district": "East Khasi Hills", "state": "Meghalaya", "lat": 25.5788, "lng": 91.8933, "keys": ["shillong", "laitumkhrah", "police bazar"] },
+    { "name": "Puducherry", "city": "Puducherry", "district": "Puducherry", "state": "Puducherry", "lat": 11.9416, "lng": 79.8083, "keys": ["puducherry", "pondicherry", "auroville", "white town"] },
+    { "name": "Shimla, Himachal Pradesh", "city": "Shimla", "district": "Shimla", "state": "Himachal Pradesh", "lat": 31.1048, "lng": 77.1734, "keys": ["shimla", "summer hill", "hpu", "sanjauli", "chotta shimla"] },
+    { "name": "Hamirpur, Himachal Pradesh", "city": "Hamirpur", "district": "Hamirpur", "state": "Himachal Pradesh", "lat": 31.6862, "lng": 76.5213, "keys": ["hamirpur", "nit hamirpur", "anu"] },
+    { "name": "Solan, Himachal Pradesh", "city": "Solan", "district": "Solan", "state": "Himachal Pradesh", "lat": 30.9084, "lng": 77.0999, "keys": ["solan", "shoolini", "nauni"] },
+    { "name": "Waknaghat, Solan, Himachal Pradesh", "city": "Waknaghat", "district": "Solan", "state": "Himachal Pradesh", "lat": 31.0167, "lng": 77.0706, "keys": ["waknaghat", "juit"] },
+    { "name": "Baddi, Solan, Himachal Pradesh", "city": "Baddi", "district": "Solan", "state": "Himachal Pradesh", "lat": 30.9578, "lng": 76.7914, "keys": ["baddi", "barotiwala", "nalagarh"] },
+    { "name": "Dharamshala, Kangra, Himachal Pradesh", "city": "Dharamshala", "district": "Kangra", "state": "Himachal Pradesh", "lat": 32.2190, "lng": 76.3234, "keys": ["dharamshala", "mcleodganj", "dari", "sidhpur"] },
+    { "name": "Kangra, Himachal Pradesh", "city": "Kangra", "district": "Kangra", "state": "Himachal Pradesh", "lat": 32.0998, "lng": 76.2691, "keys": ["kangra", "tanda", "rpgmc", "nagrota"] },
+    { "name": "Palampur, Kangra, Himachal Pradesh", "city": "Palampur", "district": "Kangra", "state": "Himachal Pradesh", "lat": 32.1109, "lng": 76.5363, "keys": ["palampur", "cskhpkv", "holta", "maranda"] },
+    { "name": "Paprola, Kangra, Himachal Pradesh", "city": "Paprola", "district": "Kangra", "state": "Himachal Pradesh", "lat": 32.0505, "lng": 76.6270, "keys": ["paprola", "rggpgac", "ayurvedic"] },
+    { "name": "Baijnath, Kangra, Himachal Pradesh", "city": "Baijnath", "district": "Kangra", "state": "Himachal Pradesh", "lat": 32.0525, "lng": 76.6455, "keys": ["baijnath", "sant ram"] },
+    { "name": "Mandi, Himachal Pradesh", "city": "Mandi", "district": "Mandi", "state": "Himachal Pradesh", "lat": 31.7088, "lng": 76.9320, "keys": ["mandi", "iit mandi", "kamand", "vallabh"] },
+    { "name": "Sundernagar, Mandi, Himachal Pradesh", "city": "Sundernagar", "district": "Mandi", "state": "Himachal Pradesh", "lat": 31.5318, "lng": 76.8906, "keys": ["sundernagar", "ner chowk", "nerchowk"] },
+    { "name": "Una, Himachal Pradesh", "city": "Una", "district": "Una", "state": "Himachal Pradesh", "lat": 31.4685, "lng": 76.2708, "keys": ["una", "iiit una", "haroli"] },
+    { "name": "Bilaspur, Himachal Pradesh", "city": "Bilaspur", "district": "Bilaspur", "state": "Himachal Pradesh", "lat": 31.3414, "lng": 76.7623, "keys": ["bilaspur hp", "aiims bilaspur", "kothipura"] },
+    { "name": "Chamba, Himachal Pradesh", "city": "Chamba", "district": "Chamba", "state": "Himachal Pradesh", "lat": 32.5534, "lng": 76.1258, "keys": ["chamba", "dalhousie"] },
+    { "name": "Nahan, Sirmaur, Himachal Pradesh", "city": "Nahan", "district": "Sirmaur", "state": "Himachal Pradesh", "lat": 30.5596, "lng": 77.2950, "keys": ["nahan", "sirmaur", "paonta"] },
+    { "name": "Kullu, Himachal Pradesh", "city": "Kullu", "district": "Kullu", "state": "Himachal Pradesh", "lat": 31.9579, "lng": 77.1095, "keys": ["kullu", "bhuntar"] },
+    { "name": "Manali, Kullu, Himachal Pradesh", "city": "Manali", "district": "Kullu", "state": "Himachal Pradesh", "lat": 32.2432, "lng": 77.1892, "keys": ["manali"] }
+  ]
+}

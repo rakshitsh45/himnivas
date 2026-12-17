@@ -430,7 +430,7 @@
       if (state.listingFilter === 'featured' && !item.isFeatured) return false;
       if (state.listingFilter === 'full' && Number(item.vacantBeds) > 0) return false;
       if (q) {
-        const hay = `${item.propertyCode || ''} ${item.id} ${item.title} ${item.area} ${item.ownerName} ${item.ownerPhone} ${item.createdByPhone}`.toLowerCase();
+        const hay = `${item.propertyCode || ''} ${item.id} ${item.title} ${item.area} ${item.locality || ''} ${item.city || ''} ${item.district || ''} ${item.state || ''} ${item.country || ''} ${item.ownerName} ${item.ownerPhone} ${item.createdByPhone}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1006,6 +1006,7 @@
       <div class="review-section-card">
         <div class="review-section-head"><h4>Location &amp; Private Address (Verification Only)</h4></div>
         <div class="review-kv-grid">
+          <div class="review-kv-item"><span>State &amp; Country</span><strong>${escapeHtml(item.state || 'Himachal Pradesh')}, ${escapeHtml(item.country || 'India')}</strong></div>
           <div class="review-kv-item"><span>District / City / Locality</span><strong>${escapeHtml([item.locality, item.city, item.district].filter(Boolean).join(', ') || item.area)}</strong></div>
           <div class="review-kv-item"><span>Landmark</span><strong>${escapeHtml(item.nearbyLandmark || '—')}</strong></div>
           <div class="review-kv-item"><span>Nearby College</span><strong>${escapeHtml(item.nearbyCollege || '—')}</strong></div>
@@ -1197,6 +1198,7 @@
     dom.adminPoiForm = document.getElementById('admin-poi-form');
     dom.adminPoiName = document.getElementById('admin-poi-name');
     dom.adminPoiCat = document.getElementById('admin-poi-cat');
+    dom.adminPoiState = document.getElementById('admin-poi-state');
     dom.adminPoiPlace = document.getElementById('admin-poi-place');
     dom.adminPoiLat = document.getElementById('admin-poi-lat');
     dom.adminPoiLng = document.getElementById('admin-poi-lng');
@@ -1409,20 +1411,25 @@
 
     if (dom.btnAdminPoiGeocode) {
       dom.btnAdminPoiGeocode.addEventListener('click', async () => {
-        const q = (dom.adminPoiPlace?.value || '').trim();
-        if (!q) return showToast('Enter Himachal town name first.', 'error');
+        const placeVal = (dom.adminPoiPlace?.value || '').trim();
+        const stateVal = (dom.adminPoiState?.value || '').trim();
+        const q = [placeVal, stateVal].filter(Boolean).join(', ');
+        if (!placeVal) return showToast('Enter city or locality name first.', 'error');
         dom.btnAdminPoiGeocode.disabled = true;
         dom.btnAdminPoiGeocode.textContent = '...';
         try {
-          const hpQuery = /himachal|hp\b/i.test(q) ? q : `${q}, Himachal Pradesh, India`;
-          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=3&countrycodes=in&q=${encodeURIComponent(hpQuery)}`);
+          const indiaQuery = /\bindia\b/i.test(q) ? q : `${q}, India`;
+          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=3&countrycodes=in&q=${encodeURIComponent(indiaQuery)}`);
           const hits = await res.json().catch(() => []);
-          const hit = Array.isArray(hits) ? hits.find((h) => Number(h.lat) >= 30.25 && Number(h.lat) <= 33.45 && Number(h.lon) >= 75.45 && Number(h.lon) <= 79.15) : null;
+          const hit = Array.isArray(hits) ? hits.find((h) => Number(h.lat) >= 6.5 && Number(h.lat) <= 37.5 && Number(h.lon) >= 68.0 && Number(h.lon) <= 97.5) : null;
           if (!hit) {
-            showToast('Could not find inside Himachal Pradesh — enter coordinates manually.', 'error');
+            showToast('Could not find inside India — enter coordinates manually.', 'error');
           } else {
             dom.adminPoiLat.value = Number(hit.lat).toFixed(5);
             dom.adminPoiLng.value = Number(hit.lon).toFixed(5);
+            if (dom.adminPoiState && !dom.adminPoiState.value.trim() && hit.address && hit.address.state) {
+              dom.adminPoiState.value = hit.address.state;
+            }
             showToast(`Coordinates found: ${dom.adminPoiLat.value}, ${dom.adminPoiLng.value}`, 'success');
           }
         } catch {
@@ -1441,10 +1448,13 @@
         const name = dom.adminPoiName.value.trim();
         const cat = dom.adminPoiCat.value;
         const place = dom.adminPoiPlace.value.trim();
+        const poiState = (dom.adminPoiState?.value || '').trim() || 'Himachal Pradesh';
         const lat = Number(dom.adminPoiLat.value);
         const lng = Number(dom.adminPoiLng.value);
-        if (name.length < 3 || place.length < 2) return showToast('Enter valid name and town.', 'error');
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return showToast('Enter valid coordinates or click Find Coords.', 'error');
+        if (name.length < 3 || place.length < 2) return showToast('Enter valid name and city/locality.', 'error');
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 6.5 || lat > 37.5 || lng < 68.0 || lng > 97.5) {
+          return showToast('Enter valid India coordinates or click Find Coords.', 'error');
+        }
 
         dom.btnAdminAddPoi.disabled = true;
         try {
@@ -1455,11 +1465,13 @@
             p_cat: cat,
             p_place: place,
             p_lat: lat,
-            p_lng: lng
+            p_lng: lng,
+            p_state: poiState,
+            p_country: 'India'
           });
           if (!res.ok) throw new Error(res.error || 'Could not add pin');
           dom.adminPoiForm.reset();
-          showToast(`Added "${name}" to Himachal map!`, 'success');
+          showToast(`Added "${name}" to live India map!`, 'success');
           await loadDashboard();
         } catch (err) {
           showToast(err.message || 'Could not add map pin', 'error');
