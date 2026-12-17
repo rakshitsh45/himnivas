@@ -283,16 +283,26 @@ input[type='range'] {
   min-width: 0;
 }
 
+.brand-group > div {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .brand-title-row {
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
 }
 
 .brand-name {
   font-size: 1.12rem;
   font-weight: 800;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-area-tag {
@@ -316,7 +326,14 @@ input[type='range'] {
   display: none;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.main-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .mobile-nav {
@@ -325,10 +342,16 @@ input[type='range'] {
   gap: 6px;
   padding-bottom: 10px;
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mobile-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .mobile-nav .nav-tab {
-  flex: 1;
+  flex: 1 0 auto;
   text-align: center;
   padding: 6px 10px;
   font-size: 0.78rem;
@@ -2231,14 +2254,41 @@ input[type='range'] {
     display: none;
   }
   .header-inner {
+    flex-wrap: wrap;
+    padding-top: 8px;
+    padding-bottom: 8px;
     gap: 8px;
+    min-height: 56px;
   }
   .brand-group {
-    flex: 1;
+    flex: 1 1 160px;
     min-width: 0;
   }
   .header-area-tag {
     display: none;
+  }
+  #admin-shell .header-area-tag {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .header-right-actions {
+    gap: 6px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .header-right-actions .btn-sm,
+  .header-right-actions .btn-logout {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+    min-height: 30px;
+  }
+  #admin-shell .header-right-actions {
+    width: 100%;
+    justify-content: flex-start;
+    padding-top: 2px;
+  }
+  #admin-shell #btn-admin-logout {
+    margin-left: auto;
   }
   #btn-go-admin {
     padding: 5px 10px;
