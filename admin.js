@@ -485,6 +485,7 @@
                   ${item.isFeatured ? '<span class="admin-status-badge badge-featured">Featured</span>' : ''}
                   ${item.isVerified ? '<span class="admin-status-badge badge-verified">HimNivas Verified</span>' : ''}
                   ${item.couponUsed ? `<span class="admin-status-badge badge-verified">Coupon: ${escapeHtml(item.couponUsed)}</span>` : ''}
+                  ${item.status === 'pending' && item.paymentStatus === 'paid' ? '<span class="admin-status-badge badge-approved">Payment Verified</span>' : ''}
                   ${item.paymentStatus === 'pending_verification' ? '<span class="admin-status-badge badge-pending">UPI Pending</span>' : ''}
                   ${item.planExpiresAt
                     ? (item.isExpired || new Date(item.planExpiresAt).getTime() <= Date.now()

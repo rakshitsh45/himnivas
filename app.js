@@ -1738,9 +1738,13 @@
     dom.btnModalApplyCoupon = document.getElementById('btn-modal-apply-coupon');
     dom.modalCouponStatus = document.getElementById('modal-coupon-status');
     dom.paymentUpiInstructions = document.getElementById('payment-upi-instructions');
+    dom.paymentUpiQrWrap = document.getElementById('payment-upi-qr-wrap');
+    dom.paymentUpiQr = document.getElementById('payment-upi-qr');
     dom.btnUpiDeepLink = document.getElementById('btn-upi-deep-link');
     dom.btnCopyUpiId = document.getElementById('btn-copy-upi-id');
     dom.btnRazorpayPay = document.getElementById('btn-razorpay-pay');
+    dom.paymentRzpModeHint = document.getElementById('payment-rzp-mode-hint');
+    dom.btnFillMyOwnerInfo = document.getElementById('btn-fill-my-owner-info');
     dom.ownerPaymentForm = document.getElementById('owner-payment-form');
     dom.paymentUtrInput = document.getElementById('payment-utr-input');
     dom.paymentFormError = document.getElementById('payment-form-error');
@@ -4207,22 +4211,45 @@
     const payee = (p.upiPayeeName || 'HimNivas').trim();
     if (upiId) {
       const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${amount}&cu=INR&tn=${encodeURIComponent((isRenew ? 'HimNivas Renew ' : 'HimNivas Publish ') + draft.title.slice(0, 22))}`;
-      dom.paymentUpiInstructions.innerHTML = `Pay <strong>₹${amount}</strong> to UPI ID: <code>${escapeHtml(upiId)}</code> (${escapeHtml(payee)}), then enter your UTR number below.`;
+      dom.paymentUpiInstructions.innerHTML = `Pay <strong>₹${amount}</strong> to UPI ID: <code>${escapeHtml(upiId)}</code> (${escapeHtml(payee)}), then enter your 12-digit UTR number below.`;
       if (dom.btnUpiDeepLink) {
         dom.btnUpiDeepLink.href = upiUrl;
         dom.btnUpiDeepLink.classList.remove('hidden');
       }
       if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.remove('hidden');
+      if (dom.paymentUpiQrWrap && dom.paymentUpiQr && typeof window.qrcode === 'function') {
+        try {
+          const qr = window.qrcode(0, 'M');
+          qr.addData(upiUrl);
+          qr.make();
+          dom.paymentUpiQr.innerHTML = qr.createSvgTag(4, 2);
+          dom.paymentUpiQrWrap.classList.remove('hidden');
+        } catch {
+          dom.paymentUpiQrWrap.classList.add('hidden');
+        }
+      } else if (dom.paymentUpiQrWrap) {
+        dom.paymentUpiQrWrap.classList.add('hidden');
+      }
     } else {
       dom.paymentUpiInstructions.innerHTML = !isRenew && p.couponSlotsLeft > 0
         ? `UPI ID is being configured — use launch coupon <strong>${escapeHtml(p.defaultCouponCode || 'HIMFREE25')}</strong> above to publish FREE for 2 months, or contact <code>rakshitfiverr@gmail.com</code>.`
         : `Contact <code>rakshitfiverr@gmail.com</code> for UPI details, then enter your Transaction Ref below.`;
       if (dom.btnUpiDeepLink) dom.btnUpiDeepLink.classList.add('hidden');
       if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.add('hidden');
+      if (dom.paymentUpiQrWrap) dom.paymentUpiQrWrap.classList.add('hidden');
     }
 
     if (dom.btnRazorpayPay) {
       dom.btnRazorpayPay.classList.toggle('hidden', !p.razorpayKeyId);
+    }
+    if (dom.paymentRzpModeHint) {
+      const isTestKey = String(p.razorpayKeyId || '').startsWith('rzp_test_');
+      if (isTestKey) {
+        dom.paymentRzpModeHint.innerHTML = '<strong>Razorpay Test Mode:</strong> Real UPI apps cannot scan the Razorpay Test QR. In Razorpay popup, tap <strong>UPI → Enter UPI ID</strong> and use <code>success@razorpay</code> (or Card/Netbanking Success) to test.';
+        dom.paymentRzpModeHint.classList.remove('hidden');
+      } else {
+        dom.paymentRzpModeHint.classList.add('hidden');
+      }
     }
 
     dom.ownerPaymentModal.classList.remove('hidden');
@@ -5274,12 +5301,10 @@
     if (dom.ownerWhatsapp) dom.ownerWhatsapp.readOnly = true;
     if (dom.ownerPinStatus) dom.ownerPinStatus.textContent = 'Click "Find on Map", tap "Use My GPS", or click directly on the map below:';
     if (dom.ownerCouponInput) dom.ownerCouponInput.value = '';
-    const authUser = DataService.getAuthUser();
-    if (authUser && authUser.phone !== 'guest') {
-      if (dom.ownerName) dom.ownerName.value = authUser.name || '';
-      if (dom.ownerPhone) dom.ownerPhone.value = authUser.phone || '';
-      if (dom.ownerWhatsapp) dom.ownerWhatsapp.value = authUser.phone || '';
-    }
+    if (dom.ownerName) dom.ownerName.value = '';
+    if (dom.ownerPhone) dom.ownerPhone.value = '';
+    if (dom.ownerWhatsapp) dom.ownerWhatsapp.value = '';
+    if (dom.ownerEmail) dom.ownerEmail.value = '';
     updateDescriptionCounter();
     renderOwnerPhotoPreviews();
     refreshPricingUI();
@@ -6456,18 +6481,18 @@
 
     resetAllFilters();
     appState.highlightedId = savedListing.status === 'pending' ? null : listingDraft.id;
-    switchTab('discover');
-    refreshView();
-    if (appState.mapInstance) {
-      appState.mapInstance.setView([savedLat, savedLng], 13, { animate: true });
-    }
     if (savedListing.status === 'pending') {
-      showToast(`"${listingDraft.title}" submitted for review! View status anytime in My Properties.`, 'success');
+      switchTab('dashboard');
+      refreshView();
+      await loadAndRenderOwnerDashboard();
+      showToast(`Payment submitted! "${listingDraft.title}" has been sent to the Founder for approval.`, 'success');
     } else {
+      switchTab('discover');
+      refreshView();
+      if (appState.mapInstance) {
+        appState.mapInstance.setView([savedLat, savedLng], 13, { animate: true });
+      }
       showToast(`"${listingDraft.title}" is now live! (ID: ${savedListing.propertyCode || listingDraft.id})`, 'success');
-    }
-
-    if (savedListing.status !== 'pending') {
       setTimeout(() => {
         const card = document.getElementById(`card-${listingDraft.id}`);
         if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -6781,13 +6806,6 @@
         const submitBtn = dom.ownerForm.querySelector('button[type="submit"]');
         if (submitBtn) submitBtn.disabled = false;
       }
-      if (!guestState && !appState.editingFullListingId) {
-        if (dom.ownerName && !dom.ownerName.value) dom.ownerName.value = activeUser.name || '';
-        if (dom.ownerPhone && !dom.ownerPhone.value) dom.ownerPhone.value = activeUser.phone || '';
-        if (dom.ownerWhatsapp && !dom.ownerWhatsapp.value && dom.ownerWhatsappSame?.checked) {
-          dom.ownerWhatsapp.value = activeUser.phone || '';
-        }
-      }
       if (guestState) {
         lockWizardForUnauthenticated();
       }
@@ -6824,7 +6842,7 @@
           const rawDraft = localStorage.getItem(STORAGE_KEYS.PROPERTY_DRAFT);
           if (rawDraft) {
             const draftObj = JSON.parse(rawDraft);
-            if (draftObj && draftObj.propertyCategory && (!draftObj.ownerPhone || draftObj.ownerPhone === user.phone)) {
+            if (draftObj && draftObj.propertyCategory && (!draftObj.createdByPhone || draftObj.createdByPhone === user.phone)) {
               const returnTab = appState.activeTab;
               loadListingIntoWizard({ ...draftObj, status: 'draft' }, 'draft');
               if (draftObj.wizardStep) goToWizardStep(draftObj.wizardStep);
@@ -7217,8 +7235,13 @@
         e.preventDefault();
         dom.paymentFormError.classList.add('hidden');
         const utr = (dom.paymentUtrInput?.value || '').trim();
-        if (utr.length < 6) {
-          dom.paymentFormError.textContent = 'Enter a valid UPI UTR / Transaction Reference (min 6 characters).';
+        if (utr.includes('@')) {
+          dom.paymentFormError.textContent = 'Enter the 12-digit UTR / Ref number from your UPI payment receipt — NOT your UPI ID (@...).';
+          dom.paymentFormError.classList.remove('hidden');
+          return;
+        }
+        if (utr.length < 8) {
+          dom.paymentFormError.textContent = 'Enter a valid UPI UTR / Transaction Reference (min 8 characters).';
           dom.paymentFormError.classList.remove('hidden');
           return;
         }
@@ -7340,11 +7363,14 @@
                 resetWizardToFresh();
                 resetAllFilters();
                 appState.highlightedId = verifyOut.status === 'pending' ? null : draft.id;
-                switchTab('discover');
-                refreshView();
                 if (verifyOut.status === 'pending') {
-                  showToast(`Payment verified! "${draft.title}" is pending admin review.`, 'success');
+                  switchTab('dashboard');
+                  refreshView();
+                  await loadAndRenderOwnerDashboard();
+                  showToast(`Payment successful! "${draft.title}" approval request sent to Founder.`, 'success');
                 } else {
+                  switchTab('discover');
+                  refreshView();
                   showToast(`Payment verified! "${draft.title}" is now live!`, 'success');
                 }
               } catch (err) {
@@ -7825,6 +7851,19 @@
 
     if (dom.ownerDescription) {
       dom.ownerDescription.addEventListener('input', updateDescriptionCounter);
+    }
+
+    if (dom.btnFillMyOwnerInfo) {
+      dom.btnFillMyOwnerInfo.addEventListener('click', () => {
+        const authUser = DataService.getAuthUser();
+        if (!authUser || authUser.phone === 'guest') return;
+        if (dom.ownerName) dom.ownerName.value = authUser.name || '';
+        if (dom.ownerPhone) dom.ownerPhone.value = authUser.phone || '';
+        if (dom.ownerWhatsapp && dom.ownerWhatsappSame?.checked) {
+          dom.ownerWhatsapp.value = authUser.phone || '';
+        }
+        showToast('Filled with your signed-in details.');
+      });
     }
 
     if (dom.ownerWhatsappSame && dom.ownerWhatsapp && dom.ownerPhone) {

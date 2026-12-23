@@ -838,8 +838,11 @@
 
             <div class="form-grid">
               <div class="form-field">
-                <label for="owner-name" class="field-label">Owner / Caretaker Name *</label>
-                <input type="text" id="owner-name" class="text-input" placeholder="e.g. Rajesh Verma" required maxlength="60" />
+                <div class="otp-label-row">
+                  <label for="owner-name" class="field-label">Owner / Caretaker Name *</label>
+                  <button type="button" id="btn-fill-my-owner-info" class="btn-link">Use my login info</button>
+                </div>
+                <input type="text" id="owner-name" class="text-input" placeholder="e.g. Rajesh Verma" required maxlength="60" autocomplete="off" />
                 <small class="field-error hidden" id="err-owner-name"></small>
               </div>
 
@@ -856,7 +859,7 @@
                 <label for="owner-phone" class="field-label">10-Digit Mobile Number *</label>
                 <div class="phone-input-wrap">
                   <span class="phone-prefix">+91</span>
-                  <input type="tel" id="owner-phone" class="text-input phone-input" placeholder="e.g. 9816012345" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required />
+                  <input type="tel" id="owner-phone" class="text-input phone-input" placeholder="e.g. 9816012345" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required autocomplete="off" />
                 </div>
                 <small class="field-error hidden" id="err-owner-phone"></small>
               </div>
@@ -871,14 +874,14 @@
                 </div>
                 <div class="phone-input-wrap">
                   <span class="phone-prefix">+91</span>
-                  <input type="tel" id="owner-whatsapp" class="text-input phone-input" placeholder="10-digit WhatsApp number" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required />
+                  <input type="tel" id="owner-whatsapp" class="text-input phone-input" placeholder="10-digit WhatsApp number" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required autocomplete="off" />
                 </div>
                 <small class="field-error hidden" id="err-owner-whatsapp"></small>
               </div>
 
               <div class="form-field form-field-full">
                 <label for="owner-email" class="field-label">Email Address <span class="label-hint">(Optional — for receipts &amp; alerts)</span></label>
-                <input type="email" id="owner-email" class="text-input" placeholder="e.g. owner@example.com" maxlength="100" />
+                <input type="email" id="owner-email" class="text-input" placeholder="e.g. owner@example.com" maxlength="100" autocomplete="off" />
                 <small class="field-error hidden" id="err-owner-email"></small>
               </div>
 
@@ -1274,17 +1277,25 @@
       <div id="payment-upi-section" class="payment-upi-box">
         <strong style="display:block; margin-bottom:6px;">Pay via UPI (GPay / PhonePe / Paytm / BHIM)</strong>
         <p id="payment-upi-instructions" class="field-help"></p>
+        <div id="payment-upi-qr-wrap" class="hidden" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:10px;background:#ffffff;">
+          <div id="payment-upi-qr" aria-label="Scan UPI QR Code" style="line-height:0;"></div>
+          <div style="flex:1;min-width:170px;">
+            <strong style="display:block;font-size:0.86rem;color:#1b4332;">Scan QR from Phone</strong>
+            <span class="field-help" style="display:block;margin-top:2px;">Scan with GPay, PhonePe, Paytm or BHIM to pay directly, then enter your 12-digit UTR below.</span>
+          </div>
+        </div>
         <div id="payment-upi-actions" class="contact-actions-row" style="margin:10px 0;">
           <a id="btn-upi-deep-link" href="#" class="btn btn-primary btn-sm">Pay via UPI App</a>
           <button type="button" id="btn-copy-upi-id" class="btn btn-secondary btn-sm">Copy UPI ID</button>
           <button type="button" id="btn-razorpay-pay" class="btn btn-secondary btn-sm hidden">Pay Online (Razorpay)</button>
         </div>
+        <p id="payment-rzp-mode-hint" class="field-help hidden" style="margin:4px 0 8px;color:#92400e;"></p>
 
         <form id="owner-payment-form" class="modal-form" novalidate>
           <div class="form-field">
-            <label for="payment-utr-input" class="field-label">UPI Transaction ID / 12-Digit UTR Number *</label>
-            <input type="text" id="payment-utr-input" class="text-input" placeholder="e.g. 432198765432" minlength="6" maxlength="40" required />
-            <small class="field-help">After paying via UPI, enter the UTR / Ref number above. Founder verifies and activates your listing quickly.</small>
+            <label for="payment-utr-input" class="field-label">12-Digit UPI UTR / Bank Reference Number *</label>
+            <input type="text" id="payment-utr-input" class="text-input" placeholder="e.g. 432198765432 (12-digit UTR from payment receipt)" minlength="8" maxlength="40" required autocomplete="off" />
+            <small class="field-help">Enter the 12-digit UTR / Ref number shown after paying (do NOT enter your UPI ID). Founder verifies payment and approves your listing.</small>
           </div>
           <div id="payment-form-error" class="form-error hidden" role="alert"></div>
           <div class="modal-actions">
@@ -1680,7 +1691,8 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js" crossorigin=""></script>
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" crossorigin=""></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=24"></script>
+  <script src="./app.js?v=25"></script>
 </body>
 </html>
