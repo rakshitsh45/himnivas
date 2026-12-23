@@ -1737,6 +1737,9 @@
     dom.modalCouponInput = document.getElementById('modal-coupon-input');
     dom.btnModalApplyCoupon = document.getElementById('btn-modal-apply-coupon');
     dom.modalCouponStatus = document.getElementById('modal-coupon-status');
+    dom.paymentRazorpayPrimary = document.getElementById('payment-razorpay-primary');
+    dom.paymentRzpError = document.getElementById('payment-rzp-error');
+    dom.paymentManualUpiDetails = document.getElementById('payment-manual-upi-details');
     dom.paymentUpiInstructions = document.getElementById('payment-upi-instructions');
     dom.paymentUpiQrWrap = document.getElementById('payment-upi-qr-wrap');
     dom.paymentUpiQr = document.getElementById('payment-upi-qr');
@@ -4203,8 +4206,9 @@
     }
     if (dom.paymentUtrInput) dom.paymentUtrInput.value = '';
     if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
+    if (dom.paymentRzpError) dom.paymentRzpError.classList.add('hidden');
     if (dom.btnSubmitPaymentUtr) {
-      dom.btnSubmitPaymentUtr.textContent = isRenew ? `Submit ₹${monthly} Renewal UTR` : 'Submit Payment & Publish';
+      dom.btnSubmitPaymentUtr.textContent = isRenew ? `Submit ₹${monthly} Renewal UTR` : 'Submit UTR & Send Request';
     }
 
     const upiId = (p.upiId || '').trim();
@@ -4239,13 +4243,24 @@
       if (dom.paymentUpiQrWrap) dom.paymentUpiQrWrap.classList.add('hidden');
     }
 
+    const hasRazorpay = Boolean(p.razorpayKeyId);
+    if (dom.paymentRazorpayPrimary) {
+      dom.paymentRazorpayPrimary.classList.toggle('hidden', !hasRazorpay);
+    }
+    if (dom.paymentManualUpiDetails) {
+      dom.paymentManualUpiDetails.open = !hasRazorpay;
+    }
     if (dom.btnRazorpayPay) {
-      dom.btnRazorpayPay.classList.toggle('hidden', !p.razorpayKeyId);
+      const rzpLabel = `Pay ₹${amount} Instantly (UPI / QR / Card)`;
+      dom.btnRazorpayPay.classList.toggle('hidden', !hasRazorpay);
+      dom.btnRazorpayPay.disabled = false;
+      dom.btnRazorpayPay.textContent = rzpLabel;
+      dom.btnRazorpayPay.dataset.defaultLabel = rzpLabel;
     }
     if (dom.paymentRzpModeHint) {
       const isTestKey = String(p.razorpayKeyId || '').startsWith('rzp_test_');
       if (isTestKey) {
-        dom.paymentRzpModeHint.innerHTML = '<strong>Razorpay Test Mode:</strong> Real UPI apps cannot scan the Razorpay Test QR. In Razorpay popup, tap <strong>UPI → Enter UPI ID</strong> and use <code>success@razorpay</code> (or Card/Netbanking Success) to test.';
+        dom.paymentRzpModeHint.innerHTML = '<strong>Test Mode:</strong> Real phone QR scans will not work in Test Mode. In Razorpay popup, tap <strong>UPI → Enter UPI ID</strong> and enter <code>success@razorpay</code> (or Card/Netbanking Success).';
         dom.paymentRzpModeHint.classList.remove('hidden');
       } else {
         dom.paymentRzpModeHint.classList.add('hidden');
@@ -7299,16 +7314,28 @@
         const p = appState.pricing || {};
         if (!draft || !p.razorpayKeyId) return;
 
-        dom.paymentFormError.classList.add('hidden');
+        const defaultRzpLabel = dom.btnRazorpayPay.dataset.defaultLabel || 'Pay Instantly (UPI / QR / Card)';
+        const showRzpError = (msg) => {
+          if (dom.paymentRzpError) {
+            dom.paymentRzpError.textContent = msg;
+            dom.paymentRzpError.classList.remove('hidden');
+          }
+          if (dom.paymentFormError) {
+            dom.paymentFormError.textContent = msg;
+            dom.paymentFormError.classList.remove('hidden');
+          }
+        };
+
+        if (dom.paymentRzpError) dom.paymentRzpError.classList.add('hidden');
+        if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
         dom.btnRazorpayPay.disabled = true;
         dom.btnRazorpayPay.textContent = 'Creating Order...';
 
         const orderOut = await DataService.createRazorpayOrder(draft.id, isRenew ? 'renew' : 'create');
         if (!orderOut || !orderOut.ok) {
           dom.btnRazorpayPay.disabled = false;
-          dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
-          dom.paymentFormError.textContent = (orderOut && orderOut.error) || 'Could not start online checkout. Please pay via UPI.';
-          dom.paymentFormError.classList.remove('hidden');
+          dom.btnRazorpayPay.textContent = defaultRzpLabel;
+          showRzpError((orderOut && orderOut.error) || 'Could not start online checkout. Please pay via UPI.');
           return;
         }
 
@@ -7328,7 +7355,7 @@
             modal: {
               ondismiss: () => {
                 dom.btnRazorpayPay.disabled = false;
-                dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+                dom.btnRazorpayPay.textContent = defaultRzpLabel;
                 showToast('Payment cancelled. You can retry anytime or pay via UPI.', 'info');
               }
             },
@@ -7374,11 +7401,10 @@
                   showToast(`Payment verified! "${draft.title}" is now live!`, 'success');
                 }
               } catch (err) {
-                dom.paymentFormError.textContent = (err && err.message) || 'Could not verify payment. Contact support with your payment ID.';
-                dom.paymentFormError.classList.remove('hidden');
+                showRzpError((err && err.message) || 'Could not verify payment. Contact support with your payment ID.');
               } finally {
                 dom.btnRazorpayPay.disabled = false;
-                dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+                dom.btnRazorpayPay.textContent = defaultRzpLabel;
               }
             }
           });
@@ -7391,9 +7417,8 @@
               reason
             });
             dom.btnRazorpayPay.disabled = false;
-            dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
-            dom.paymentFormError.textContent = reason;
-            dom.paymentFormError.classList.remove('hidden');
+            dom.btnRazorpayPay.textContent = defaultRzpLabel;
+            showRzpError(reason);
             showToast(reason, 'error');
           });
           rzp.open();
@@ -7407,7 +7432,7 @@
           s.onload = openRzp;
           s.onerror = () => {
             dom.btnRazorpayPay.disabled = false;
-            dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+            dom.btnRazorpayPay.textContent = defaultRzpLabel;
             showToast('Could not load Razorpay. Please use UPI payment.', 'error');
           };
           document.head.appendChild(s);

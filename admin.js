@@ -988,7 +988,29 @@
       ? item.photoMeta
       : (Array.isArray(item.photos) ? item.photos.map((u) => ({ url: u, category: 'Property' })) : []);
 
+    const latestPay = (state.dashboard.payments || []).find((p) => p.listingId === item.id) || null;
+    const payStatusLabel = item.paymentStatus === 'paid'
+      ? 'Paid & Verified'
+      : item.paymentStatus === 'free_coupon'
+        ? `Free Coupon (${item.couponUsed || 'HIMFREE25'})`
+        : item.paymentStatus === 'pending_verification'
+          ? 'Pending UPI Verification'
+          : item.paymentStatus || '—';
+
     dom.inspectBody.innerHTML = `
+      <div class="review-section-card">
+        <div class="review-section-head"><h4>Payment &amp; Subscription</h4></div>
+        <div class="review-kv-grid">
+          <div class="review-kv-item"><span>Payment Status</span><strong>${escapeHtml(payStatusLabel)}</strong></div>
+          <div class="review-kv-item"><span>Plan</span><strong>${escapeHtml(item.listingPlan || '—')}</strong></div>
+          ${latestPay ? `
+            <div class="review-kv-item"><span>Method &amp; Amount</span><strong>${escapeHtml((latestPay.paymentMethod || '').toUpperCase())} · ${formatRupees(latestPay.amountInr)}</strong></div>
+            <div class="review-kv-item"><span>Payment Ref / UTR</span><strong>${escapeHtml(latestPay.paymentRef || '—')}</strong></div>
+          ` : ''}
+          ${item.planExpiresAt ? `<div class="review-kv-item"><span>Plan Valid Until</span><strong>${escapeHtml(formatDate(item.planExpiresAt))}</strong></div>` : ''}
+        </div>
+      </div>
+
       <div class="review-section-card">
         <div class="review-section-head"><h4>Property &amp; Category Details</h4></div>
         <div class="review-kv-grid">
