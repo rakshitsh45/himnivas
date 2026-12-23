@@ -8,3 +8,4 @@ android-app/
 signing-key-info.txt
 .env
 .env.*
+supabase/.temp/
