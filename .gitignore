@@ -6,3 +6,5 @@ android-app/
 *.keystore
 *.jks
 signing-key-info.txt
+.env
+.env.*

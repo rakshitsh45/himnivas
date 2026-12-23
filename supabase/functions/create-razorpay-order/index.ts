@@ -55,8 +55,11 @@ Deno.serve(async (req: Request) => {
     const listingId = String(body?.listingId || "").trim();
     const mode = body?.mode === "renew" ? "renew" : "create";
 
-    if (!/^[6-9]\d{9}$/.test(phone) || sessionToken.length < 16 || !listingId) {
-      return json(req, { ok: false, error: "Verified mobile session and listing ID are required." }, 400);
+    if (!/^[6-9]\d{9}$/.test(phone) || sessionToken.length < 16) {
+      return json(req, { ok: false, error: "Verified mobile login session required." }, 401);
+    }
+    if (!listingId) {
+      return json(req, { ok: false, error: "Listing ID is required." }, 400);
     }
 
     const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET")?.trim();
@@ -65,7 +68,7 @@ Deno.serve(async (req: Request) => {
         ok: false,
         code: "RAZORPAY_NOT_CONFIGURED",
         error: "Razorpay server secret is not configured yet. Please pay via UPI or apply launch coupon HIMFREE25.",
-      });
+      }, 500);
     }
 
     const prep = await callRpc("internal_prepare_razorpay_order", {
@@ -77,16 +80,31 @@ Deno.serve(async (req: Request) => {
 
     const prepData = (prep.data || {}) as Record<string, unknown>;
     if (!prep.ok || !prepData.ok) {
+      const errMsg = String(prepData.error || "Could not prepare payment order.");
+      const isAuthErr = /session|own/i.test(errMsg);
       return json(req, {
         ok: false,
         code: prepData.code || "ORDER_PREP_FAILED",
-        error: String(prepData.error || "Could not prepare payment order."),
-      });
+        error: errMsg,
+      }, isAuthErr ? 401 : 400);
     }
 
-    const keyId = String(prepData.keyId || "");
+    const keyId = String(prepData.keyId || Deno.env.get("RAZORPAY_KEY_ID") || "").trim();
+    if (!keyId) {
+      return json(req, {
+        ok: false,
+        code: "RAZORPAY_NOT_CONFIGURED",
+        error: "Razorpay Key ID is not configured.",
+      }, 500);
+    }
     const amountInr = Number(prepData.amountInr || 0);
     const amountPaise = Math.round(amountInr * 100);
+    if (!Number.isInteger(amountPaise) || amountPaise < 100) {
+      return json(req, {
+        ok: false,
+        error: "Payment amount must be at least 100 paise (₹1).",
+      }, 400);
+    }
     const planType = String(prepData.planType || "initial_99");
     const propertyCode = String(prepData.propertyCode || "");
     const listingTitle = String(prepData.listingTitle || "HimNivas Property");
@@ -118,7 +136,7 @@ Deno.serve(async (req: Request) => {
       return json(req, {
         ok: false,
         error: rzpOrder?.error?.description || "Could not create Razorpay order. Please try UPI.",
-      }, 502);
+      }, rzpRes.status === 401 ? 401 : 500);
     }
 
     const rec = await callRpc("internal_record_razorpay_order", {
@@ -139,9 +157,11 @@ Deno.serve(async (req: Request) => {
     return json(req, {
       ok: true,
       orderId: String(rzpOrder.id),
+      order_id: String(rzpOrder.id),
       keyId,
       amountInr,
       amountPaise,
+      amount: amountPaise,
       currency: "INR",
       planType,
       listingTitle,

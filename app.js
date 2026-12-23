@@ -1434,7 +1434,10 @@
     appliedCoupon: null,
     pendingListingDraft: null,
     pendingAuthCategory: null,
-    initialDeepLinkApplied: false
+    initialDeepLinkApplied: false,
+    deepLinkLocationApplied: false,
+    explicitCityQuery: '',
+    geoReadyPromise: null
   };
 
   const dom = {};
@@ -1942,6 +1945,33 @@
         ${ev.note ? `<div class="booking-timeline-note">${escapeHtml(ev.note)}</div>` : ''}
       </div>
     `).join('')}</div>`;
+  }
+
+  function syncSearchParamsToUrl() {
+    if (!window.history || typeof window.history.replaceState !== 'function') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (appState.smartQueryRaw && appState.smartQueryRaw.trim()) {
+        params.set('q', appState.smartQueryRaw.trim());
+      } else {
+        params.delete('q');
+      }
+      if (appState.explicitCityQuery && appState.explicitCityQuery.trim()) {
+        params.set('city', appState.explicitCityQuery.trim());
+      } else {
+        params.delete('city');
+      }
+      if (appState.filters.state && appState.filters.state !== 'all') {
+        params.set('state', appState.filters.state);
+      } else {
+        params.delete('state');
+      }
+      const qs = params.toString();
+      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      window.history.replaceState(null, '', nextUrl);
+    } catch {
+      // Ignore URL update restrictions
+    }
   }
 
   function syncBrowserUrlForTab() {
@@ -3096,10 +3126,15 @@
       appState.filters.state = poi.state;
       if (dom.filterState) dom.filterState.value = poi.state;
       appState.filters.radiusKm = 'all';
-    } else if (poi.state && appState.filters.state && appState.filters.state !== 'all' && appState.filters.state !== poi.state) {
-      appState.filters.state = 'all';
-      if (dom.filterState) dom.filterState.value = 'all';
+      appState.explicitCityQuery = '';
+    } else {
+      appState.explicitCityQuery = poi.name || '';
+      if (poi.state && appState.filters.state && appState.filters.state !== 'all' && appState.filters.state !== poi.state) {
+        appState.filters.state = 'all';
+        if (dom.filterState) dom.filterState.value = 'all';
+      }
     }
+    syncSearchParamsToUrl();
     dom.citySearchInput.value = poi.name;
     dom.worldSearchInput.value = poi.name;
     if (dom.poiAutocomplete) dom.poiAutocomplete.classList.add('hidden');
@@ -3484,13 +3519,16 @@
         appState.filters.state = hit.name;
         if (dom.filterState) dom.filterState.value = hit.name;
         appState.filters.radiusKm = 'all';
+        appState.explicitCityQuery = '';
       } else {
         appState.referencePoint = { type: 'search', name: hit.name, lat: hit.lat, lng: hit.lng };
+        appState.explicitCityQuery = hit.name;
         if (appState.filters.state && appState.filters.state !== 'all' && hit.state && hit.state.toLowerCase() !== appState.filters.state.toLowerCase()) {
           appState.filters.state = 'all';
           if (dom.filterState) dom.filterState.value = 'all';
         }
       }
+      syncSearchParamsToUrl();
       dom.citySearchInput.value = hit.name;
       dom.worldSearchInput.value = hit.name;
       dom.btnLiveGps.classList.remove('gps-active');
@@ -3740,15 +3778,16 @@
   /* =========================================================================
    * 8. SEARCH, FILTERS, OWNER SUBMIT & AUTH FLOWS
    * ========================================================================= */
-  function clearSmartSearch() {
+  function clearSmartSearch(options = {}) {
     appState.smartQueryRaw = '';
     appState.parsedIntent = null;
     dom.smartSearchInput.value = '';
     dom.btnClearSearch.classList.add('hidden');
+    if (options.syncUrl !== false) syncSearchParamsToUrl();
     refreshView();
   }
 
-  function applySmartSearch(queryText) {
+  function applySmartSearch(queryText, options = {}) {
     const trimmed = (queryText || '').trim();
     appState.smartQueryRaw = trimmed;
     dom.smartSearchInput.value = trimmed;
@@ -3783,6 +3822,7 @@
       }
     }
 
+    if (options.syncUrl !== false) syncSearchParamsToUrl();
     refreshView();
   }
 
@@ -3829,6 +3869,9 @@
     dom.toggleOffMaps.checked = false;
     if (dom.toggleSaved) dom.toggleSaved.checked = false;
     if (dom.toggleMyListings) dom.toggleMyListings.checked = false;
+    appState.explicitCityQuery = '';
+    if (dom.citySearchInput) dom.citySearchInput.value = '';
+    if (dom.worldSearchInput) dom.worldSearchInput.value = '';
     if (appState.referencePoint.type === 'none') {
       appState.referencePoint.name = 'India';
       if (dom.locationStatus) {
@@ -3837,7 +3880,7 @@
       }
     }
 
-    clearSmartSearch();
+    clearSmartSearch({ syncUrl: true });
   }
 
   function updateSavedChipLabel() {
@@ -3846,7 +3889,8 @@
     dom.labelSavedChip.textContent = n > 0 ? `Saved PGs (${n})` : 'Saved PGs';
   }
 
-  function applyDeepLinkListing() {
+  async function applyDeepLinkListing() {
+    if (appState.initialDeepLinkApplied) return false;
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
     const catParam = (params.get('category') || '').trim();
@@ -3854,6 +3898,7 @@
     const reqStep = parseInt(params.get('step') || '1', 10);
 
     if (tabParam === 'onboard') {
+      appState.initialDeepLinkApplied = true;
       if (!isOwnerAuthenticated()) {
         switchTab('onboard');
         if (validCat || (Number.isFinite(reqStep) && reqStep > 1)) {
@@ -3878,11 +3923,13 @@
     }
 
     if (tabParam === 'dashboard') {
+      appState.initialDeepLinkApplied = true;
       switchTab('dashboard');
       return true;
     }
 
     if (tabParam === 'bookings') {
+      appState.initialDeepLinkApplied = true;
       switchTab('bookings');
       return true;
     }
@@ -3891,6 +3938,7 @@
     if (bookId) {
       const bookMatch = DataService.getAllListings().find((l) => l.id === bookId);
       if (bookMatch) {
+        appState.initialDeepLinkApplied = true;
         appState.highlightedId = bookMatch.id;
         refreshView();
         startHimNivasBooking(bookMatch.id);
@@ -3899,25 +3947,139 @@
     }
 
     const pgId = params.get('pg');
-    if (!pgId) return false;
-    const match = DataService.getAllListings().find((l) => l.id === pgId);
-    if (!match) return false;
-    DataService.recordPropertyView(match.id, 'deep_link');
-    appState.filters.radiusKm = 'all';
-    if (dom.radiusFilterGroup) {
-      dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.value === 'all');
+    if (pgId) {
+      const match = DataService.getAllListings().find((l) => l.id === pgId);
+      if (match) {
+        appState.initialDeepLinkApplied = true;
+        DataService.recordPropertyView(match.id, 'deep_link');
+        appState.filters.radiusKm = 'all';
+        if (dom.radiusFilterGroup) {
+          dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.value === 'all');
+          });
+        }
+        appState.highlightedId = match.id;
+        refreshView();
+        if (appState.mapInstance) {
+          appState.mapInstance.setView([match.lat, match.lng], 15, { animate: true });
+        }
+        setTimeout(() => {
+          const card = document.getElementById(`card-${match.id}`);
+          if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 180);
+        return true;
+      }
+    }
+
+    const qParam = (params.get('q') || '').trim();
+    const cityParam = (params.get('city') || '').trim();
+    const stateParam = (params.get('state') || '').trim();
+    if (!qParam && !cityParam && !stateParam) return false;
+
+    appState.initialDeepLinkApplied = true;
+    appState.deepLinkLocationApplied = true;
+
+    if (appState.geoReadyPromise) {
+      try {
+        await appState.geoReadyPromise;
+      } catch {
+        // Proceed with built-in hubs fallback if geo loader failed
+      }
+    }
+
+    let needsRefresh = false;
+
+    if (stateParam && stateParam.toLowerCase() !== 'all') {
+      const rawSt = stateParam.toLowerCase();
+      const aliasMap = {
+        hp: 'Himachal Pradesh', dl: 'Delhi', ka: 'Karnataka', mh: 'Maharashtra',
+        pb: 'Punjab', hr: 'Haryana', up: 'Uttar Pradesh', uk: 'Uttarakhand',
+        ts: 'Telangana', tg: 'Telangana', tn: 'Tamil Nadu', wb: 'West Bengal',
+        rj: 'Rajasthan', gj: 'Gujarat', mp: 'Madhya Pradesh', br: 'Bihar',
+        kl: 'Kerala', ga: 'Goa', ch: 'Chandigarh', jk: 'Jammu and Kashmir'
+      };
+      const targetLower = (aliasMap[rawSt] || stateParam).toLowerCase();
+      const stObj = (appState.indiaStates || []).find(
+        (s) => s.name.toLowerCase() === targetLower || (s.code || '').toLowerCase() === rawSt
+      );
+      const resolvedState = stObj ? stObj.name : stateParam;
+      appState.filters.state = resolvedState;
+      if (dom.filterState) {
+        if (!Array.from(dom.filterState.options).some((o) => o.value === resolvedState)) {
+          const opt = document.createElement('option');
+          opt.value = resolvedState;
+          opt.textContent = resolvedState;
+          dom.filterState.appendChild(opt);
+        }
+        dom.filterState.value = resolvedState;
+      }
+      if (!cityParam) {
+        appState.filters.radiusKm = 'all';
+        dom.radiusFilterGroup?.querySelectorAll('.filter-pill').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.value === 'all');
+        });
+        if (stObj && appState.mapInstance) {
+          appState.mapInstance.setView([stObj.lat, stObj.lng], 7, { animate: true });
+        }
+        appState.referencePoint = {
+          type: 'none',
+          name: resolvedState,
+          lat: stObj ? stObj.lat : INDIA_CENTER.lat,
+          lng: stObj ? stObj.lng : INDIA_CENTER.lng
+        };
+        if (dom.locationStatus) {
+          dom.locationStatus.classList.remove('is-error');
+          dom.locationStatus.innerHTML = `Showing stays in <strong>${escapeHtml(resolvedState)}</strong>`;
+        }
+      }
+      needsRefresh = true;
+    }
+
+    if (cityParam) {
+      let hit = null;
+      const normalizedCity = CITY_ALIASES[cityParam.toLowerCase()] || cityParam.toLowerCase();
+      const localHub = (appState.indiaHubs || HP_HUBS).find((h) => {
+        const candidates = [h.name, h.city, h.district, ...(h.keys || [])].filter(Boolean).map((k) => k.toLowerCase());
+        return candidates.some((k) => k === cityParam.toLowerCase() || k === normalizedCity || k.includes(normalizedCity));
       });
+      if (localHub) {
+        hit = { lat: localHub.lat, lng: localHub.lng, name: localHub.name, state: localHub.state || '' };
+      } else {
+        try {
+          hit = await geocodePlace(cityParam);
+        } catch {
+          hit = null;
+        }
+      }
+
+      if (hit && hit.lat && hit.lng) {
+        appState.referencePoint = { type: 'search', name: hit.name, lat: hit.lat, lng: hit.lng };
+        appState.explicitCityQuery = cityParam;
+        if (dom.citySearchInput) dom.citySearchInput.value = hit.name;
+        if (dom.worldSearchInput) dom.worldSearchInput.value = hit.name;
+        if (!stateParam && appState.filters.state !== 'all' && hit.state && hit.state.toLowerCase() !== appState.filters.state.toLowerCase()) {
+          appState.filters.state = 'all';
+          if (dom.filterState) dom.filterState.value = 'all';
+        }
+        if (dom.locationStatus) {
+          dom.locationStatus.classList.remove('is-error');
+          dom.locationStatus.innerHTML = `Showing stays near <strong>${escapeHtml(hit.name)}</strong>`;
+        }
+        if (appState.mapInstance) {
+          appState.mapInstance.setView([hit.lat, hit.lng], hit.isPoi ? 16 : 12, { animate: true });
+        }
+        needsRefresh = true;
+      }
     }
-    appState.highlightedId = match.id;
-    refreshView();
-    if (appState.mapInstance) {
-      appState.mapInstance.setView([match.lat, match.lng], 15, { animate: true });
+
+    if (qParam) {
+      applySmartSearch(qParam, { syncUrl: false });
+      needsRefresh = false;
     }
-    setTimeout(() => {
-      const card = document.getElementById(`card-${match.id}`);
-      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 180);
+
+    if (needsRefresh) {
+      refreshView();
+    }
     return true;
   }
 
@@ -6656,7 +6818,7 @@
       openCategoryListingForm(pendingCat, 1);
       showToast(`Signed in! Complete your ${PROPERTY_CATEGORIES[pendingCat].label} details below.`, 'success');
     } else {
-      const handledDeepLink = applyDeepLinkListing();
+      const handledDeepLink = await applyDeepLinkListing();
       if (isNowAuthed && !handledDeepLink && !appState.selectedCategory && !appState.editingFullListingId) {
         try {
           const rawDraft = localStorage.getItem(STORAGE_KEYS.PROPERTY_DRAFT);
@@ -6687,7 +6849,7 @@
     if (appState.mapInstance && appState.showMap) {
       setTimeout(() => appState.mapInstance.invalidateSize(), 120);
     }
-    if (!appState.autoLocateAttempted) {
+    if (!appState.autoLocateAttempted && !appState.deepLinkLocationApplied) {
       appState.autoLocateAttempted = true;
       autoDetectLocation(true);
     }
@@ -6890,6 +7052,7 @@
         } else if (appState.referencePoint.type === 'none') {
           dom.locationStatus.textContent = 'Search any city, locality or campus across India';
         }
+        syncSearchParamsToUrl();
         refreshView();
       });
     }
@@ -7143,6 +7306,7 @@
               ondismiss: () => {
                 dom.btnRazorpayPay.disabled = false;
                 dom.btnRazorpayPay.textContent = 'Pay Online (Razorpay)';
+                showToast('Payment cancelled. You can retry anytime or pay via UPI.', 'info');
               }
             },
             handler: async (response) => {
@@ -8798,7 +8962,7 @@
     }
 
     initMap();
-    loadGeoData();
+    appState.geoReadyPromise = loadGeoData();
     bindEvents();
     syncAuthScreen({ keepLoginOpenIfGuest: keepModalOpenOnBoot });
     registerServiceWorker();

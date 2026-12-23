@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /data/
+Disallow: /supabase/
+Disallow: /server.ps1
+Disallow: /Start-RoomSaathi.bat
 
 Sitemap: https://himnivas.in/sitemap.xml

@@ -77,9 +77,9 @@ Deno.serve(async (req: Request) => {
     const action = String(body?.action || "verify");
     const phone = String(body?.phone || "").replace(/\D/g, "");
     const sessionToken = String(body?.sessionToken || "").trim();
-    const orderId = String(body?.orderId || "").trim();
-    const paymentId = String(body?.paymentId || "").trim();
-    const signature = String(body?.signature || "").trim();
+    const orderId = String(body?.orderId || body?.razorpay_order_id || "").trim();
+    const paymentId = String(body?.paymentId || body?.razorpay_payment_id || "").trim();
+    const signature = String(body?.signature || body?.razorpay_signature || "").trim();
 
     if (!/^[6-9]\d{9}$/.test(phone) || sessionToken.length < 16) {
       return json(req, { ok: false, error: "Verified mobile login session required." }, 401);
