@@ -4297,6 +4297,13 @@ a.nav-tab {
   background: var(--snow);
 }
 
+.notif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .notif-card-unread {
   border-left: 4px solid var(--pine-600);
   background: var(--mist-50);

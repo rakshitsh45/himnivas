@@ -1583,6 +1583,7 @@
       dashboard: document.getElementById('tab-dashboard')
     };
     dom.navBookingsBadge = document.getElementById('nav-bookings-badge');
+    dom.navAdminBadge = document.getElementById('nav-admin-badge');
     dom.navOwnerBadge = document.getElementById('nav-owner-badge');
 
     dom.citySearchInput = document.getElementById('city-search-input');
@@ -5856,7 +5857,11 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function updateNavNotificationBadges(userUnread = null, ownerUnread = null) {
+  function updateNavNotificationBadges(userUnread = null, ownerUnread = null, adminUnread = null) {
+    if (dom.navAdminBadge && adminUnread !== null) {
+      dom.navAdminBadge.textContent = String(adminUnread);
+      dom.navAdminBadge.classList.toggle('hidden', adminUnread <= 0);
+    }
     if (dom.navBookingsBadge && userUnread !== null) {
       dom.navBookingsBadge.textContent = String(userUnread);
       dom.navBookingsBadge.classList.toggle('hidden', userUnread <= 0);
@@ -5993,7 +5998,7 @@
     if (dom.bookingsGuestNotice) dom.bookingsGuestNotice.classList.toggle('hidden', !isGuest);
     if (dom.userBookingsContent) dom.userBookingsContent.classList.toggle('hidden', isGuest);
     if (isGuest) {
-      updateNavNotificationBadges(0, null);
+      updateNavNotificationBadges(0, 0, 0);
       return;
     }
 
@@ -6011,7 +6016,7 @@
     appState.userBookings.bookings = Array.isArray(res.bookings) ? res.bookings : [];
     appState.userBookings.notifications = Array.isArray(res.notifications) ? res.notifications : [];
     appState.userBookings.unreadCount = Number(res.unreadCount || 0);
-    updateNavNotificationBadges(appState.userBookings.unreadCount, null);
+    updateNavNotificationBadges(appState.userBookings.unreadCount, res.ownerUnreadCount ?? null, res.adminUnreadCount ?? null);
     renderUserBookings();
   }
 
@@ -6928,7 +6933,10 @@
                   <p class="admin-item-meta">${escapeHtml(n.message)}</p>
                   <p class="admin-item-submeta">${escapeHtml(formatBookingDateTime(n.createdAt))}</p>
                 </div>
-                ${!n.isRead ? `<button type="button" class="btn btn-secondary btn-xs" data-owner-notif-read="${escapeHtml(n.id)}">Mark Read</button>` : '<span class="admin-status-badge badge-hidden">Read</span>'}
+                <div class="notif-actions">
+                  <button type="button" class="btn btn-primary btn-xs" data-owner-notif-open="${escapeHtml(n.id)}">${n.bookingId ? 'View Booking' : n.listingId ? 'View Properties' : 'View Plan'}</button>
+                  ${!n.isRead ? `<button type="button" class="btn btn-secondary btn-xs" data-owner-notif-read="${escapeHtml(n.id)}">Mark Read</button>` : '<span class="admin-status-badge badge-hidden">Read</span>'}
+                </div>
               </div>
             </article>
           `).join('')
@@ -7616,7 +7624,7 @@
       loadAndRenderUserBookings();
     } else if (isNowAuthed) {
       DataService.fetchMyBookings().then((r) => {
-        if (r && r.ok) updateNavNotificationBadges(Number(r.unreadCount || 0), null);
+        if (r && r.ok) updateNavNotificationBadges(Number(r.unreadCount || 0), r.ownerUnreadCount ?? null, r.adminUnreadCount ?? null);
       }).catch(() => {});
     }
     if (appState.mapInstance && appState.showMap) {
@@ -7732,6 +7740,7 @@
       DataService.loginUser({ name: 'HimNivas Guest', phone: 'guest' });
       resetWizardToFresh();
       lockWizardForUnauthenticated();
+      updateNavNotificationBadges(0, 0, 0);
       syncBrowserUrlForTab();
       syncAuthScreen();
       showToast('Logged out successfully.');
@@ -9384,6 +9393,17 @@
     }
     if (dom.ownerNotificationsList) {
       dom.ownerNotificationsList.addEventListener('click', async (e) => {
+        const openBtn = e.target.closest('button[data-owner-notif-open]');
+        if (openBtn) {
+          const notif = (appState.ownerDashboard.notifications || []).find((n) => n.id === openBtn.dataset.ownerNotifOpen);
+          if (!notif) return;
+          switchOwnerSection(notif.bookingId ? 'bookings' : notif.listingId ? 'properties' : 'overview');
+          if (!notif.isRead) {
+            await DataService.markNotificationsRead(notif.id, 'owner');
+            await loadAndRenderOwnerDashboard();
+          }
+          return;
+        }
         const btn = e.target.closest('button[data-owner-notif-read]');
         if (!btn) return;
         await DataService.markNotificationsRead(btn.dataset.ownerNotifRead, 'owner');

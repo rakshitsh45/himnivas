@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=26" />
+  <link rel="stylesheet" href="./styles.css?v=27" />
   <link rel="stylesheet" href="./theme.css?v=15" />
 </head>
 <body>
@@ -86,6 +86,7 @@
 
         <nav class="main-nav" aria-label="Admin Tabs">
           <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="notifications">Notifications <span class="nav-notif-badge admin-notif-badge hidden">0</span></button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="bookings">Bookings &amp; Verifications</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="issues">Reported Issues</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Plans, HIM25 &amp; Payments</button>
@@ -106,6 +107,7 @@
 
       <div class="mobile-nav no-scrollbar container" aria-label="Mobile Admin Tabs">
         <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="notifications">Notifications <span class="nav-notif-badge admin-notif-badge hidden">0</span></button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="bookings">Bookings</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="issues">Issues</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments</button>
@@ -541,6 +543,14 @@
         </div>
         <div id="admin-leads-list" class="admin-cards-stack"></div>
       </section>
+
+      <section id="admin-tab-notifications" class="admin-tab-panel hidden">
+        <div class="admin-toolbar">
+          <h2 class="admin-section-heading">Notifications</h2>
+          <button type="button" id="btn-admin-mark-all-read" class="btn btn-secondary btn-sm hidden">Mark All Read</button>
+        </div>
+        <div id="admin-notifications-list" class="admin-cards-stack"></div>
+      </section>
     </main>
   </div>
 
@@ -601,6 +611,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=17"></script>
+  <script src="./admin.js?v=18"></script>
 </body>
 </html>

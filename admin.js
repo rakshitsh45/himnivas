@@ -302,12 +302,13 @@
   async function loadDashboard({ silentAuthError = false } = {}) {
     if (!state.authUser) return false;
     try {
-      const [data, analytics] = await Promise.all([
+      const [data, analytics, notifs] = await Promise.all([
         callRpc('admin_get_dashboard', {
           p_phone: state.authUser.phone,
           p_session_token: state.authUser.sessionToken
         }),
-        loadRevenueAnalytics().catch(() => null)
+        loadRevenueAnalytics().catch(() => null),
+        fetchNotifications()
       ]);
       if (!data.ok) {
         if (!silentAuthError) {
@@ -316,6 +317,7 @@
         return false;
       }
       if (analytics && analytics.ok) state.analytics = analytics;
+      state.notifications = notifs;
       state.dashboard = {
         settings: data.settings || { autoApproveListings: true },
         stats: data.stats || {},
@@ -346,6 +348,7 @@
   function renderAll() {
     renderSettingsAndKpis();
     renderListings();
+    renderNotifications();
     renderBookingsAndVerifications();
     renderReportedIssues();
     renderPaymentsAndCoupons();
@@ -968,6 +971,65 @@
     `).join('');
   }
 
+  function fetchNotifications() {
+    return callRpc('admin_get_notifications', {
+      p_phone: state.authUser.phone,
+      p_session_token: state.authUser.sessionToken
+    }).catch(() => null);
+  }
+
+  function renderNotifications() {
+    const res = state.notifications;
+    const unread = res && res.ok ? Number(res.unreadCount || 0) : 0;
+    document.querySelectorAll('.admin-notif-badge').forEach((el) => {
+      el.textContent = String(unread);
+      el.classList.toggle('hidden', unread <= 0);
+    });
+    dom.btnMarkAllRead.classList.toggle('hidden', unread <= 0);
+
+    if (!res || !res.ok) {
+      dom.notificationsList.innerHTML = '<div class="admin-empty">Could not load notifications. Tap Refresh to try again.</div>';
+      return;
+    }
+    const items = Array.isArray(res.notifications) ? res.notifications : [];
+    dom.notificationsList.innerHTML = items.length
+      ? items.map((n) => {
+          const hasListing = n.listingId && state.dashboard.listings.some((l) => l.id === n.listingId);
+          return `
+            <article class="admin-item-card admin-compact-card ${n.isRead ? '' : 'notif-card-unread'}">
+              <div class="admin-item-top">
+                <div>
+                  <h3>${escapeHtml(n.title)}</h3>
+                  <p class="admin-item-meta">${escapeHtml(n.message)}</p>
+                  <p class="admin-item-submeta">${escapeHtml(formatDate(n.createdAt))}</p>
+                </div>
+                <div class="notif-actions">
+                  ${hasListing ? `<button type="button" class="btn btn-primary btn-xs" data-notif-listing="${escapeHtml(n.listingId)}" data-notif-id="${escapeHtml(n.id)}">View Property</button>` : ''}
+                  ${n.isRead ? '<span class="admin-status-badge badge-hidden">Read</span>' : `<button type="button" class="btn btn-secondary btn-xs" data-notif-read="${escapeHtml(n.id)}">Mark Read</button>`}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('')
+      : '<div class="admin-empty">No notifications yet.</div>';
+  }
+
+  async function markNotificationsRead(notificationId = null) {
+    try {
+      const res = await callRpc('mark_notifications_read', {
+        p_phone: state.authUser.phone,
+        p_session_token: state.authUser.sessionToken,
+        p_notification_id: notificationId,
+        p_role_scope: 'admin'
+      });
+      if (!res.ok) throw new Error(res.error || 'Could not update notifications');
+      state.notifications = await fetchNotifications();
+      renderNotifications();
+    } catch (err) {
+      showToast(err.message || 'Could not update notifications', 'error');
+    }
+  }
+
   function switchAdminTab(tab) {
     state.activeTab = tab;
     dom.tabButtons.forEach((b) => b.classList.toggle('active', b.dataset.adminTab === tab));
@@ -1196,6 +1258,7 @@
     dom.tabButtons = Array.from(document.querySelectorAll('.admin-tab-btn'));
     dom.tabPanels = {
       listings: document.getElementById('admin-tab-listings'),
+      notifications: document.getElementById('admin-tab-notifications'),
       bookings: document.getElementById('admin-tab-bookings'),
       issues: document.getElementById('admin-tab-issues'),
       payments: document.getElementById('admin-tab-payments'),
@@ -1204,6 +1267,9 @@
       pois: document.getElementById('admin-tab-pois'),
       leads: document.getElementById('admin-tab-leads')
     };
+
+    dom.notificationsList = document.getElementById('admin-notifications-list');
+    dom.btnMarkAllRead = document.getElementById('btn-admin-mark-all-read');
 
     dom.adminCampaignStatusBox = document.getElementById('admin-campaign-status-box');
     dom.adminHim25Active = document.getElementById('admin-him25-active');
@@ -1326,6 +1392,21 @@
       dom.loginScreen.classList.remove('hidden');
       resetOtpUi();
       showToast('Signed out of Founder Admin', 'info');
+    });
+
+    dom.btnMarkAllRead.addEventListener('click', () => markNotificationsRead());
+    dom.notificationsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.notifListing) {
+        const item = state.dashboard.listings.find((l) => l.id === btn.dataset.notifListing);
+        if (item) openInspectModal(item);
+        const notif = state.notifications.notifications.find((n) => n.id === btn.dataset.notifId);
+        if (notif && !notif.isRead) markNotificationsRead(notif.id);
+      } else if (btn.dataset.notifRead) {
+        btn.disabled = true;
+        markNotificationsRead(btn.dataset.notifRead);
+      }
     });
 
     dom.toggleAutoApprove.addEventListener('change', async () => {
