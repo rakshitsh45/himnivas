@@ -61,9 +61,9 @@ export function listing(over = {}) {
 const snake = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !['createdByPhone', 'fullAddress', 'ownerEmail'].includes(k)).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), v]));
 
 export function backend(seed = []) {
-  const db = { listings: seed, users: { [OWNER.phone]: OWNER, [RENTER.phone]: RENTER, [ADMIN.phone]: ADMIN }, sub: null, orders: [], bookings: [], verifyResult: 'paid', fail: {}, calls: [], coupons: 0 };
-  const auth = (p, t) => db.users[p] && db.users[p].token === t;
-  const isAdmin = (p, t) => p === ADMIN.phone && t === ADMIN.token;
+  const db = { listings: seed, users: { [OWNER.phone]: OWNER, [RENTER.phone]: RENTER, [ADMIN.phone]: ADMIN }, sub: null, orders: [], bookings: [], verifyResult: 'paid', fail: {}, calls: [], coupons: 0, endedSessions: new Set() };
+  const auth = (p, t) => db.users[p] && db.users[p].token === t && !db.endedSessions.has(t);
+  const isAdmin = (p, t) => p === ADMIN.phone && auth(p, t);
   const usage = () => db.sub && ({ planCode: db.sub.planCode, planName: db.sub.planName, hasActiveSubscription: true, subscriptionStatus: 'active', propertyLimit: db.sub.limit, usedSlots: db.listings.filter((l) => l.createdByPhone === OWNER.phone && l.status !== 'draft').length, remainingSlots: Math.max(0, db.sub.limit - db.listings.filter((l) => l.createdByPhone === OWNER.phone && l.status !== 'draft').length), features: [], entitlements: {} });
   const fromArgs = (b) => { const o = {}; for (const [k, v] of Object.entries(b)) if (!['p_phone', 'p_session_token'].includes(k)) o[k.slice(2).replace(/_([a-z])/g, (_, c) => c.toUpperCase())] = v; return o; };
   const DENY = [200, { ok: false, error: 'Verified login session required.' }];
@@ -82,6 +82,7 @@ export function backend(seed = []) {
     owner_toggle_listing_status: (b) => { const l = db.listings.find((x) => x.id === b.p_id); l.status = b.p_active ? 'approved' : 'inactive'; return [200, { ok: true }]; },
     delete_listing_by_owner: (b) => { db.listings = db.listings.filter((l) => !(l.id === b.p_id && l.createdByPhone === b.p_phone)); return [200, { deleted: true }]; },
     record_listing_contact_click: (b) => { const l = db.listings.find((x) => x.id === b.p_listing_id); if (l) l.contactClicks += 1; return [200, { contactClicks: l ? l.contactClicks : 0 }]; },
+    logout_session: (b) => { if (auth(b.p_phone, b.p_session_token)) db.endedSessions.add(b.p_session_token); return [200, { ok: true }]; },
     record_property_view: () => [200, { ok: true }],
     report_listing: () => [200, { ok: true }],
     create_booking_request: (b) => { if (!auth(b.p_phone, b.p_session_token)) return DENY; const l = db.listings.find((x) => x.id === b.p_listing_id); const bk = { id: `bk-${db.bookings.length + 1}`, bookingCode: `HNB-${1000 + db.bookings.length}`, listingId: l.id, propertyTitle: l.title, propertyCode: l.propertyCode, propertyLocation: l.area, checkInDate: b.p_check_in_date, durationOfStay: b.p_duration_of_stay, roomsRequired: b.p_rooms_required, guestsCount: b.p_guests_count, guestName: b.p_guest_name, guestMobile: b.p_guest_mobile, guestEmail: b.p_guest_email, ownerName: l.ownerName, ownerPhone: l.ownerPhone, bookingStatus: 'Request Submitted', createdAt: new Date().toISOString() }; db.bookings.push(bk); return [200, { ok: true, booking: bk }]; },

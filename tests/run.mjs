@@ -227,6 +227,22 @@ test('T8 after logout the dashboard, bookings and listing form are locked', asyn
   await go(p, '/?tab=dashboard'); assert.equal(await p.locator('#owner-dashboard-content').isVisible(), false);
   await go(p, '/?tab=onboard&category=pg&step=3'); await visible(p, '#login-phone'); assert.equal(await p.locator('#owner-state').isVisible(), false);
 }, { user: OWNER });
+test('T8 logout ends the session on the server, so a copied token stops working', async (p, db) => {
+  db.listings = [listing()]; await go(p, '/?tab=dashboard'); await visible(p, '#owner-dashboard-content');
+  const copy = await p.evaluate(() => localStorage.getItem('himnivas_auth_user_v1'));
+  await p.click('#btn-logout'); await p.waitForTimeout(500); assert.match(await p.locator('#toast-container').innerText(), /Logged out successfully/);
+  await p.evaluate((v) => localStorage.setItem('himnivas_auth_user_v1', v), copy);
+  await p.goto(p.url().split('?')[0] + '?tab=dashboard'); await p.waitForTimeout(1200); assert.equal(await p.locator('#owner-dashboard-content').isVisible(), false);
+}, { user: OWNER });
+test('T8 logout without a connection still clears this device and says so', async (p, db) => {
+  await go(p, '/?tab=dashboard'); db.fail.logout_session = 'network'; await p.click('#btn-logout'); await p.waitForTimeout(500);
+  assert.match(await p.locator('#toast-container').innerText(), /server could not be reached/);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('himnivas_auth_user_v1') || '{}').sessionToken || ''), '');
+}, { user: OWNER });
+test('T8 admin logout ends the session on the server', async (p, db) => {
+  await go(p, '/admin.html'); await visible(p, '#admin-shell'); await p.click('#btn-admin-logout'); await p.waitForTimeout(500);
+  assert.equal(await p.locator('#admin-shell').isVisible(), false); assert.equal(db.endedSessions.has(ADMIN.token), true);
+}, { user: ADMIN });
 test('T8 an expired session is signed out', async (p) => {
   await go(p, '/?tab=dashboard'); assert.equal(await p.locator('#owner-dashboard-content').isVisible(), false);
 }, { user: { ...OWNER, token: 'expired-session-token-0001' } });

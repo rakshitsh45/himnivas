@@ -1251,6 +1251,23 @@
 
     logoutUser() {
       localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
+    },
+
+    // Ends the session on the server too, so a copied token stops working
+    async endServerSession({ phone, sessionToken }) {
+      const cloud = this.getCloudConfig();
+      if (!cloud.configured) return true;
+      try {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/logout_session`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({ p_phone: phone, p_session_token: sessionToken }),
+          keepalive: true
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
     }
   };
 
@@ -7783,7 +7800,7 @@
       }
     });
 
-    dom.btnLogout.addEventListener('click', () => {
+    dom.btnLogout.addEventListener('click', async () => {
       const current = DataService.getAuthUser();
       const isGuest = !current || current.phone === 'guest' || !current.sessionToken;
       if (isGuest) {
@@ -7799,7 +7816,11 @@
       updateNavNotificationBadges(0, 0, 0);
       syncBrowserUrlForTab();
       syncAuthScreen();
-      showToast('Logged out successfully.');
+      if (await DataService.endServerSession(current)) {
+        showToast('Logged out successfully.');
+      } else {
+        showToast('Logged out on this device, but the server could not be reached.', 'info');
+      }
     });
 
     dom.navTabs.forEach((btn) => {

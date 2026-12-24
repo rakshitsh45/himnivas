@@ -1386,12 +1386,19 @@
       showToast(loaded ? 'Dashboard refreshed' : 'Could not refresh. Please check your connection or sign in again.', loaded ? 'success' : 'error');
     });
 
-    dom.btnLogout.addEventListener('click', () => {
+    dom.btnLogout.addEventListener('click', async () => {
+      const user = state.authUser;
       clearAuthUser();
       dom.adminShell.classList.add('hidden');
       dom.loginScreen.classList.remove('hidden');
       resetOtpUi();
-      showToast('Signed out of Founder Admin', 'info');
+      try {
+        // Ends the session on the server too, so a copied token stops working
+        if (user) await callRpc('logout_session', { p_phone: user.phone, p_session_token: user.sessionToken });
+        showToast('Signed out of Founder Admin', 'info');
+      } catch {
+        showToast('Signed out on this device, but the server could not be reached.', 'error');
+      }
     });
 
     dom.btnMarkAllRead.addEventListener('click', () => markNotificationsRead());
