@@ -2931,7 +2931,7 @@
 
   // OpenFreeMap "liberty" style without its heavy relief images, and with India's
   // official border (DataMeet, per Survey of India) in place of the disputed lines
-  const VECTOR_STYLE_URL = './map-style.json?v=1';
+  const VECTOR_STYLE_URL = './map-style.json?v=2';
   const VECTOR_ATTRIBUTION =
     '&copy; OpenFreeMap &copy; OpenStreetMap contributors &middot; India border: <a href="https://github.com/datameet/maps/tree/master/Country" target="_blank" rel="noopener">DataMeet</a>';
 
@@ -3016,9 +3016,10 @@
   async function loadLabelStyle() {
     const style = await (await fetch(VECTOR_STYLE_URL)).json();
     style.layers = style.layers
-      .filter((l) => l['source-layer'] === 'place' || l.id === 'boundary_2' || l.id === 'india_border')
+      .filter((l) => l['source-layer'] === 'place' || l.id === 'boundary_2_near' || l.id === 'india_border')
       .map((l) => ({
         ...l,
+        ...(l.id === 'boundary_2_near' ? { minzoom: 0 } : {}),
         paint: l.type === 'line'
           ? { ...l.paint, 'line-color': '#ffffff', 'line-opacity': 0.85 }
           : { ...l.paint, 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.75)', 'text-halo-width': 1.4 }
