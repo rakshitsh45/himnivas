@@ -33,8 +33,6 @@
       communityPois: [],
       recentLeads: [],
       payments: [],
-      coupons: [],
-      couponRedemptions: [],
       bookings: [],
       bookingVerifications: [],
       bookingIssues: [],
@@ -219,11 +217,7 @@
       state.pendingDraft = { name, phone };
       dom.loginName.readOnly = true;
       dom.loginPhone.readOnly = true;
-      if (data.mode === 'test_preview' && data.testOtp) {
-        dom.otpBanner.innerHTML = `Founder Test OTP for <strong>${escapeHtml(data.maskedPhone || phone)}</strong>: <strong>${escapeHtml(data.testOtp)}</strong>`;
-      } else {
-        dom.otpBanner.innerHTML = `6-digit SMS OTP sent to <strong>${escapeHtml(data.maskedPhone || phone)}</strong>.`;
-      }
+      dom.otpBanner.innerHTML = `6-digit SMS OTP sent to <strong>${escapeHtml(data.maskedPhone || phone)}</strong>.`;
       dom.otpStep.classList.remove('hidden');
       dom.btnSendOtp.classList.add('hidden');
       dom.btnVerifyOtp.classList.remove('hidden');
@@ -330,8 +324,6 @@
         communityPois: Array.isArray(data.communityPois) ? data.communityPois : [],
         recentLeads: Array.isArray(data.recentLeads) ? data.recentLeads : [],
         payments: Array.isArray(data.payments) ? data.payments : [],
-        coupons: Array.isArray(data.coupons) ? data.coupons : [],
-        couponRedemptions: Array.isArray(data.couponRedemptions) ? data.couponRedemptions : [],
         bookings: Array.isArray(data.bookings) ? data.bookings : [],
         bookingVerifications: Array.isArray(data.bookingVerifications) ? data.bookingVerifications : [],
         bookingIssues: Array.isArray(data.bookingIssues) ? data.bookingIssues : [],
@@ -731,43 +723,6 @@
     if (dom.kpiPayFailed) dom.kpiPayFailed.textContent = String(s.failedPaymentsCount ?? 0);
     if (dom.kpiSubActive) dom.kpiSubActive.textContent = String(s.activeSubscriptionsCount ?? 0);
     if (dom.kpiSubExpired) dom.kpiSubExpired.textContent = String(s.expiredSubscriptionsCount ?? 0);
-
-    const coupons = state.dashboard.coupons || [];
-    if (dom.adminCouponsList) {
-      dom.adminCouponsList.innerHTML = coupons.length
-        ? coupons.map((c) => `
-            <div class="admin-item-card admin-compact-card">
-              <div class="admin-item-top">
-                <div>
-                  <h3>${escapeHtml(c.code)}</h3>
-                  <p class="admin-item-meta">${escapeHtml(c.description)}</p>
-                  <p class="admin-item-submeta">${Number(c.freeMonths)} months free · Used: <strong>${Number(c.usedCount)} / ${Number(c.maxUses)}</strong></p>
-                </div>
-                <span class="admin-status-badge ${c.isActive ? 'badge-approved' : 'badge-hidden'}">${c.isActive ? 'Active' : 'Paused'}</span>
-              </div>
-            </div>
-          `).join('')
-        : '<div class="admin-empty">No coupons configured.</div>';
-    }
-
-    const redemptions = state.dashboard.couponRedemptions || [];
-    if (dom.adminCouponRedemptionsList) {
-      dom.adminCouponRedemptionsList.innerHTML = redemptions.length
-        ? redemptions.map((r) => `
-            <div class="admin-item-card admin-compact-card">
-              <div class="admin-item-top">
-                <div>
-                  <p class="admin-item-meta">
-                    <strong>${escapeHtml(r.couponCode)}</strong> · +91 ${escapeHtml(r.ownerPhone)} ·
-                    ${escapeHtml(r.listingTitle)} (${escapeHtml(r.propertyCode || r.listingId)})
-                  </p>
-                  <p class="admin-item-submeta">Redeemed: ${escapeHtml(formatDate(r.redeemedAt))}</p>
-                </div>
-              </div>
-            </div>
-          `).join('')
-        : '<div class="admin-empty">No coupon redemptions yet.</div>';
-    }
 
     const payments = state.dashboard.payments || [];
     const payCounts = {
@@ -1273,15 +1228,6 @@
     dom.adminRazorpayKey = document.getElementById('admin-razorpay-key');
     dom.btnSavePricing = document.getElementById('btn-save-pricing');
 
-    dom.adminCouponForm = document.getElementById('admin-coupon-form');
-    dom.adminCouponCode = document.getElementById('admin-coupon-code');
-    dom.adminCouponMonths = document.getElementById('admin-coupon-months');
-    dom.adminCouponMax = document.getElementById('admin-coupon-max');
-    dom.adminCouponActive = document.getElementById('admin-coupon-active');
-    dom.adminCouponDesc = document.getElementById('admin-coupon-desc');
-    dom.btnSaveCoupon = document.getElementById('btn-save-coupon');
-    dom.adminCouponsList = document.getElementById('admin-coupons-list');
-    dom.adminCouponRedemptionsList = document.getElementById('admin-coupon-redemptions-list');
     dom.adminPaymentsList = document.getElementById('admin-payments-list');
     dom.paymentFilterButtons = Array.from(document.querySelectorAll('[data-pay-filter]'));
     dom.paymentSearch = document.getElementById('admin-payment-search');
@@ -1628,32 +1574,6 @@
           showToast(err.message || 'Could not save pricing settings', 'error');
         } finally {
           dom.btnSavePricing.disabled = false;
-        }
-      });
-    }
-
-    if (dom.adminCouponForm) {
-      dom.adminCouponForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!state.authUser) return;
-        dom.btnSaveCoupon.disabled = true;
-        try {
-          const res = await callRpc('admin_upsert_coupon', {
-            p_phone: state.authUser.phone,
-            p_session_token: state.authUser.sessionToken,
-            p_code: dom.adminCouponCode.value.trim().toUpperCase(),
-            p_description: dom.adminCouponDesc.value.trim(),
-            p_free_months: parseInt(dom.adminCouponMonths.value, 10) || 2,
-            p_max_uses: parseInt(dom.adminCouponMax.value, 10) || 25,
-            p_is_active: dom.adminCouponActive.checked
-          });
-          if (!res.ok) throw new Error(res.error || 'Failed to save coupon');
-          showToast(`Coupon ${res.code} saved!`, 'success');
-          await loadDashboard();
-        } catch (err) {
-          showToast(err.message || 'Could not save coupon', 'error');
-        } finally {
-          dom.btnSaveCoupon.disabled = false;
         }
       });
     }

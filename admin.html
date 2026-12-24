@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -11,9 +11,9 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=23" />
-  <link rel="stylesheet" href="./theme.css?v=13" />
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=25" />
+  <link rel="stylesheet" href="./theme.css?v=14" />
 </head>
 <body>
   <!-- ==================== FOUNDER LOGIN GATE ==================== -->
@@ -310,7 +310,7 @@
               <div class="form-field contact-field-full">
                 <label class="admin-switch-label" for="admin-fee-enabled">
                   <input type="checkbox" id="admin-fee-enabled" />
-                  <span>Paid Listing Gate Enabled (₹99 Publish + ₹69/mo Renewal)</span>
+                  <span>Paid Listing Gate Enabled</span>
                 </label>
               </div>
               <div class="form-field">
@@ -323,7 +323,7 @@
               </div>
               <div class="form-field">
                 <label for="admin-upi-id" class="field-label">Your Receiving UPI ID</label>
-                <input type="text" id="admin-upi-id" class="text-input" placeholder="e.g. rakshit@okaxis" maxlength="80" />
+                <input type="text" id="admin-upi-id" class="text-input" placeholder="e.g. name@bank" maxlength="80" />
               </div>
               <div class="form-field">
                 <label for="admin-upi-name" class="field-label">UPI Payee Name</label>
@@ -332,48 +332,12 @@
               <div class="form-field contact-field-full">
                 <label for="admin-razorpay-key" class="field-label">Legacy Razorpay Key ID (Optional — Cashfree PG is Active Primary Gateway)</label>
                 <input type="text" id="admin-razorpay-key" class="text-input" placeholder="rzp_live_... or rzp_test_..." maxlength="80" />
-                <small class="field-help">Cashfree credentials (<code>CASHFREE_APP_ID</code>, <code>CASHFREE_SECRET_KEY</code>, <code>CASHFREE_ENV</code>) are secured server-side in Supabase Edge Function Secrets.</small>
+                <small class="field-help">Cashfree keys are stored securely on the server and are never shown here.</small>
               </div>
               <div class="contact-field-full">
                 <button type="submit" id="btn-save-pricing" class="btn btn-primary btn-sm">Save Payment Settings</button>
               </div>
             </form>
-          </article>
-
-          <article class="admin-item-card">
-            <h2 class="admin-section-heading" style="margin-bottom:10px;">Launch Coupon Manager (First 25 Free)</h2>
-            <form id="admin-coupon-form" class="contact-form-grid">
-              <div class="form-field">
-                <label for="admin-coupon-code" class="field-label">Coupon Code</label>
-                <input type="text" id="admin-coupon-code" class="text-input" value="HIMFREE25" maxlength="24" style="text-transform:uppercase;" required />
-              </div>
-              <div class="form-field">
-                <label for="admin-coupon-months" class="field-label">Free Months</label>
-                <input type="number" id="admin-coupon-months" class="text-input" value="2" min="1" max="24" required />
-              </div>
-              <div class="form-field">
-                <label for="admin-coupon-max" class="field-label">Max Users Limit</label>
-                <input type="number" id="admin-coupon-max" class="text-input" value="25" min="1" max="1000" required />
-              </div>
-              <div class="form-field" style="display:flex;align-items:flex-end;">
-                <label class="admin-switch-label" for="admin-coupon-active">
-                  <input type="checkbox" id="admin-coupon-active" checked />
-                  <span>Coupon Active</span>
-                </label>
-              </div>
-              <div class="form-field contact-field-full">
-                <label for="admin-coupon-desc" class="field-label">Description</label>
-                <input type="text" id="admin-coupon-desc" class="text-input" value="First 25 Owners: Free listing + 2 months zero listing pay" maxlength="120" />
-              </div>
-              <div class="contact-field-full">
-                <button type="submit" id="btn-save-coupon" class="btn btn-secondary btn-sm">Save / Update Coupon</button>
-              </div>
-            </form>
-            <div id="admin-coupons-list" class="admin-cards-stack" style="margin-top:14px;"></div>
-            <div style="margin-top:14px;">
-              <strong style="font-size:0.84rem;display:block;margin-bottom:8px;">Recent Coupon Redemptions</strong>
-              <div id="admin-coupon-redemptions-list" class="admin-cards-stack"></div>
-            </div>
           </article>
         </div>
 
@@ -401,7 +365,7 @@
           <div class="admin-kpi-card">
             <span class="admin-kpi-label">Expired Plans</span>
             <strong id="kpi-sub-expired" class="admin-kpi-value">0</strong>
-            <small class="admin-kpi-sub">Needs ₹69/mo renewal</small>
+            <small class="admin-kpi-sub">Needs plan renewal</small>
           </div>
         </section>
 
@@ -648,6 +612,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=14"></script>
+  <script src="./admin.js?v=15"></script>
 </body>
 </html>

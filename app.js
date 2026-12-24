@@ -298,7 +298,6 @@
         ownerPhone: row.owner_phone || '',
         whatsappNumber: row.whatsapp_number || row.owner_phone || '',
         ownerType: row.owner_type || 'Individual',
-        createdByPhone: row.created_by_phone || row.owner_phone || '',
         photos: Array.isArray(row.photos) ? row.photos : [],
         photoMeta: Array.isArray(row.photo_meta) ? row.photo_meta : [],
         note: row.note || '',
@@ -370,9 +369,36 @@
       return this.serverAvailable;
     },
 
+    // Listing ids the signed-in user manages. The owner's login number is private,
+    // so ownership comes from the session-checked dashboard, not public listing data.
+    ownedListings: { phone: '', ids: new Set() },
+
+    async refreshOwnedListings() {
+      const user = this.getAuthUser();
+      if (!user || user.phone === 'guest' || !user.sessionToken) {
+        this.ownedListings = { phone: '', ids: new Set() };
+        return;
+      }
+      const out = await this.fetchOwnerDashboard();
+      if (out && Array.isArray(out.listings)) {
+        this.ownedListings = { phone: user.phone, ids: new Set(out.listings.map((l) => l.id)) };
+      }
+    },
+
+    isOwnedByViewer(item) {
+      const user = this.getAuthUser();
+      if (!user || user.phone === 'guest' || !user.sessionToken) return false;
+      return (
+        (this.ownedListings.phone === user.phone && this.ownedListings.ids.has(item.id)) ||
+        item.createdByPhone === user.phone ||
+        (item.ownerPhone || '').replace(/\D/g, '') === user.phone
+      );
+    },
+
     async syncFromServer() {
       const cloud = this.getCloudConfig();
       if (cloud.configured) {
+        const ownedReady = this.refreshOwnedListings();
         try {
           const publicCols = [
             'id', 'property_code', 'owner_id', 'property_category', 'title', 'description',
@@ -382,7 +408,7 @@
             'electricity', 'gate_rule', 'amenities', 'category_details', 'photos', 'photo_meta',
             'is_off_maps', 'is_featured', 'is_verified', 'verified_vacant_today',
             'last_verified_text', 'note', 'owner_name', 'owner_phone', 'whatsapp_number',
-            'owner_type', 'created_by_phone', 'contact_clicks', 'status', 'created_at'
+            'owner_type', 'contact_clicks', 'status', 'created_at'
           ].join(',');
           const listRes = await fetch(`${cloud.url}/rest/v1/listings?select=${publicCols}&order=created_at.desc`, {
             headers: this.supabaseHeaders()
@@ -392,6 +418,7 @@
             const mapped = Array.isArray(rows) ? rows.map((r) => this.mapRowFromSupabase(r)) : [];
             localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(mapped));
           }
+          await ownedReady;
           return true;
         } catch {
           return false;
@@ -2338,14 +2365,7 @@
       if (f.verifiedOnly && !item.verifiedVacantToday) return false;
       if (f.offMapsOnly && !item.isOffMaps) return false;
       if (f.savedOnly && !appState.favorites.includes(item.id)) return false;
-      if (f.myListingsOnly) {
-        const viewer = DataService.getAuthUser();
-        const viewerPhone = viewer && viewer.phone !== 'guest' && viewer.sessionToken ? viewer.phone : '';
-        const cleanOwner = (item.ownerPhone || '').replace(/\D/g, '');
-        if (!viewerPhone || (item.createdByPhone !== viewerPhone && cleanOwner !== viewerPhone)) {
-          return false;
-        }
-      }
+      if (f.myListingsOnly && !DataService.isOwnedByViewer(item)) return false;
 
       if (intent) {
         if (intent.maxBudget !== null && item.rent > intent.maxBudget) return false;
@@ -2623,8 +2643,6 @@
     }
 
     dom.emptyState.classList.add('hidden');
-    const authUser = DataService.getAuthUser();
-    const viewerPhone = authUser ? authUser.phone : '';
 
     dom.listingsGrid.innerHTML = items
       .map((item) => {
@@ -2702,11 +2720,7 @@
           ? `<p class="pg-location-sub" style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(item.description)}</p>`
           : '';
 
-        const canManage =
-          Boolean(viewerPhone) &&
-          viewerPhone !== 'guest' &&
-          Boolean(authUser && authUser.sessionToken) &&
-          (viewerPhone === item.createdByPhone || viewerPhone === cleanPhone);
+        const canManage = DataService.isOwnedByViewer(item);
 
         const clicks = Number(item.contactClicks || 0);
         const leadBadgeHtml =
@@ -7193,11 +7207,7 @@
       appState.pendingLoginDraft = { name, phone };
       dom.loginName.readOnly = true;
       dom.loginPhone.readOnly = true;
-      if (data.mode === 'test_preview' && data.testOtp) {
-        dom.otpStatusBanner.innerHTML = `Founder Test OTP for <strong>${escapeHtml(data.maskedPhone || `+91 ******${phone.slice(-4)}`)}</strong>: <strong>${escapeHtml(data.testOtp)}</strong> <small>(Fast2SMS ₹100 activation pending)</small>`;
-      } else {
-        dom.otpStatusBanner.innerHTML = `6-digit SMS OTP sent to <strong>${escapeHtml(data.maskedPhone || `+91 ******${phone.slice(-4)}`)}</strong> · Valid for 5 minutes.`;
-      }
+      dom.otpStatusBanner.innerHTML = `6-digit SMS OTP sent to <strong>${escapeHtml(data.maskedPhone || `+91 ******${phone.slice(-4)}`)}</strong> · Valid for 5 minutes.`;
       dom.otpStep.classList.remove('hidden');
       dom.btnSendOtp.classList.add('hidden');
       dom.btnVerifyOtp.classList.remove('hidden');
@@ -7205,7 +7215,7 @@
       dom.loginOtp.value = '';
       dom.loginOtp.focus();
       startResendCooldown(data.cooldownSec || 30);
-      showToast(data.mode === 'test_preview' && data.testOtp ? `Test OTP: ${data.testOtp}` : 'SMS OTP sent to your mobile!', 'success');
+      showToast('SMS OTP sent to your mobile!', 'success');
     } catch {
       dom.btnSendOtp.disabled = false;
       dom.btnSendOtp.textContent = 'Send OTP';

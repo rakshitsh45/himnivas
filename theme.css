@@ -1,44 +1,66 @@
-/* HimNivas — "Modern Pahadi Warmth & Deodar Slate"
-   Theme-only layer. Load AFTER styles.css:
-   <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="theme.css">
-   Touches colour, type, borders, shadows only — no layout, no JS hooks. */
+@charset "UTF-8";
+/* HimNivas Pan-India theme.
+   Single source of design tokens for every page. styles.css (site + admin)
+   and pricing.css both read these variables; load this file on every page.
+   Colour, type, borders and shadows only: no JS hooks. */
 
 :root {
+  color-scheme: light;
+
+  /* Brand green (same green as the logo, app icon and map pins) */
   --pine-900: #132A21;
   --pine-800: #1B4332;
   --pine-600: #2D6A4F;
-  --mist-50: #ECFDF5;
-  --mist-100: #E9F5EE;
-  --amber-600: #D97706;
-  --amber-700: #B45309;
-  --terracotta: #C25E28;
-  --apricot-50: #FFFBEB;
-  --apricot-100: #FEF3C7;
-  --snow: #FAFBF9;
-  --white: #FFFFFF;
-  --stone: #F3F5F2;
-  --line: #E2E7DF;
-  --slate-900: #14201A;
-  --slate-600: #4B5B53;
-  --shadow-warm: 0 1px 2px rgba(60, 40, 20, .06), 0 6px 18px rgba(60, 40, 20, .07);
-  --shadow-lift: 0 2px 4px rgba(60, 40, 20, .08), 0 14px 30px rgba(60, 40, 20, .12);
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  /* Kullu/Kinnauri woven strip */
-  --weave: repeating-linear-gradient(90deg,
-    var(--pine-800) 0 12px, var(--cream, #FEF3C7) 12px 16px,
-    var(--terracotta) 16px 28px, var(--cream, #FEF3C7) 28px 32px);
+  --mist-50: #F1F8F4;
+  --mist-100: #E6F2EB;
 
-  /* Align base styles.css tokens with Pahadi palette */
-  --brand: #1B4332;
-  --brand-dark: #132A21;
-  --brand-soft: #E9F5EE;
-  --brand-border: #B7E4C7;
-  --text: #14201A;
-  --text-muted: #4B5B53;
-  --bg: #FAFBF9;
-  --card: #F3F5F2;
-  --border-strong: #E2E7DF;
+  /* Marigold accent: offers, featured stays, focus */
+  --accent: #F2A20C;
+  --accent-dark: #8A4F00;
+  --accent-soft: #FFF6E0;
+  --accent-border: #F3D48E;
+  --amber-600: #D98A00;
+  --amber-700: var(--accent-dark);
+  --apricot-50: var(--accent-soft);
+  --apricot-100: #FDEBC0;
+
+  /* Neutrals */
+  --white: #FFFFFF;
+  --snow: #F8FAF9;
+  --stone: #EFF4F1;
+  --line: #DCE5E0;
+  --slate-900: #12211A;
+  --slate-600: #4A5A52;
+
+  /* Semantic names used by styles.css */
+  --bg: var(--snow);
+  --card: var(--stone);
+  --surface: var(--white);
+  --surface-muted: var(--snow);
+  --text: var(--slate-900);
+  --text-muted: var(--slate-600);
+  --text-soft: #5F6F67;
+  --border: #E8EEEA;
+  --border-strong: var(--line);
+  --brand: var(--pine-800);
+  --brand-dark: var(--pine-900);
+  --brand-soft: var(--mist-100);
+  --brand-border: #B7DCC7;
+  --emerald: #047857;
+  --emerald-soft: #ECFDF5;
+  --emerald-border: #A7F3D0;
+  --danger: #DC2626;
+  --danger-soft: #FEF2F2;
+
+  --shadow-soft: 0 1px 2px rgba(19, 42, 33, .06);
+  --shadow-warm: 0 1px 2px rgba(19, 42, 33, .05), 0 4px 14px rgba(19, 42, 33, .05);
+  --shadow-lift: 0 2px 4px rgba(19, 42, 33, .06), 0 14px 32px rgba(19, 42, 33, .12);
+
+  /* Anek is drawn in Mumbai as one family across Indian scripts */
+  --font-display: 'Anek Latin', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: var(--font-ui);
+  --font-scripts: 'Nirmala UI', 'Noto Sans', 'Kohinoor Devanagari', system-ui, sans-serif;
 }
 
 html, body {
@@ -50,7 +72,13 @@ html, body {
 h1, h2, h3, .hero-section h1, .brand-name, .login-card h1 {
   font-family: var(--font-display);
   color: var(--pine-800);
-  letter-spacing: -.01em;
+  font-weight: 700;
+  letter-spacing: -.012em;
+}
+
+/* Form controls do not inherit the page font by default */
+button, input, select, textarea {
+  font-family: inherit;
 }
 
 p, small, .muted, .listing-meta {
@@ -66,19 +94,10 @@ a {
   outline-offset: 2px;
 }
 
-/* Woven border strips */
+/* Header */
 .app-header {
   background: var(--white);
   border-bottom: 1px solid var(--line);
-  position: relative;
-}
-
-.app-header::before, .login-card::before, .app-footer::before {
-  content: "";
-  display: block;
-  height: 4px;
-  background: var(--weave);
-  width: 100%;
 }
 
 .login-card {
@@ -86,11 +105,19 @@ a {
   overflow: hidden;
 }
 
-.login-card::before {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+/* Footer: the word "home" in ten Indian languages, on every page */
+.app-footer::before, .pr-footer::before {
+  content: "घर   বাড়ি   ਘਰ   ઘર   ଘର   வீடு   ఇల్లు   ಮನೆ   വീട്   گھر";
+  content: "घर   বাড়ি   ਘਰ   ઘર   ଘର   வீடு   ఇల్లు   ಮನೆ   വീട്   گھر" / "";
+  display: block;
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-scripts);
+  font-size: 1rem;
+  line-height: 1.7;
+  text-align: center;
+  word-spacing: .5em;
+  color: var(--pine-600);
 }
 
 .app-footer {
@@ -100,8 +127,11 @@ a {
 }
 
 /* Login */
-#login-screen {
-  background: linear-gradient(180deg, var(--mist-50), var(--snow));
+.login-screen {
+  background: var(--mist-100);
+}
+#login-screen.login-modal-overlay {
+  background: rgba(19, 42, 33, .62);
 }
 
 .login-card, .floating-search-bar, .pg-card {
@@ -130,16 +160,36 @@ img.brand-badge-square, .brand-logo-img {
 .header-area-tag, .tag-indigo, .pg-chip-indigo {
   background: var(--mist-100);
   color: var(--pine-800);
-  border-color: #B7E4C7;
+  border-color: var(--brand-border);
 }
 
 .free-student-pill {
   background: var(--apricot-50);
   color: var(--amber-700);
-  border-color: #F5D58A;
+  border-color: var(--accent-border);
 }
 
-.nav-tab.active, .nav-tab[aria-selected="true"] {
+/* Quiet navigation: only the current page is filled */
+.nav-tab {
+  line-height: 1.5;
+}
+
+.nav-tab-outline, .mobile-nav .nav-tab-outline {
+  border: 1.5px solid transparent;
+  color: var(--slate-600);
+}
+
+.nav-tab:hover, .nav-tab-outline:hover {
+  background: var(--mist-100);
+  color: var(--pine-800);
+}
+
+.nav-tab-outline[data-tab="onboard"] {
+  border-color: var(--pine-600);
+  color: var(--pine-800);
+}
+
+.nav-tab.active, .nav-tab.active:hover, .nav-tab[aria-selected="true"] {
   background: var(--pine-800);
   color: #ffffff;
   border-color: var(--pine-800);
@@ -147,7 +197,7 @@ img.brand-badge-square, .brand-logo-img {
 
 /* Hero */
 .hero-section {
-  background: linear-gradient(180deg, var(--mist-100) 0%, var(--snow) 100%);
+  background: var(--mist-100);
   position: relative;
   overflow-x: clip;
   overflow-y: visible;
@@ -158,10 +208,27 @@ img.brand-badge-square, .brand-logo-img {
   z-index: 30;
 }
 
-.hero-skyline {
+.hero-title {
+  color: var(--pine-900);
+  text-wrap: balance;
+}
+
+.hero-subtitle {
+  text-wrap: balance;
+}
+
+.hero-scripts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-scripts);
+  font-size: 1.2rem;
+  line-height: 1.7;
   color: var(--pine-600);
-  opacity: .22;
-  pointer-events: none;
 }
 
 .hero-pill {
@@ -234,16 +301,15 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 }
 
 .btn-amber-pill {
-  background: #F59E0B;
+  background: var(--accent);
   color: var(--slate-900);
   font-weight: 700;
   border-radius: 999px;
   border: 0;
-  box-shadow: 0 4px 12px rgba(217, 119, 6, .35);
 }
 
 .btn-amber-pill:hover {
-  background: #FBBF24;
+  background: #FFB72E;
 }
 
 /* Map */
@@ -405,6 +471,7 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+  max-width: 180px;
   box-shadow: var(--shadow-soft);
 }
 
@@ -442,7 +509,7 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 }
 
 #map-section .legend-dot.hostel {
-  background: var(--terracotta);
+  background: #C25E28;
 }
 
 #map-section .legend-dot.rental {
@@ -457,7 +524,7 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 .pg-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--shadow-lift);
-  border-color: #CBD5C8;
+  border-color: var(--brand-border);
 }
 
 .pg-card.is-featured {
@@ -475,18 +542,22 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 .badge-featured, .pg-card .featured-badge, .photo-tag-featured {
   background: var(--apricot-100);
   color: var(--amber-700);
-  border: 1px solid #F5D58A;
+  border: 1px solid var(--accent-border);
 }
 
 /* Owner CTA */
 .owner-cta-banner {
-  background: linear-gradient(135deg, var(--pine-900), #1E3F31);
-  color: #F3F5F2;
+  background: var(--pine-800);
+  color: var(--white);
   border-radius: 20px;
 }
 
 .owner-cta-banner h2, .owner-cta-banner h3 {
   color: var(--apricot-100);
+}
+
+.owner-cta-glow {
+  display: none;
 }
 
 .owner-cta-banner p {
@@ -511,8 +582,8 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 #tab-onboard .dropzone,
 #tab-onboard .photo-upload-dropzone,
 #tab-onboard [class*="drop"] {
-  background: var(--apricot-50);
-  border: 2px dashed var(--terracotta);
+  background: var(--mist-50);
+  border: 2px dashed var(--pine-600);
   border-radius: 14px;
   color: var(--slate-600);
 }
@@ -553,7 +624,7 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
   justify-content: space-between;
   gap: 12px;
   background: var(--apricot-50);
-  border: 1px solid #F5D58A;
+  border: 1px solid var(--accent-border);
   padding: 14px 18px;
   margin-bottom: 14px;
 }
@@ -590,6 +661,10 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
   flex-shrink: 0;
 }
 
+.login-card .login-modal-close {
+  position: absolute;
+}
+
 .modal-form .form-grid {
   gap: 12px;
 }
@@ -617,7 +692,7 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
   gap: 5px;
   background: var(--mist-100);
   color: var(--pine-800);
-  border: 1px solid #B7E4C7;
+  border: 1px solid var(--brand-border);
   padding: 2px 9px;
   border-radius: 999px;
   font-size: 0.74rem;
@@ -697,8 +772,12 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 }
 
 @media (max-width: 600px) {
-  .app-header::before, .login-card::before, .app-footer::before {
-    height: 3px;
+  .app-footer::before, .pr-footer::before {
+    font-size: .92rem;
+  }
+  .hero-scripts {
+    gap: 0 16px;
+    font-size: 1.05rem;
   }
   .pg-card:hover {
     transform: none;

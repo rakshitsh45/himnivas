@@ -602,9 +602,7 @@
     dom.otpRow.classList.remove('hidden');
     dom.verifyOtpBtn.classList.remove('hidden');
     dom.sendOtpBtn.classList.add('hidden');
-    dom.otpHint.textContent = res.data?.demoOtp
-      ? `Verification OTP: ${res.data.demoOtp}`
-      : 'OTP sent to your mobile number.';
+    dom.otpHint.textContent = 'OTP sent to your mobile number.';
   }
 
   async function verifyOtp() {

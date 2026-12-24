@@ -1,30 +1,27 @@
-/* HimNivas Pricing & Launch Offer — Matched 100% to Modern Pahadi Warmth & Deodar Slate (theme.css) */
+/* HimNivas pricing page. Colours and fonts come from theme.css, loaded first. */
 :root {
-  --pr-bg: var(--snow, #FAFBF9);
-  --pr-surface: var(--white, #FFFFFF);
-  --pr-card: var(--white, #FFFFFF);
-  --pr-card-soft: var(--stone, #F3F5F2);
-  --pr-border: var(--line, #E2E7DF);
-  --pr-border-strong: #CBD5C8;
-  --pr-text: var(--slate-900, #14201A);
-  --pr-muted: var(--slate-600, #4B5B53);
-  --pr-dim: #6B7C73;
-  --pr-pine: var(--pine-800, #1B4332);
-  --pr-pine-dark: var(--pine-900, #132A21);
-  --pr-pine-600: var(--pine-600, #2D6A4F);
+  --pr-bg: var(--snow);
+  --pr-surface: var(--white);
+  --pr-card: var(--white);
+  --pr-card-soft: var(--stone);
+  --pr-border: var(--line);
+  --pr-border-strong: #C6D3CC;
+  --pr-text: var(--text);
+  --pr-muted: var(--text-muted);
+  --pr-dim: var(--text-soft);
+  --pr-pine: var(--brand);
+  --pr-pine-dark: var(--brand-dark);
+  --pr-pine-600: var(--pine-600);
   --pr-green: #15803D;
-  --pr-green-bg: var(--mist-100, #E9F5EE);
-  --pr-green-border: #B7E4C7;
-  --pr-amber: var(--amber-600, #D97706);
-  --pr-amber-bg: var(--apricot-100, #FEF3C7);
+  --pr-green-bg: var(--mist-100);
+  --pr-green-border: var(--brand-border);
+  --pr-amber: var(--accent);
+  --pr-amber-bg: var(--apricot-100);
   --pr-danger: #B91C1C;
-  --pr-shadow: var(--shadow-warm, 0 1px 2px rgba(60, 40, 20, .06), 0 6px 18px rgba(60, 40, 20, .07));
-  --pr-shadow-lift: var(--shadow-lift, 0 2px 4px rgba(60, 40, 20, .08), 0 14px 30px rgba(60, 40, 20, .12));
-  --pr-weave: repeating-linear-gradient(90deg,
-    #1B4332 0 12px, #FEF3C7 12px 16px,
-    #C25E28 16px 28px, #FEF3C7 28px 32px);
-  --pr-font-display: 'Fraunces', Georgia, serif;
-  --pr-font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --pr-shadow: var(--shadow-warm);
+  --pr-shadow-lift: var(--shadow-lift);
+  --pr-font-display: var(--font-display);
+  --pr-font-ui: var(--font-ui);
 }
 
 * { box-sizing: border-box; }
@@ -53,14 +50,6 @@ html, body {
   background: var(--pr-surface);
   border-bottom: 1px solid var(--pr-border);
   box-shadow: 0 1px 3px rgba(20, 32, 26, 0.04);
-}
-.pr-header::before,
-.pr-footer::before {
-  content: "";
-  display: block;
-  height: 4px;
-  background: var(--pr-weave);
-  width: 100%;
 }
 .pr-header-inner {
   display: flex;
@@ -108,15 +97,14 @@ html, body {
   font-weight: 600;
   padding: 7px 13px;
   border-radius: 999px;
-  border: 1.5px solid var(--pr-border);
-  background: var(--pr-surface);
+  border: 1.5px solid transparent;
+  background: transparent;
   white-space: nowrap;
   transition: 0.16s ease;
 }
 .pr-nav-link:hover {
   color: var(--pr-pine);
-  border-color: var(--pr-pine-600);
-  background: var(--pr-card-soft);
+  background: var(--pr-green-bg);
 }
 .pr-nav-link.active {
   color: #FFFFFF;
@@ -144,14 +132,14 @@ html, body {
   border-color: var(--pr-pine-600);
 }
 
-/* Campaign Banner (matches existing .hero-section / .owner-cta-banner Deodar Slate accent) */
+/* Campaign banner: same soft marigold as .launch-campaign-banner on the home page */
 .pr-campaign-wrap { padding-top: 22px; }
 .pr-campaign-banner {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #1B4332 0%, #132A21 100%);
-  color: #FFFFFF;
-  border: 1px solid rgba(183, 228, 199, 0.35);
+  background: var(--accent-soft);
+  color: var(--pr-text);
+  border: 1px solid var(--accent-border);
   border-radius: 20px;
   padding: 24px 26px;
   display: flex;
@@ -159,36 +147,28 @@ html, body {
   justify-content: space-between;
   gap: 20px;
   flex-wrap: wrap;
-  box-shadow: var(--pr-shadow);
 }
 .pr-campaign-banner.is-ended {
-  background: linear-gradient(135deg, #334139 0%, #1F2A24 100%);
+  background: var(--pr-card-soft);
+  border-color: var(--pr-border);
 }
 .pr-campaign-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(233, 245, 238, 0.16);
-  color: #A7F3D0;
-  border: 1px solid rgba(167, 243, 208, 0.35);
-  margin-bottom: 10px;
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-dark);
+  margin-bottom: 6px;
 }
 .pr-campaign-title {
   margin: 0 0 6px;
   font-family: var(--pr-font-display);
   font-size: clamp(1.3rem, 2.5vw, 1.8rem);
   font-weight: 700;
-  color: #FFFFFF;
+  color: var(--pr-pine);
 }
 .pr-campaign-desc {
   margin: 0;
-  color: #D8E6DD;
+  color: var(--pr-muted);
   font-size: 0.94rem;
   line-height: 1.5;
 }
@@ -197,9 +177,9 @@ html, body {
   margin-top: 10px;
   font-size: 0.84rem;
   font-weight: 700;
-  color: #78350F;
-  background: #FEF3C7;
-  border: 1px solid #FCD34D;
+  color: var(--accent-dark);
+  background: var(--pr-amber-bg);
+  border: 1px solid var(--accent-border);
   padding: 4px 12px;
   border-radius: 999px;
 }
@@ -213,9 +193,9 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1.5px dashed #FCD34D;
-  color: #FEF3C7;
+  background: var(--pr-surface);
+  border: 1.5px dashed var(--amber-600);
+  color: var(--pr-pine);
   font-family: inherit;
   font-weight: 800;
   font-size: 1.05rem;
@@ -227,7 +207,7 @@ html, body {
 .pr-coupon-badge-btn small {
   font-size: 0.72rem;
   letter-spacing: 0.02em;
-  color: #E2E7DF;
+  color: var(--pr-muted);
   font-weight: 600;
 }
 
@@ -322,19 +302,6 @@ html, body {
 .pr-section-head {
   margin-bottom: 18px;
 }
-.pr-section-kicker {
-  display: inline-block;
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pr-pine-600);
-  background: var(--pr-green-bg);
-  border: 1px solid var(--pr-green-border);
-  padding: 3px 10px;
-  border-radius: 999px;
-  margin-bottom: 8px;
-}
 .pr-section-head h2 {
   margin: 0 0 4px;
   font-family: var(--pr-font-display);
@@ -367,7 +334,7 @@ html, body {
   }
 }
 
-/* Pricing Card (HimNivas light warm white surface + green discount pills) */
+/* Pricing Card */
 .pr-card {
   position: relative;
   display: flex;
@@ -386,7 +353,7 @@ html, body {
 }
 .pr-card.is-highlighted {
   border: 2px solid var(--pr-pine);
-  background: linear-gradient(180deg, #F6FBF8 0%, #FFFFFF 38%);
+  background: var(--pr-card);
 }
 
 .pr-card-top {
@@ -411,8 +378,8 @@ html, body {
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--pr-amber-bg);
-  color: #92400E;
-  border: 1px solid #FCD34D;
+  color: var(--accent-dark);
+  border: 1px solid var(--accent-border);
   white-space: nowrap;
 }
 
@@ -517,8 +484,8 @@ html, body {
   justify-content: center;
   gap: 8px;
   border: none;
-  border-radius: 12px;
-  padding: 13px 18px;
+  border-radius: 999px;
+  padding: 13px 20px;
   font-family: inherit;
   font-size: 0.94rem;
   font-weight: 700;
@@ -549,15 +516,15 @@ html, body {
 }
 .pr-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-/* Banner secondary button inside dark pine header */
+/* Marigold action inside the campaign banner */
 .pr-campaign-banner .pr-btn-secondary {
-  background: #D97706;
-  color: #FFFFFF;
-  border-color: #D97706;
+  background: var(--accent);
+  color: var(--pr-text);
+  border-color: var(--accent);
 }
 .pr-campaign-banner .pr-btn-secondary:hover {
-  background: #B45309;
-  border-color: #B45309;
+  background: #FFB72E;
+  border-color: #FFB72E;
 }
 
 /* Free Card */
