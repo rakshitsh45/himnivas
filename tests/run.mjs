@@ -255,6 +255,27 @@ test('T9 phone: every tab and page opens, none scrolls sideways', async (p, db) 
 for (const [w, h] of [[360, 740], [768, 1024], [1024, 768], [1440, 900], [1920, 1080]]) test(`T9 layout fits ${w}x${h}`, async (p, db) => {
   db.listings = variety(); for (const u of ['/', '/?tab=dashboard', '/pricing.html', '/contact.html']) { await go(p, u); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, u); }
 }, { width: w, height: h, user: OWNER });
+const watchMap = (p) => { const seen = []; p.on('request', (r) => { if (/maplibre|openfreemap|openstreetmap\.org|arcgisonline/.test(r.url())) seen.push(r.url()); }); return seen; };
+test('T9 phone: the large map files wait until the map is near', async (p, db) => {
+  db.listings = variety(); const seen = watchMap(p); await go(p, '/'); await p.waitForTimeout(1500); assert.deepEqual(seen, []);
+  assert.equal(await p.locator('#map .leaflet-control-zoom').count(), 1);
+  await p.locator('#map').scrollIntoViewIfNeeded(); await p.locator('#map .leaflet-gl-layer, #map .leaflet-tile').first().waitFor({ state: 'attached', timeout: 15000 });
+  assert.ok(seen.length > 0);
+  await p.click('#btn-layer-satellite'); await p.waitForTimeout(800); assert.ok(seen.some((u) => u.includes('arcgisonline')));
+  await p.click('#btn-layer-street'); await p.waitForTimeout(500); assert.ok(await p.locator('#map .leaflet-gl-layer, #map .leaflet-tile').count() > 0);
+}, { mobile: true });
+test('T9 switching to satellite right after a resize does not break the map', async (p, db) => {
+  db.listings = variety(); await p.route(/openfreemap/, () => {}); await go(p, '/');
+  await p.locator('#map').scrollIntoViewIfNeeded(); await p.locator('#map .leaflet-gl-layer canvas').first().waitFor({ state: 'attached', timeout: 15000 });
+  await p.evaluate(() => new Promise((done) => {
+    document.getElementById('map').style.height = '333px'; window.dispatchEvent(new Event('resize'));
+    requestAnimationFrame(() => { document.getElementById('btn-layer-satellite').click(); setTimeout(done, 600); });
+  }));
+});
+test('T9 the map falls back to image tiles when its library cannot load', async (p, db) => {
+  db.listings = variety(); await p.route('**/maplibre-gl.js', (r) => r.abort()); const seen = watchMap(p); await go(p, '/');
+  await p.locator('#map').scrollIntoViewIfNeeded(); await p.waitForTimeout(2500); assert.ok(seen.some((u) => u.includes('openstreetmap.org')));
+});
 test('T10 session, saved stays and draft survive a reopen', async (p, db) => {
   db.listings = variety(); await go(p, '/'); await p.locator('.heart-btn').first().click(); await tab(p, 'onboard'); await p.click('.category-card[data-category="hostel"]'); await p.fill('#owner-pg-name', 'Draft Hostel'); await p.fill('#owner-description', 'Draft description that is long enough.'); await p.click('#btn-save-draft'); await toast(p, /Draft saved/);
   await p.close(); const q = await p.context().newPage(); await q.goto(base + '/'); await settle(q); assert.match(await text(q, '#header-user-name'), /Asha/); assert.equal(await q.locator('.heart-btn.on').count(), 1);

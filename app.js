@@ -3014,6 +3014,69 @@
     }
   }
 
+  function addPageAsset(tag, attrs) {
+    return new Promise((resolve, reject) => {
+      const el = Object.assign(document.createElement(tag), { crossOrigin: 'anonymous', ...attrs });
+      el.onload = resolve;
+      el.onerror = () => reject(new Error(`Could not load ${attrs.src || attrs.href}`));
+      document.head.appendChild(el);
+    });
+  }
+
+  // After a zoom or resize the plugin (0.0.22) updates its layer one frame later, and throws if the
+  // layer was removed in between. This is its own _transitionEnd with a check for that.
+  function guardRemovedVectorLayers() {
+    L.MaplibreGL.include({
+      _transitionEnd() {
+        L.Util.requestAnimFrame(() => {
+          if (!this._map || !this._glMap) return;
+          const zoom = this._map.getZoom();
+          const center = this._map.getCenter();
+          const offset = this._map.latLngToContainerPoint(this._map.getBounds().getNorthWest());
+          L.DomUtil.setTransform(this._glMap._actualCanvas, offset, 1);
+          this._glMap.once('moveend', () => {
+            if (this._map && this._glMap) this._zoomEnd();
+          });
+          this._glMap.jumpTo({ center, zoom: zoom - 1 });
+        });
+      }
+    });
+  }
+
+  // The detailed street map is large, so its library loads only when a map is about to be seen.
+  // If it cannot load, the maps use plain image tiles and the next map tries again.
+  let vectorMapLibrary = null;
+  function loadVectorMapLibrary() {
+    if (!vectorMapLibrary) {
+      vectorMapLibrary = (async () => {
+        if (!hasWebGLSupport()) return;
+        await Promise.all([
+          addPageAsset('link', { rel: 'stylesheet', href: 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css' }),
+          addPageAsset('script', { src: 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js' })
+        ]);
+        await addPageAsset('script', { src: 'https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js' });
+        guardRemovedVectorLayers();
+      })().catch((err) => {
+        vectorMapLibrary = null;
+        console.warn('Detailed map unavailable, using image tiles:', err);
+      });
+    }
+    return vectorMapLibrary;
+  }
+
+  function whenNearScreen(el, callback) {
+    if (typeof IntersectionObserver !== 'function') {
+      callback();
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      callback();
+    }, { rootMargin: '300px 0px' });
+    observer.observe(el);
+  }
+
   function createOsmRasterLayer(onTileError) {
     const layer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 21,
@@ -3192,15 +3255,16 @@
       }
     };
 
-    const streetLayer = createHighDetailStreetLayer(fallbackToOsm, onTileError);
-    const satelliteLayer = createSatelliteHybridLayer(onTileError);
-
-    const activeStreetLayer = addStreetLayerSafely(map, streetLayer, onTileError);
+    whenNearScreen(dom.mapBox, async () => {
+      await loadVectorMapLibrary();
+      appState.streetLayer = createHighDetailStreetLayer(fallbackToOsm, onTileError);
+      appState.satelliteLayer = createSatelliteHybridLayer(onTileError);
+      if (appState.activeMapLayer === 'satellite') setMapLayer('satellite');
+      else appState.streetLayer = addStreetLayerSafely(map, appState.streetLayer, onTileError);
+    });
     L.control.scale({ imperial: false, maxWidth: 110 }).addTo(map);
 
     appState.mapInstance = map;
-    appState.streetLayer = activeStreetLayer;
-    appState.satelliteLayer = satelliteLayer;
     appState.poiCanvasRenderer = L.canvas({ padding: 0.5 });
     appState.poisLayer = L.layerGroup().addTo(map);
     appState.markersLayer = L.layerGroup().addTo(map);
@@ -3689,8 +3753,11 @@
   }
 
   function setMapLayer(mode) {
-    if (!appState.mapInstance || !appState.streetLayer || !appState.satelliteLayer) return;
     appState.activeMapLayer = mode;
+    dom.btnLayerStreet.classList.toggle('active', mode === 'street');
+    dom.btnLayerSatellite.classList.toggle('active', mode === 'satellite');
+    // Not loaded yet: the chosen layer is shown as soon as the map is
+    if (!appState.mapInstance || !appState.streetLayer || !appState.satelliteLayer) return;
     if (mode === 'satellite') {
       if (appState.mapInstance.hasLayer(appState.streetLayer)) appState.mapInstance.removeLayer(appState.streetLayer);
       if (!appState.mapInstance.hasLayer(appState.satelliteLayer)) appState.satelliteLayer.addTo(appState.mapInstance);
@@ -3700,8 +3767,6 @@
         appState.streetLayer = addStreetLayerSafely(appState.mapInstance, appState.streetLayer);
       }
     }
-    dom.btnLayerStreet.classList.toggle('active', mode === 'street');
-    dom.btnLayerSatellite.classList.toggle('active', mode === 'satellite');
   }
 
   const geocodeCache = new Map();
@@ -3878,7 +3943,7 @@
         worldCopyJump: false
       }).setView([startLat, startLng], startZoom);
 
-      addStreetLayerSafely(picker, createHighDetailStreetLayer());
+      loadVectorMapLibrary().then(() => addStreetLayerSafely(picker, createHighDetailStreetLayer()));
 
       picker.on('click', (e) => {
         if (!isInsideIndia(e.latlng.lat, e.latlng.lng)) {
@@ -9835,7 +9900,7 @@
         worldCopyJump: false
       }).setView([startLat, startLng], startZoom);
 
-      addStreetLayerSafely(picker, createHighDetailStreetLayer());
+      loadVectorMapLibrary().then(() => addStreetLayerSafely(picker, createHighDetailStreetLayer()));
 
       picker.on('click', (e) => {
         if (!isInsideIndia(e.latlng.lat, e.latlng.lng)) {
