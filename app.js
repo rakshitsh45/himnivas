@@ -4645,7 +4645,7 @@
         dom.paymentUpiQrWrap.classList.add('hidden');
       }
     } else {
-      dom.paymentUpiInstructions.innerHTML = `Complete instant payment above via Cashfree or contact <code>rakshitfiverr@gmail.com</code>.`;
+      dom.paymentUpiInstructions.innerHTML = `Complete instant payment above via Cashfree or contact <code>himnivas@gmail.com</code>.`;
       if (dom.btnUpiDeepLink) dom.btnUpiDeepLink.classList.add('hidden');
       if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.add('hidden');
       if (dom.paymentUpiQrWrap) dom.paymentUpiQrWrap.classList.add('hidden');
