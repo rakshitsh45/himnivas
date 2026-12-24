@@ -2200,6 +2200,7 @@
       setTimeout(() => appState.mapInstance.invalidateSize(), 120);
     }
     if (tabName === 'onboard') {
+      refreshPricingUI();
       if (!isOwnerAuthenticated()) {
         lockWizardForUnauthenticated();
       } else if (appState.wizardStep === 3) {
@@ -4320,12 +4321,15 @@
         `;
       } else {
         dom.onboardSelectedPlanStrip.classList.remove('hidden');
+        const multiNote = Number(plan.propertyLimit) > 1
+          ? ` <span style="display:block;margin-top:4px;font-size:0.8rem;color:var(--pine-800);">Multi-property pack: pay <strong>once</strong> after Property #1 to unlock all <strong>${Number(plan.propertyLimit)}</strong> slots, then add your remaining <strong>${Number(plan.propertyLimit) - 1}</strong> properties at ₹0 from Owner Dashboard.</span>`
+          : '';
         dom.onboardSelectedPlanStrip.innerHTML = `
           <div>
             <strong>Selected Package: ${escapeHtml(plan.name)}</strong>
             (${plan.planCode === 'free' ? `${Number(plan.propertyLimit)} property · Admin approval` : `${Number(plan.durationDays)} days · Up to ${Number(plan.propertyLimit)} ${Number(plan.propertyLimit) === 1 ? 'property' : 'properties'}`}) &middot;
             Checkout at end: <strong>${plan.planCode === 'free' ? '₹0 (Free Listing)' : formatPaiseInr(finalPaise)}</strong>
-            ${couponValidForPlan ? ` <span class="tag-pill" style="margin-left:4px;">${escapeHtml(appState.appliedCoupon.code)} -50% Applied</span>` : ''}
+            ${couponValidForPlan ? ` <span class="tag-pill" style="margin-left:4px;">${escapeHtml(appState.appliedCoupon.code)} -50% Applied</span>` : ''}${multiNote}
           </div>
           <a href="./pricing.html" style="font-weight:700;color:var(--pine-800);text-decoration:underline;white-space:nowrap;">Change Plan</a>
         `;
@@ -5367,15 +5371,26 @@
     });
 
     const p = appState.pricing || {};
+    const usage = p.ownerSlotUsage || null;
+    const hasUsableSubSlot = Boolean(
+      usage &&
+      (usage.hasActiveSubscription || usage.subscriptionStatus === 'paid_pending_approval') &&
+      Number(usage.remainingSlots || 0) > 0
+    );
+    const revPlan = getPlanObject(appState.selectedPlan);
+    const revCouponOk = Boolean(appState.appliedCoupon && appState.appliedCoupon.valid && revPlan.couponEligible);
+    const revFinalPaise = revCouponOk ? Number(revPlan.him25PricePaise) : Number(revPlan.sellingPricePaise);
     const planText = appState.editingFullListingId
       ? 'Updating Existing Listing (No Extra Charge)'
       : p.isFounderBypass
         ? 'Founder Free Listing'
         : p.listingFeeEnabled === false
           ? 'Free Listing'
-          : appState.appliedCoupon
-            ? `Coupon ${appState.appliedCoupon.code} Applied (₹0 for ${appState.appliedCoupon.freeMonths} months)`
-            : `₹${Number(p.oneTimePriceInr ?? 99)} One-Time Publish + ₹${Number(p.monthlyPriceInr ?? 69)}/mo`;
+          : hasUsableSubSlot
+            ? `Covered by ${usage.planName} (Slot ${Number(usage.usedSlots || 0) + 1} of ${Number(usage.propertyLimit || 1)} · ₹0 extra charge)`
+            : revPlan.planCode === 'free'
+              ? `Free Listing (₹0 · Up to ${Number(revPlan.propertyLimit)} property · Admin Approval)`
+              : `${revPlan.name} (${Number(revPlan.propertyLimit)} ${Number(revPlan.propertyLimit) === 1 ? 'property' : 'properties'} · ${Number(revPlan.durationDays)} days) · ${formatPaiseInr(revFinalPaise)}${revCouponOk ? ` [${appState.appliedCoupon.code} -50%]` : ''}`;
 
     dom.listingReviewContainer.innerHTML = `
       <div class="review-section-card">
@@ -6734,11 +6749,16 @@
             ${refId ? `<div class="sub-metric-box"><span>Transaction Ref</span><strong><code>${escapeHtml(refId)}</code></strong></div>` : ''}
           </div>
           <div class="owner-dash-actions" style="margin-top:8px;">
-            <a href="./pricing.html?orderType=upgrade" class="btn btn-primary btn-sm" style="text-decoration:none;">Upgrade Plan</a>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sub-add-property">${rem > 0 && limit > 1 ? `+ Add Next Property (${rem} of ${limit} left · ₹0)` : '+ Add Property'}</button>
+            <a href="./pricing.html?orderType=upgrade" class="btn btn-secondary btn-sm" style="text-decoration:none;">Upgrade Plan</a>
             <a href="./pricing.html?plan=${encodeURIComponent(usage?.planCode && usage.planCode !== 'free' ? usage.planCode : 'monthly')}&orderType=renewal" class="btn btn-secondary btn-sm" style="text-decoration:none;">Renew Plan</a>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-sub-add-property">+ Add Property</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sub-view-payments">View Payment Details</button>
           </div>
+          ${rem > 0 && limit > 1 && (subStatusRaw === 'active' || subStatusRaw === 'paid_pending_approval') ? `
+            <p class="field-help" style="margin-top:8px;color:#166534;font-weight:600;">
+              Your ${escapeHtml(usage?.planName || 'Multi-Property')} pack has <strong>${rem}</strong> unused slots ready — click "+ Add Next Property" above anytime to list more properties at ₹0 extra charge.
+            </p>
+          ` : ''}
         `;
         document.getElementById('btn-sub-add-property')?.addEventListener('click', () => {
           if (rem <= 0) {
@@ -7841,7 +7861,12 @@
                 switchTab('dashboard');
                 refreshView();
                 await loadAndRenderOwnerDashboard();
-                showToast(`Payment verified! "${draft.title}" is now awaiting Founder Admin approval.`, 'success');
+                const remSlotsAfter = Math.max(0, Number(verifyOut.propertyLimit || 1) - Number(appState.pricing?.ownerSlotUsage?.usedSlots || 1));
+                if (remSlotsAfter > 0) {
+                  showToast(`Payment verified! "${draft.title}" submitted. You still have ${remSlotsAfter} property slots left — click "+ Add Next Property" to list them at ₹0!`, 'success');
+                } else {
+                  showToast(`Payment verified! "${draft.title}" is now awaiting Founder Admin approval.`, 'success');
+                }
               } catch (err) {
                 showRzpError((err && err.message) || 'Could not verify payment. Contact support with your payment ID.');
               } finally {

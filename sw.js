@@ -1,4 +1,4 @@
-const CACHE_NAME = 'himnivas-v39';
+const CACHE_NAME = 'himnivas-v40';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ const STATIC_ASSETS = [
   './styles.css?v=24',
   './theme.css?v=13',
   './config.js?v=9',
-  './app.js?v=28',
+  './app.js?v=29',
   './india-locations.json',
   './hp-institutes.json',
   './manifest.json',
