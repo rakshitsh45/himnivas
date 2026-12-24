@@ -424,24 +424,51 @@
     dom.checkoutModal.classList.remove('hidden');
   }
 
-  async function launchRazorpayCheckout() {
+  async function verifyCashfreeOrderOnPricing(orderId, paymentOrderId = null) {
+    const user = getAuthUser();
+    if (!user || !orderId) return { ok: false, error: 'Sign in required to verify payment.' };
+    const verRes = await callEdge('verify-subscription-payment', {
+      action: 'verify',
+      phone: user.phone,
+      sessionToken: user.sessionToken,
+      orderId,
+      paymentOrderId
+    });
+    return verRes;
+  }
+
+  function showPricingPaymentSuccess(verData, fallbackPlan = null) {
+    dom.checkoutModal.classList.add('hidden');
+    dom.successBox.classList.remove('hidden');
+    const planLabel = verData?.planName || fallbackPlan?.name || 'Subscription';
+    const paidLabel = verData?.amountPaise ? formatInrFromPaise(verData.amountPaise) : '';
+    const refId = verData?.paymentId || verData?.orderId || '';
+    const days = fallbackPlan?.durationDays || (verData?.planCode === 'monthly' ? 30 : verData?.planCode === 'six_months' ? 180 : 365);
+    dom.successDetails.textContent = `Plan: ${planLabel}${paidLabel ? ` · Paid ${paidLabel}` : ''}${refId ? ` · Ref: ${refId}` : ''}. Status: Paid (Awaiting Admin property approval to start ${days}-day validity).`;
+    dom.successAddPropLink.href = `./?tab=onboard&plan=${encodeURIComponent(verData?.planCode || fallbackPlan?.planCode || 'monthly')}`;
+    dom.successBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function launchCashfreeCheckout() {
     const plan = state.selectedPlan;
     const user = getAuthUser();
     if (!plan || !user) return;
 
-    if (typeof window.Razorpay !== 'function') {
-      dom.checkoutError.textContent = 'Razorpay Checkout failed to load. Please refresh and check your connection.';
+    if (typeof window.Cashfree !== 'function') {
+      dom.checkoutError.textContent = 'Cashfree Checkout SDK failed to load. Please refresh and check your connection.';
       dom.checkoutError.classList.remove('hidden');
       return;
     }
 
     dom.checkoutError.classList.add('hidden');
     dom.checkoutPayBtn.disabled = true;
-    dom.checkoutPayBtn.textContent = 'Preparing Order...';
+    dom.checkoutPayBtn.textContent = 'Preparing Cashfree Order...';
 
     const couponCode = (state.appliedCoupon && state.appliedCoupon.valid && plan.couponEligible)
       ? state.appliedCoupon.code
       : '';
+
+    const returnUrl = `${window.location.origin}${window.location.pathname}?cf_order_id={order_id}`;
 
     const orderRes = await callEdge('create-subscription-order', {
       phone: user.phone,
@@ -449,100 +476,92 @@
       planCode: plan.planCode,
       couponCode,
       listingId: state.targetListingId,
-      orderType: state.orderType
+      orderType: state.orderType,
+      returnUrl
     });
 
-    if (!orderRes.ok || !orderRes.data?.ok) {
+    if (!orderRes.ok || !orderRes.data?.ok || !orderRes.data?.paymentSessionId) {
       dom.checkoutPayBtn.disabled = false;
-      dom.checkoutPayBtn.textContent = 'Proceed to Razorpay Payment';
-      dom.checkoutError.textContent = orderRes.data?.error || 'Could not initiate Razorpay payment.';
+      dom.checkoutPayBtn.textContent = 'Proceed to Cashfree Payment';
+      dom.checkoutError.textContent = orderRes.data?.error || 'Could not initiate Cashfree payment.';
       dom.checkoutError.classList.remove('hidden');
       await loadCatalog();
       return;
     }
 
     const od = orderRes.data;
-    dom.checkoutPayBtn.textContent = 'Opening Razorpay...';
+    dom.checkoutPayBtn.textContent = 'Opening Cashfree...';
 
-    const rzp = new window.Razorpay({
-      key: od.keyId,
-      amount: od.amountPaise,
-      currency: od.currency || 'INR',
-      name: 'HimNivas',
-      description: `${od.planName}${od.couponCode ? ` (${od.couponCode} 50% OFF)` : ''}`,
-      order_id: od.orderId,
-      prefill: {
-        name: od.prefill?.name || user.name || '',
-        contact: `+91${user.phone}`,
-        email: od.prefill?.email || ''
-      },
-      theme: { color: '#1B4332' },
-      modal: {
-        ondismiss: async () => {
-          dom.checkoutPayBtn.disabled = false;
-          dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(od.amountPaise)}`;
-          dom.checkoutError.textContent = 'Checkout cancelled. Any held coupon slot has been released.';
-          dom.checkoutError.classList.remove('hidden');
-          await callEdge('verify-subscription-payment', {
-            action: 'cancel',
-            phone: user.phone,
-            sessionToken: user.sessionToken,
-            razorpayOrderId: od.orderId,
-            paymentOrderId: od.paymentOrderId,
-            reason: 'Modal closed before completion'
-          });
-          await loadCatalog();
-        }
-      },
-      handler: async (response) => {
-        dom.checkoutPayBtn.disabled = true;
-        dom.checkoutPayBtn.textContent = 'Verifying Payment...';
-        const verRes = await callEdge('verify-subscription-payment', {
-          action: 'verify',
+    try {
+      const cashfree = window.Cashfree({ mode: od.mode || state.catalog?.cashfreeMode || 'sandbox' });
+      const result = await cashfree.checkout({
+        paymentSessionId: od.paymentSessionId,
+        redirectTarget: '_modal'
+      });
+
+      if (result && result.redirect) {
+        return;
+      }
+
+      dom.checkoutPayBtn.disabled = true;
+      dom.checkoutPayBtn.textContent = 'Verifying Payment...';
+
+      const verRes = await verifyCashfreeOrderOnPricing(od.orderId, od.paymentOrderId);
+      if (verRes.ok && verRes.data?.ok) {
+        showPricingPaymentSuccess(verRes.data, plan);
+        await loadCatalog();
+        return;
+      }
+
+      if (result && result.error) {
+        const errMsg = result.error.message || 'Payment cancelled or failed.';
+        const isCancelled = /abort|cancel|close|drop/i.test(errMsg);
+        await callEdge('verify-subscription-payment', {
+          action: isCancelled ? 'cancel' : 'fail',
           phone: user.phone,
           sessionToken: user.sessionToken,
-          razorpayOrderId: response.razorpay_order_id || od.orderId,
-          razorpayPaymentId: response.razorpay_payment_id,
-          razorpaySignature: response.razorpay_signature,
-          paymentOrderId: od.paymentOrderId
+          orderId: od.orderId,
+          paymentOrderId: od.paymentOrderId,
+          reason: errMsg
         });
-
-        if (!verRes.ok || !verRes.data?.ok) {
-          dom.checkoutPayBtn.disabled = false;
-          dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(od.amountPaise)}`;
-          dom.checkoutError.textContent = verRes.data?.error || 'Payment verification failed.';
-          dom.checkoutError.classList.remove('hidden');
-          return;
-        }
-
-        dom.checkoutModal.classList.add('hidden');
-        dom.successBox.classList.remove('hidden');
-        dom.successDetails.textContent = `Plan: ${od.planName} · Paid ${formatInrFromPaise(od.amountPaise)} · Ref: ${response.razorpay_payment_id}. Status: Paid (Awaiting Admin property approval to start ${plan.durationDays}-day validity).`;
-        dom.successAddPropLink.href = `./?tab=onboard&plan=${encodeURIComponent(od.planCode)}`;
-        dom.successBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        dom.checkoutPayBtn.disabled = false;
+        dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(od.amountPaise)}`;
+        dom.checkoutError.textContent = isCancelled
+          ? 'Checkout cancelled. Any held coupon slot has been released.'
+          : errMsg;
+        dom.checkoutError.classList.remove('hidden');
         await loadCatalog();
+        return;
       }
-    });
 
-    rzp.on('payment.failed', async (resp) => {
-      const reason = resp?.error?.description || resp?.error?.reason || 'Payment failed';
+      if (verRes.data?.pending) {
+        await callEdge('verify-subscription-payment', {
+          action: 'cancel',
+          phone: user.phone,
+          sessionToken: user.sessionToken,
+          orderId: od.orderId,
+          paymentOrderId: od.paymentOrderId,
+          reason: 'Modal closed before completion'
+        });
+        dom.checkoutPayBtn.disabled = false;
+        dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(od.amountPaise)}`;
+        dom.checkoutError.textContent = 'Checkout closed before payment completion. Any held coupon slot has been released.';
+        dom.checkoutError.classList.remove('hidden');
+        await loadCatalog();
+        return;
+      }
+
       dom.checkoutPayBtn.disabled = false;
       dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(od.amountPaise)}`;
-      dom.checkoutError.textContent = reason;
+      dom.checkoutError.textContent = verRes.data?.error || 'Payment verification failed.';
       dom.checkoutError.classList.remove('hidden');
-      await callEdge('verify-subscription-payment', {
-        action: 'fail',
-        phone: user.phone,
-        sessionToken: user.sessionToken,
-        razorpayOrderId: od.orderId,
-        razorpayPaymentId: resp?.error?.metadata?.payment_id || '',
-        paymentOrderId: od.paymentOrderId,
-        reason
-      });
       await loadCatalog();
-    });
-
-    rzp.open();
+    } catch (err) {
+      dom.checkoutPayBtn.disabled = false;
+      dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(od.amountPaise)}`;
+      dom.checkoutError.textContent = (err && err.message) || 'Could not complete Cashfree checkout.';
+      dom.checkoutError.classList.remove('hidden');
+    }
   }
 
   function openLoginModal() {
@@ -635,7 +654,7 @@
     dom.checkoutClose.addEventListener('click', () => dom.checkoutModal.classList.add('hidden'));
     dom.sendOtpBtn.addEventListener('click', sendOtp);
     dom.verifyOtpBtn.addEventListener('click', verifyOtp);
-    dom.checkoutPayBtn.addEventListener('click', launchRazorpayCheckout);
+    dom.checkoutPayBtn.addEventListener('click', launchCashfreeCheckout);
 
     dom.couponApplyBtn.addEventListener('click', () => applyCouponCode(dom.couponInput.value));
     dom.couponClearBtn.addEventListener('click', () => {
@@ -653,14 +672,28 @@
       dom.couponBar.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
-    // Support URL params ?plan=annual&coupon=HIM25&listingId=...&orderType=upgrade
+    // Support URL params ?plan=annual&coupon=HIM25&listingId=...&orderType=upgrade & Cashfree ?cf_order_id=...
     const params = new URLSearchParams(window.location.search);
     if (params.get('listingId')) state.targetListingId = params.get('listingId');
     if (params.get('orderType')) state.orderType = params.get('orderType');
     const urlCoupon = (params.get('coupon') || '').trim().toUpperCase();
     const urlPlan = (params.get('plan') || '').trim().toLowerCase();
+    const cfOrderId = (params.get('cf_order_id') || '').trim();
 
     loadCatalog().then(async () => {
+      if (cfOrderId && state.catalog?.sessionValid) {
+        const verRes = await verifyCashfreeOrderOnPricing(cfOrderId);
+        params.delete('cf_order_id');
+        const cleanQuery = params.toString();
+        window.history.replaceState({}, '', `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}`);
+        if (verRes.ok && verRes.data?.ok) {
+          showPricingPaymentSuccess(verRes.data);
+          await loadCatalog();
+        } else {
+          dom.couponFeedback.className = 'pr-coupon-feedback err';
+          dom.couponFeedback.textContent = verRes.data?.error || 'Cashfree payment could not be verified.';
+        }
+      }
       if (urlCoupon) {
         dom.couponInput.value = urlCoupon;
         await applyCouponCode(urlCoupon);

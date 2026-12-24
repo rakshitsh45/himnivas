@@ -2220,7 +2220,7 @@
       if (refBtn) {
         const subId = refBtn.dataset.subId;
         const maxPaise = Number(refBtn.dataset.maxPaise || 0);
-        const refCode = window.prompt('Enter Razorpay Refund ID / Bank UTR Reference:');
+        const refCode = window.prompt('Enter Cashfree Refund ID / Bank UTR Reference:');
         if (!refCode || refCode.trim().length < 4) return;
         const amtInr = window.prompt(`Refund amount in INR (max ₹${(maxPaise / 100).toFixed(2)}):`, (maxPaise / 100).toFixed(2));
         if (amtInr === null) return;

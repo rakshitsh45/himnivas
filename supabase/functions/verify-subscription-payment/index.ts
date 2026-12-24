@@ -21,30 +21,6 @@ function json(req: Request, body: unknown, status = 200) {
   });
 }
 
-async function hmacSha256Hex(secret: string, message: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function timingSafeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length || a.length === 0) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
 async function callRpc(fnName: string, args: Record<string, unknown>) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!.replace(/\/+$/, "");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -61,6 +37,37 @@ async function callRpc(fnName: string, args: Record<string, unknown>) {
   return { ok: res.ok, data };
 }
 
+function getCashfreeConfig() {
+  const appId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
+  const secretKey = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
+  const envFlag = (Deno.env.get("CASHFREE_ENV") || "").trim().toLowerCase();
+  const isSandbox = envFlag === "sandbox" || appId.startsWith("TEST") || secretKey.includes("_test_");
+  return {
+    appId,
+    secretKey,
+    apiBase: isSandbox ? "https://sandbox.cashfree.com/pg" : "https://api.cashfree.com/pg",
+  };
+}
+
+async function fetchCashfreeOrderAndPayments(cf: ReturnType<typeof getCashfreeConfig>, orderId: string) {
+  const headers = {
+    "x-api-version": "2025-01-01",
+    "x-client-id": cf.appId,
+    "x-client-secret": cf.secretKey,
+    Accept: "application/json",
+  };
+
+  const [orderRes, payRes] = await Promise.all([
+    fetch(`${cf.apiBase}/orders/${encodeURIComponent(orderId)}`, { headers }),
+    fetch(`${cf.apiBase}/orders/${encodeURIComponent(orderId)}/payments`, { headers }),
+  ]);
+
+  const orderData = await orderRes.json().catch(() => ({})) as Record<string, unknown>;
+  const payListRaw = await payRes.json().catch(() => []);
+  const payments = Array.isArray(payListRaw) ? (payListRaw as Record<string, unknown>[]) : [];
+  return { orderRes, orderData, payRes, payments };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: getCorsHeaders(req) });
   if (req.method !== "POST") return json(req, { ok: false, error: "Method not allowed" }, 405);
@@ -70,9 +77,7 @@ Deno.serve(async (req: Request) => {
     const action = String(body?.action || "verify").trim().toLowerCase();
     const phone = String(body?.phone || "").replace(/\D/g, "");
     const sessionToken = String(body?.sessionToken || "").trim();
-    const razorpayOrderId = String(body?.razorpayOrderId || body?.razorpay_order_id || "").trim();
-    const razorpayPaymentId = String(body?.razorpayPaymentId || body?.razorpay_payment_id || "").trim();
-    const razorpaySignature = String(body?.razorpaySignature || body?.razorpay_signature || "").trim();
+    const orderId = String(body?.orderId || body?.cashfreeOrderId || body?.razorpayOrderId || "").trim();
     const paymentOrderId = body?.paymentOrderId ? String(body.paymentOrderId).trim() : null;
     const reason = String(body?.reason || "").trim();
 
@@ -88,82 +93,104 @@ Deno.serve(async (req: Request) => {
       return json(req, { ok: false, error: "Your login session has expired. Please sign in again." }, 401);
     }
 
-    if (action === "fail" || action === "cancel") {
-      if (!razorpayOrderId && !paymentOrderId) {
-        return json(req, { ok: false, error: "Order reference required." }, 400);
+    if (!orderId && !paymentOrderId) {
+      return json(req, { ok: false, error: "Order reference required." }, 400);
+    }
+
+    const cf = getCashfreeConfig();
+    if (!cf.appId || !cf.secretKey) {
+      return json(req, { ok: false, error: "Cashfree server credentials not configured." }, 500);
+    }
+
+    // Even if user clicked cancel/dismiss after paying (e.g. QR scan right before closing modal),
+    // always check Cashfree live order status when an orderId is available before cancelling!
+    let liveOrderData: Record<string, unknown> | null = null;
+    let livePayments: Record<string, unknown>[] = [];
+
+    if (orderId) {
+      const cfState = await fetchCashfreeOrderAndPayments(cf, orderId);
+      if (cfState.orderRes.ok && cfState.orderData.order_id) {
+        liveOrderData = cfState.orderData;
+        livePayments = cfState.payments;
       }
+    }
+
+    const liveStatus = String(liveOrderData?.order_status || "").toUpperCase();
+
+    if ((action === "fail" || action === "cancel") && liveStatus !== "PAID") {
+      const failedAttempt = livePayments.find((p) => {
+        const st = String(p.payment_status || "").toUpperCase();
+        return st === "FAILED" || st === "USER_DROPPED" || st === "CANCELLED";
+      });
+      const cfPaymentId = String(failedAttempt?.cf_payment_id || body?.paymentId || "");
+      const failMsg = String(
+        reason || failedAttempt?.payment_message || (action === "cancel" ? "Checkout cancelled by owner" : "Payment failed"),
+      );
+
       const failRes = await callRpc("internal_fail_subscription_payment", {
-        p_razorpay_order_id: razorpayOrderId,
-        p_payment_id: razorpayPaymentId,
-        p_reason: reason || (action === "cancel" ? "Checkout cancelled by owner" : "Payment failed"),
+        p_razorpay_order_id: orderId,
+        p_payment_id: cfPaymentId,
+        p_reason: failMsg,
         p_new_status: action === "cancel" ? "cancelled" : "failed",
         p_payment_order_id: paymentOrderId,
       });
-      return json(req, { ok: true, released: Boolean((failRes.data as Record<string, unknown>)?.releasedReservation) });
-    }
-
-    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
-      return json(req, { ok: false, error: "Missing Razorpay verification fields (order_id, payment_id, signature)." }, 400);
-    }
-
-    const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET")?.trim();
-    if (!keySecret) {
-      return json(req, { ok: false, error: "Razorpay server secret not configured." }, 500);
-    }
-
-    // 1. Constant-time HMAC-SHA256 verification
-    const expectedSig = await hmacSha256Hex(keySecret, `${razorpayOrderId}|${razorpayPaymentId}`);
-    if (!timingSafeEqualHex(expectedSig.toLowerCase(), razorpaySignature.toLowerCase())) {
-      return json(req, { ok: false, error: "Invalid payment signature. Verification rejected." }, 400);
-    }
-
-    // 2. Verify live payment status, order_id, amount & currency directly from Razorpay API
-    let keyId = Deno.env.get("RAZORPAY_KEY_ID")?.trim() || "";
-    if (!keyId) {
-      const cat = await callRpc("get_public_pricing_catalog", { p_phone: "", p_session_token: "" });
-      keyId = String((cat.data as Record<string, unknown>)?.razorpayKeyId || "").trim();
-    }
-
-    let verifiedAmountPaise: number | null = null;
-    let verifiedCurrency = "INR";
-    let rawPaymentPayload: Record<string, unknown> = {};
-
-    if (keyId) {
-      const rzpPayRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`, {
-        headers: { Authorization: `Basic ${btoa(`${keyId}:${keySecret}`)}` },
+      return json(req, {
+        ok: true,
+        released: Boolean((failRes.data as Record<string, unknown>)?.releasedReservation),
       });
-      if (!rzpPayRes.ok) {
-        return json(req, { ok: false, error: "Unable to verify payment status with Razorpay gateway." }, 400);
-      }
-      const rzpPay = await rzpPayRes.json().catch(() => ({})) as Record<string, unknown>;
-      const payStatus = String(rzpPay.status || "").toLowerCase();
-      if (String(rzpPay.order_id || "") !== razorpayOrderId) {
-        return json(req, { ok: false, error: "Payment does not belong to this order." }, 400);
-      }
-      if (payStatus !== "captured" && payStatus !== "authorized") {
+    }
+
+    if (!orderId || !liveOrderData) {
+      return json(req, { ok: false, error: "Unable to locate Cashfree order details for verification." }, 400);
+    }
+
+    if (liveStatus !== "PAID") {
+      const failedAttempt = livePayments.find((p) => {
+        const st = String(p.payment_status || "").toUpperCase();
+        return st === "FAILED" || st === "USER_DROPPED" || st === "CANCELLED";
+      });
+
+      if (failedAttempt || liveStatus === "EXPIRED" || liveStatus === "TERMINATED") {
+        const failReason = String(
+          failedAttempt?.payment_message ||
+          (liveStatus === "EXPIRED" ? "Cashfree order expired before completion." : `Payment status: ${liveStatus}`),
+        );
         await callRpc("internal_fail_subscription_payment", {
-          p_razorpay_order_id: razorpayOrderId,
-          p_payment_id: razorpayPaymentId,
-          p_reason: `Gateway status is ${payStatus || "incomplete"}`,
-          p_new_status: "failed",
+          p_razorpay_order_id: orderId,
+          p_payment_id: String(failedAttempt?.cf_payment_id || ""),
+          p_reason: failReason,
+          p_new_status: liveStatus === "EXPIRED" ? "expired" : "failed",
           p_payment_order_id: paymentOrderId,
         });
-        return json(req, { ok: false, error: `Payment not completed (status: ${payStatus}).` }, 400);
+        return json(req, { ok: false, paymentStatus: liveStatus, error: failReason }, 400);
       }
-      verifiedAmountPaise = Number(rzpPay.amount);
-      verifiedCurrency = String(rzpPay.currency || "INR").toUpperCase();
-      rawPaymentPayload = rzpPay;
+
+      return json(req, {
+        ok: false,
+        pending: true,
+        paymentStatus: liveStatus || "ACTIVE",
+        error: "Payment not completed yet. Finish paying or reopen checkout.",
+      }, 409);
     }
 
-    // 3. Finalize subscription, payment_transactions, and HIM25 redemption atomically
+    const successPay = livePayments.find((p) => String(p.payment_status || "").toUpperCase() === "SUCCESS") || livePayments[0] || {};
+    const paymentId = String(successPay.cf_payment_id || liveOrderData.cf_order_id || orderId);
+    const amountInr = Number(successPay.payment_amount ?? liveOrderData.order_amount ?? 0);
+    const verifiedAmountPaise = Math.round(amountInr * 100);
+    const verifiedCurrency = String(successPay.payment_currency || liveOrderData.order_currency || "INR").toUpperCase();
+
     const fin = await callRpc("internal_finalize_subscription_payment", {
-      p_razorpay_order_id: razorpayOrderId,
-      p_razorpay_payment_id: razorpayPaymentId,
-      p_signature: razorpaySignature,
+      p_razorpay_order_id: orderId,
+      p_razorpay_payment_id: paymentId,
+      p_signature: "cashfree_pg_api_verified",
       p_amount_paise: verifiedAmountPaise,
       p_currency: verifiedCurrency,
       p_source: "checkout",
-      p_raw_payload: rawPaymentPayload,
+      p_raw_payload: {
+        gateway: "cashfree",
+        order: liveOrderData,
+        payment: successPay,
+      },
     });
 
     const finData = (fin.data || {}) as Record<string, unknown>;
@@ -175,11 +202,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    return json(req, finData);
+    return json(req, {
+      ...finData,
+      paymentId,
+      orderId,
+      amountPaise: verifiedAmountPaise,
+    });
   } catch (err) {
     return json(
       req,
-      { ok: false, error: err instanceof Error ? err.message : "Payment verification failed." },
+      { ok: false, error: err instanceof Error ? err.message : "Cashfree payment verification failed." },
       500,
     );
   }

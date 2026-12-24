@@ -330,9 +330,9 @@
                 <input type="text" id="admin-upi-name" class="text-input" placeholder="HimNivas" maxlength="60" />
               </div>
               <div class="form-field contact-field-full">
-                <label for="admin-razorpay-key" class="field-label">Razorpay Key ID (Optional, leave blank for UPI-only)</label>
+                <label for="admin-razorpay-key" class="field-label">Legacy Razorpay Key ID (Optional — Cashfree PG is Active Primary Gateway)</label>
                 <input type="text" id="admin-razorpay-key" class="text-input" placeholder="rzp_live_... or rzp_test_..." maxlength="80" />
-                <small class="field-help">For automated instant verification, also set <code>RAZORPAY_KEY_SECRET</code> (and optional <code>RAZORPAY_WEBHOOK_SECRET</code>) in Supabase Edge Function Secrets.</small>
+                <small class="field-help">Cashfree credentials (<code>CASHFREE_APP_ID</code>, <code>CASHFREE_SECRET_KEY</code>, <code>CASHFREE_ENV</code>) are secured server-side in Supabase Edge Function Secrets.</small>
               </div>
               <div class="contact-field-full">
                 <button type="submit" id="btn-save-pricing" class="btn btn-primary btn-sm">Save Payment Settings</button>
@@ -648,6 +648,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=13"></script>
+  <script src="./admin.js?v=14"></script>
 </body>
 </html>

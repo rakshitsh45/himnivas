@@ -445,6 +445,8 @@
         const saas = saasRes && saasRes.ok ? await saasRes.json().catch(() => ({})) : {};
         return {
           ...legacy,
+          paymentGateway: saas.paymentGateway || 'cashfree',
+          cashfreeMode: saas.cashfreeMode || 'sandbox',
           razorpayKeyId: saas.razorpayKeyId || legacy.razorpayKeyId || '',
           sessionValid: saas.sessionValid ?? legacy.sessionValid ?? false,
           isFounderBypass: saas.isFounder ?? legacy.isFounderBypass ?? false,
@@ -558,6 +560,7 @@
         return { ok: false, error: 'Verified mobile login required.' };
       }
       try {
+        const returnUrl = `${window.location.origin}/?tab=dashboard&cf_order_id={order_id}`;
         const res = await fetch(`${cloud.url}/functions/v1/create-subscription-order`, {
           method: 'POST',
           headers: this.supabaseHeaders(),
@@ -567,14 +570,15 @@
             planCode: planCode || 'monthly',
             couponCode: couponCode || '',
             listingId: listingId || null,
-            orderType: mode === 'renew' ? 'renewal' : 'subscription'
+            orderType: mode === 'renew' ? 'renewal' : 'subscription',
+            returnUrl
           })
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) {
           return {
             ok: false,
-            code: out.code || (res.status === 404 ? 'RAZORPAY_NOT_DEPLOYED' : 'ORDER_ERROR'),
+            code: out.code || (res.status === 404 ? 'GATEWAY_NOT_DEPLOYED' : 'ORDER_ERROR'),
             error: out.error || 'Online payment unavailable. Please try again.'
           };
         }
@@ -598,6 +602,7 @@
             action,
             phone: user.phone,
             sessionToken: user.sessionToken,
+            orderId,
             razorpayOrderId: orderId,
             razorpayPaymentId: paymentId,
             razorpaySignature: signature,
@@ -607,7 +612,12 @@
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) {
-          return { ok: false, error: out.error || 'Payment verification failed.' };
+          return {
+            ok: false,
+            pending: Boolean(out.pending),
+            paymentStatus: out.paymentStatus || '',
+            error: out.error || 'Payment verification failed.'
+          };
         }
         return out;
       } catch {
@@ -1492,6 +1502,8 @@
       monthlyPriceInr: 199,
       upiId: '',
       upiPayeeName: 'HimNivas',
+      paymentGateway: 'cashfree',
+      cashfreeMode: 'sandbox',
       razorpayKeyId: '',
       defaultCouponCode: 'HIM25',
       couponSlotsLeft: 25,
@@ -4508,27 +4520,27 @@
         dom.paymentUpiQrWrap.classList.add('hidden');
       }
     } else {
-      dom.paymentUpiInstructions.innerHTML = `Complete instant payment above via Razorpay or contact <code>rakshitfiverr@gmail.com</code>.`;
+      dom.paymentUpiInstructions.innerHTML = `Complete instant payment above via Cashfree or contact <code>rakshitfiverr@gmail.com</code>.`;
       if (dom.btnUpiDeepLink) dom.btnUpiDeepLink.classList.add('hidden');
       if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.add('hidden');
       if (dom.paymentUpiQrWrap) dom.paymentUpiQrWrap.classList.add('hidden');
     }
 
-    const hasRazorpay = Boolean(p.razorpayKeyId);
+    const hasCashfree = (p.paymentGateway || 'cashfree') === 'cashfree' || Boolean(p.razorpayKeyId);
     if (dom.paymentRazorpayPrimary) {
-      dom.paymentRazorpayPrimary.classList.toggle('hidden', !hasRazorpay);
+      dom.paymentRazorpayPrimary.classList.toggle('hidden', !hasCashfree);
     }
     if (dom.paymentManualUpiDetails) {
-      dom.paymentManualUpiDetails.open = !hasRazorpay;
+      dom.paymentManualUpiDetails.open = !hasCashfree;
     }
     if (dom.btnRazorpayPay) {
-      dom.btnRazorpayPay.classList.toggle('hidden', !hasRazorpay);
+      dom.btnRazorpayPay.classList.toggle('hidden', !hasCashfree);
       dom.btnRazorpayPay.disabled = false;
     }
     if (dom.paymentRzpModeHint) {
-      const isTestKey = String(p.razorpayKeyId || '').startsWith('rzp_test_');
-      if (isTestKey) {
-        dom.paymentRzpModeHint.innerHTML = '<strong>Test Mode:</strong> In Razorpay Checkout, use <strong>UPI → Enter UPI ID</strong> (<code>success@razorpay</code>) or Test Card/Netbanking.';
+      const isSandboxMode = (p.cashfreeMode || 'sandbox') === 'sandbox';
+      if (isSandboxMode) {
+        dom.paymentRzpModeHint.innerHTML = '<strong>Sandbox Test Mode:</strong> Cashfree test checkout is active — no real payment will be debited.';
         dom.paymentRzpModeHint.classList.remove('hidden');
       } else {
         dom.paymentRzpModeHint.classList.add('hidden');
@@ -7250,6 +7262,39 @@
     await DataService.syncFromServer();
     await refreshPricingConfig();
     user = DataService.getAuthUser();
+
+    // Handle Cashfree return_url redirect (?cf_order_id=...) cleanly
+    const cfParams = new URLSearchParams(window.location.search);
+    const cfReturnOrderId = (cfParams.get('cf_order_id') || '').trim();
+    if (cfReturnOrderId && user && user.phone !== 'guest' && user.sessionToken) {
+      cfParams.delete('cf_order_id');
+      const cleanedQuery = cfParams.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ''}`);
+
+      const verOut = await DataService.verifyRazorpayPayment({
+        action: 'verify',
+        orderId: cfReturnOrderId
+      });
+      if (verOut && verOut.ok) {
+        try { localStorage.removeItem('himnivas_selected_plan_v1'); } catch {}
+        clearLocalDraftSnapshot();
+        resetWizardToFresh();
+        await DataService.syncFromServer();
+        await refreshPricingConfig();
+        switchTab('dashboard');
+        refreshView();
+        await loadAndRenderOwnerDashboard();
+        const remSlotsAfter = Math.max(0, Number(verOut.propertyLimit || 1) - Number(appState.pricing?.ownerSlotUsage?.usedSlots || 1));
+        if (remSlotsAfter > 0) {
+          showToast(`Payment verified! You have ${remSlotsAfter} property slots left — click "+ Add Next Property" to list at ₹0.`, 'success');
+        } else {
+          showToast('Cashfree payment verified! Your property is awaiting Founder Admin approval.', 'success');
+        }
+      } else if (verOut && !verOut.pending) {
+        showToast(verOut.error || 'Cashfree payment could not be verified.', 'error');
+      }
+    }
+
     if (appState.pendingCouponFromUrl && !appState.appliedCoupon) {
       const couponTry = appState.pendingCouponFromUrl;
       appState.pendingCouponFromUrl = '';
@@ -7765,10 +7810,10 @@
         const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
         const draft = isRenew ? appState.renewListingTarget : appState.pendingListingDraft;
         const p = appState.pricing || {};
-        if (!draft || !p.razorpayKeyId) return;
+        if (!draft) return;
 
-        const defaultRzpLabel = dom.btnRazorpayPay.dataset.defaultLabel || 'Pay Instantly (UPI / QR / Card)';
-        const showRzpError = (msg) => {
+        const defaultPayLabel = dom.btnRazorpayPay.dataset.defaultLabel || 'Pay Instantly (UPI / QR / Card)';
+        const showPayError = (msg) => {
           if (dom.paymentRzpError) {
             dom.paymentRzpError.textContent = msg;
             dom.paymentRzpError.classList.remove('hidden');
@@ -7782,127 +7827,125 @@
         if (dom.paymentRzpError) dom.paymentRzpError.classList.add('hidden');
         if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
         dom.btnRazorpayPay.disabled = true;
-        dom.btnRazorpayPay.textContent = 'Creating Order...';
+        dom.btnRazorpayPay.textContent = 'Creating Cashfree Order...';
 
         const planCode = isRenew ? 'monthly' : (dom.modalPlanSelect?.value || appState.selectedPlan || 'monthly');
         const couponCode = !isRenew && appState.appliedCoupon?.valid ? appState.appliedCoupon.code : '';
         const orderOut = await DataService.createRazorpayOrder(draft.id, isRenew ? 'renew' : 'create', planCode, couponCode);
-        if (!orderOut || !orderOut.ok) {
+        if (!orderOut || !orderOut.ok || !orderOut.paymentSessionId) {
           dom.btnRazorpayPay.disabled = false;
-          dom.btnRazorpayPay.textContent = defaultRzpLabel;
-          showRzpError((orderOut && orderOut.error) || 'Could not start online checkout.');
+          dom.btnRazorpayPay.textContent = defaultPayLabel;
+          showPayError((orderOut && orderOut.error) || 'Could not start Cashfree checkout.');
           await refreshPricingConfig();
           return;
         }
 
-        const openRzp = () => {
-          const rzp = new window.Razorpay({
-            key: orderOut.keyId || p.razorpayKeyId,
-            amount: orderOut.amountPaise,
-            currency: orderOut.currency || 'INR',
-            order_id: orderOut.orderId,
-            name: 'HimNivas',
-            description: `${orderOut.planName || planCode}${orderOut.couponCode ? ` (${orderOut.couponCode} 50% OFF)` : ''}`,
-            prefill: {
-              name: orderOut.prefill?.name || orderOut.ownerName || draft.ownerName,
-              contact: `+91${draft.ownerPhone}`,
-              email: orderOut.prefill?.email || draft.ownerEmail || undefined
-            },
-            modal: {
-              ondismiss: async () => {
-                dom.btnRazorpayPay.disabled = false;
-                dom.btnRazorpayPay.textContent = defaultRzpLabel;
-                showToast('Payment cancelled. Any reserved launch coupon slot has been released.', 'info');
-                await DataService.verifyRazorpayPayment({
-                  action: 'cancel',
-                  orderId: orderOut.orderId,
-                  paymentOrderId: orderOut.paymentOrderId,
-                  reason: 'Modal closed by owner'
-                });
-                await refreshPricingConfig();
-              }
-            },
-            handler: async (response) => {
-              dom.btnRazorpayPay.disabled = true;
-              dom.btnRazorpayPay.textContent = 'Verifying Payment...';
-              try {
-                const verifyOut = await DataService.verifyRazorpayPayment({
-                  action: 'verify',
-                  orderId: response.razorpay_order_id || orderOut.orderId,
-                  paymentId: response.razorpay_payment_id,
-                  signature: response.razorpay_signature,
-                  paymentOrderId: orderOut.paymentOrderId
-                });
-                if (!verifyOut || !verifyOut.ok) {
-                  throw new Error((verifyOut && verifyOut.error) || 'Payment verification failed.');
-                }
-
-                closeOwnerPaymentModal();
-                try { localStorage.removeItem('himnivas_selected_plan_v1'); } catch {}
-                await DataService.syncFromServer();
-                await refreshPricingConfig();
-
-                if (isRenew) {
-                  showToast(`"${draft.title}" renewal payment verified!`, 'success');
-                  refreshView();
-                  if (appState.activeTab === 'dashboard') {
-                    await loadAndRenderOwnerDashboard();
-                  }
-                  return;
-                }
-
-                if (subRes && subRes.ok) {
+        const finalizePaidCheckout = async (verifyOut) => {
+          closeOwnerPaymentModal();
           try { localStorage.removeItem('himnivas_selected_plan_v1'); } catch {}
-        }
-        clearLocalDraftSnapshot();
-                resetWizardToFresh();
-                resetAllFilters();
-                appState.highlightedId = null;
-                switchTab('dashboard');
-                refreshView();
-                await loadAndRenderOwnerDashboard();
-                const remSlotsAfter = Math.max(0, Number(verifyOut.propertyLimit || 1) - Number(appState.pricing?.ownerSlotUsage?.usedSlots || 1));
-                if (remSlotsAfter > 0) {
-                  showToast(`Payment verified! "${draft.title}" submitted. You still have ${remSlotsAfter} property slots left — click "+ Add Next Property" to list them at ₹0!`, 'success');
-                } else {
-                  showToast(`Payment verified! "${draft.title}" is now awaiting Founder Admin approval.`, 'success');
-                }
-              } catch (err) {
-                showRzpError((err && err.message) || 'Could not verify payment. Contact support with your payment ID.');
-              } finally {
-                dom.btnRazorpayPay.disabled = false;
-                dom.btnRazorpayPay.textContent = defaultRzpLabel;
-              }
+          await DataService.syncFromServer();
+          await refreshPricingConfig();
+
+          if (isRenew) {
+            showToast(`"${draft.title}" renewal payment verified!`, 'success');
+            refreshView();
+            if (appState.activeTab === 'dashboard') {
+              await loadAndRenderOwnerDashboard();
             }
-          });
-          rzp.on('payment.failed', async (failResp) => {
-            const reason = failResp?.error?.description || failResp?.error?.reason || 'Payment failed or declined.';
-            await DataService.verifyRazorpayPayment({
-              action: 'fail',
-              orderId: orderOut.orderId,
-              paymentId: failResp?.error?.metadata?.payment_id || '',
-              paymentOrderId: orderOut.paymentOrderId,
-              reason
-            });
-            dom.btnRazorpayPay.disabled = false;
-            dom.btnRazorpayPay.textContent = defaultRzpLabel;
-            showRzpError(reason);
-            showToast(reason, 'error');
-            await refreshPricingConfig();
-          });
-          rzp.open();
+            return;
+          }
+
+          clearLocalDraftSnapshot();
+          resetWizardToFresh();
+          resetAllFilters();
+          appState.highlightedId = null;
+          switchTab('dashboard');
+          refreshView();
+          await loadAndRenderOwnerDashboard();
+          const remSlotsAfter = Math.max(0, Number(verifyOut.propertyLimit || 1) - Number(appState.pricing?.ownerSlotUsage?.usedSlots || 1));
+          if (remSlotsAfter > 0) {
+            showToast(`Payment verified! "${draft.title}" submitted. You still have ${remSlotsAfter} property slots left — click "+ Add Next Property" to list them at ₹0!`, 'success');
+          } else {
+            showToast(`Payment verified! "${draft.title}" is now awaiting Founder Admin approval.`, 'success');
+          }
         };
 
-        if (window.Razorpay) {
-          openRzp();
+        const openCashfreeCheckout = async () => {
+          dom.btnRazorpayPay.textContent = 'Opening Cashfree...';
+          try {
+            const cfMode = orderOut.mode || p.cashfreeMode || 'sandbox';
+            const cashfree = window.Cashfree({ mode: cfMode });
+            const result = await cashfree.checkout({
+              paymentSessionId: orderOut.paymentSessionId,
+              redirectTarget: '_modal'
+            });
+
+            if (result && result.redirect) {
+              return;
+            }
+
+            dom.btnRazorpayPay.disabled = true;
+            dom.btnRazorpayPay.textContent = 'Verifying Payment...';
+
+            const verifyOut = await DataService.verifyRazorpayPayment({
+              action: 'verify',
+              orderId: orderOut.orderId,
+              paymentOrderId: orderOut.paymentOrderId
+            });
+
+            if (verifyOut && verifyOut.ok) {
+              await finalizePaidCheckout(verifyOut);
+              return;
+            }
+
+            if (result && result.error) {
+              const reason = result.error.message || 'Payment cancelled or failed.';
+              const isCancelled = /abort|cancel|close|drop/i.test(reason);
+              await DataService.verifyRazorpayPayment({
+                action: isCancelled ? 'cancel' : 'fail',
+                orderId: orderOut.orderId,
+                paymentOrderId: orderOut.paymentOrderId,
+                reason
+              });
+              showPayError(isCancelled ? 'Checkout cancelled. Any held coupon slot has been released.' : reason);
+              showToast(isCancelled ? 'Checkout cancelled.' : reason, isCancelled ? 'info' : 'error');
+              await refreshPricingConfig();
+              return;
+            }
+
+            if (verifyOut && verifyOut.pending) {
+              await DataService.verifyRazorpayPayment({
+                action: 'cancel',
+                orderId: orderOut.orderId,
+                paymentOrderId: orderOut.paymentOrderId,
+                reason: 'Modal closed before completion'
+              });
+              showPayError('Payment window closed before completion. Any reserved coupon slot has been released.');
+              showToast('Payment cancelled.', 'info');
+              await refreshPricingConfig();
+              return;
+            }
+
+            showPayError((verifyOut && verifyOut.error) || 'Could not verify payment.');
+            await refreshPricingConfig();
+          } catch (err) {
+            showPayError((err && err.message) || 'Could not complete Cashfree checkout.');
+          } finally {
+            dom.btnRazorpayPay.disabled = false;
+            dom.btnRazorpayPay.textContent = defaultPayLabel;
+          }
+        };
+
+        if (typeof window.Cashfree === 'function') {
+          await openCashfreeCheckout();
         } else {
           const s = document.createElement('script');
-          s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-          s.onload = openRzp;
+          s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+          s.onload = () => { openCashfreeCheckout(); };
           s.onerror = () => {
             dom.btnRazorpayPay.disabled = false;
-            dom.btnRazorpayPay.textContent = defaultRzpLabel;
-            showToast('Could not load Razorpay. Please use UPI payment.', 'error');
+            dom.btnRazorpayPay.textContent = defaultPayLabel;
+            showToast('Could not load Cashfree SDK. Please use manual UPI payment.', 'error');
           };
           document.head.appendChild(s);
         }
