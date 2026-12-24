@@ -133,8 +133,7 @@
 
   const INDIA_CENTER = { lat: 22.5937, lng: 78.9629, zoom: 5 };
   const INDIA_BOUNDS = { minLat: 6.5, maxLat: 37.5, minLng: 68.0, maxLng: 97.5 };
-  const HIMACHAL_CENTER = { lat: 31.85, lng: 77.15, zoom: 8 };
-  const HIMACHAL_BOUNDS = { minLat: 30.25, maxLat: 33.45, minLng: 75.45, maxLng: 79.15 };
+  const INDIA_VIEW = [[6.6, 68.1], [37.1, 97.4]];
 
   const CITY_ALIASES = {
     bangalore: 'bengaluru',
@@ -199,35 +198,6 @@
       lng >= INDIA_BOUNDS.minLng &&
       lng <= INDIA_BOUNDS.maxLng
     );
-  }
-
-  function pointInRing(lat, lng, ring) {
-    let inside = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const xi = ring[i][0];
-      const yi = ring[i][1];
-      const xj = ring[j][0];
-      const yj = ring[j][1];
-      const intersect = (yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-12) + xi;
-      if (intersect) inside = !inside;
-    }
-    return inside;
-  }
-
-  function isInsideHimachal(lat, lng) {
-    if (lat < HIMACHAL_BOUNDS.minLat || lat > HIMACHAL_BOUNDS.maxLat || lng < HIMACHAL_BOUNDS.minLng || lng > HIMACHAL_BOUNDS.maxLng) {
-      return false;
-    }
-    const geo = appState.hpBorderGeoJson;
-    if (geo && geo.coordinates) {
-      if (geo.type === 'Polygon') {
-        return pointInRing(lat, lng, geo.coordinates[0]);
-      }
-      if (geo.type === 'MultiPolygon') {
-        return geo.coordinates.some((poly) => pointInRing(lat, lng, poly[0]));
-      }
-    }
-    return true;
   }
 
   const DataService = {
@@ -1428,6 +1398,14 @@
           lng: matchedState.lng,
           isStateOnly: true
         };
+      } else {
+        const padded = ` ${words.join(' ')} `;
+        const town = (appState.indiaTowns || [])
+          .filter((t) => t.pop >= 50000 && t.cityLow.length >= 4 && !stopWords.has(t.cityLow) && padded.includes(` ${t.cityLow} `))
+          .sort((a, b) => b.pop - a.pop)[0];
+        if (town) {
+          intent.matchedHub = { name: town.name, city: town.city, district: '', state: town.state, lat: town.lat, lng: town.lng, keys: [town.cityLow] };
+        }
       }
     }
 
@@ -1507,10 +1485,9 @@
     mapInstance: null,
     markersLayer: null,
     poisLayer: null,
-    hpBorderLayer: null,
     poiCanvasRenderer: null,
     hpPois: [],
-    hpBorderGeoJson: null,
+    indiaTowns: [],
     indiaStates: [],
     indiaHubs: HP_HUBS.slice(),
     poiCategoryFilter: 'all',
@@ -2942,7 +2919,7 @@
   }
 
   /* =========================================================================
-   * 6. HIMACHAL PRADESH LEAFLET MAP & INSTITUTES LAYER
+   * 6. ALL-INDIA LEAFLET MAP & INSTITUTES LAYER
    * ========================================================================= */
   const POI_META = {
     university: { label: 'University', color: '#C25E28', radius: 6.5 },
@@ -3088,12 +3065,13 @@
 
     const map = L.map(dom.mapBox, {
       zoomControl: true,
-      minZoom: 4,
+      zoomSnap: 0.25,
+      minZoom: 3.5,
       maxZoom: 21,
       maxBounds: [[3.0, 62.0], [40.0, 102.0]],
       maxBoundsViscosity: 0.65,
       worldCopyJump: false
-    }).setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_CENTER.zoom);
+    }).fitBounds(INDIA_VIEW);
 
     const onTileError = () => {
       if (!appState.tileErrorShown) {
@@ -3123,13 +3101,10 @@
     appState.streetLayer = activeStreetLayer;
     appState.satelliteLayer = satelliteLayer;
     appState.poiCanvasRenderer = L.canvas({ padding: 0.5 });
-    appState.hpBorderLayer = L.layerGroup().addTo(map);
     appState.poisLayer = L.layerGroup().addTo(map);
     appState.markersLayer = L.layerGroup().addTo(map);
 
-    map.on('zoomend', () => {
-      renderHpPois();
-    });
+    map.on('moveend', renderHpPois);
 
     // Floating GPS Locate button directly inside the Leaflet map canvas
     const LocateControl = L.Control.extend({
@@ -3172,75 +3147,127 @@
     });
   }
 
-  function renderHpBorderOnMap() {
-    if (!appState.mapInstance || !appState.hpBorderLayer || !appState.hpBorderGeoJson || typeof L === 'undefined') return;
-    appState.hpBorderLayer.clearLayers();
-    L.geoJSON(appState.hpBorderGeoJson, {
-      style: {
-        color: '#1B4332',
-        weight: 2,
-        opacity: 0.45,
-        dashArray: '6 4',
-        fillColor: '#2D6A4F',
-        fillOpacity: 0.03
-      },
-      interactive: false
-    }).addTo(appState.hpBorderLayer);
+  const POI_CLUSTER_PX = 62;
+  const POI_CLUSTER_MAX_ZOOM = 15;
+
+  function openPoiPopup(poi) {
+    const meta = POI_META[poi.cat] || POI_META.organisation;
+    const nearbyCount = DataService.getAllListings().filter((item) => haversineKm(poi.lat, poi.lng, item.lat, item.lng) <= 5).length;
+    const nearbyText =
+      nearbyCount > 0
+        ? `${nearbyCount} stay${nearbyCount > 1 ? 's' : ''} listed within 5 km`
+        : 'See nearby & Pan-India stays';
+    // Opened on the map itself, so redrawing the pins while panning does not close it
+    const popup = L.popup({ maxWidth: 260 })
+      .setLatLng([poi.lat, poi.lng])
+      .setContent(`
+        <div style="min-width:195px;font-family:var(--font-ui, sans-serif);">
+          <span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;text-transform:uppercase;background:${meta.color};color:#fff;margin-bottom:4px;">${escapeHtml(meta.label)}</span><br/>
+          <strong style="font-size:13px;color:#14201A;">${escapeHtml(poi.name)}</strong><br/>
+          <span style="font-size:11.5px;color:#4B5B53;">${escapeHtml(poi.place || poi.state || 'India')} · ${escapeHtml(nearbyText)}</span><br/>
+          <button type="button" class="popup-select-poi-btn" style="margin-top:8px;padding:6px 12px;border:none;border-radius:999px;background:#1B4332;color:#fff;cursor:pointer;font-size:12px;font-weight:600;width:100%;">
+            Find Stays Near Here
+          </button>
+        </div>
+      `)
+      .openOn(appState.mapInstance);
+    const btn = popup.getElement()?.querySelector('.popup-select-poi-btn');
+    if (btn) btn.addEventListener('click', () => selectHpPoi(poi), { once: true });
   }
 
+  // Draws only what is in view. Crowded areas become one numbered circle that zooms in on click.
   function renderHpPois() {
-    if (!appState.mapInstance || !appState.poisLayer || typeof L === 'undefined') return;
+    const map = appState.mapInstance;
+    if (!map || !appState.poisLayer || typeof L === 'undefined') return;
     appState.poisLayer.clearLayers();
     if (appState.poiCategoryFilter === 'none' || !appState.hpPois.length) return;
+    const size = map.getSize();
+    if (!size.x || !size.y) return;
 
-    const zoom = appState.mapInstance.getZoom() || 8;
-    const zoomScale = zoom >= 12 ? 1.35 : zoom >= 10 ? 1.15 : 0.85;
-    const allListings = DataService.getAllListings();
+    const zoom = map.getZoom();
+    const zoomScale = zoom >= 12 ? 1.35 : zoom >= 10 ? 1.15 : 0.95;
+    const view = map.getBounds().pad(0.15);
+    const south = view.getSouth();
+    const north = view.getNorth();
+    const west = view.getWest();
+    const east = view.getEast();
+    const grouped = zoom < POI_CLUSTER_MAX_ZOOM;
+    const cells = new Map();
 
     appState.hpPois.forEach((poi) => {
+      if (poi.lat < south || poi.lat > north || poi.lng < west || poi.lng > east) return;
       if (appState.poiCategoryFilter !== 'all' && poi.cat !== appState.poiCategoryFilter) return;
-      const meta = POI_META[poi.cat] || POI_META.organisation;
-      const r = Math.max(3.5, Math.round(meta.radius * zoomScale * 10) / 10);
-
-      const marker = L.circleMarker([poi.lat, poi.lng], {
-        renderer: appState.poiCanvasRenderer,
-        radius: r,
-        fillColor: meta.color,
-        color: '#ffffff',
-        weight: zoom >= 11 ? 1.8 : 1.1,
-        opacity: 0.95,
-        fillOpacity: 0.9
-      });
-
-      marker.on('click', (ev) => {
-        if (ev && ev.originalEvent) L.DomEvent.stopPropagation(ev);
-        const nearbyCount = allListings.filter((item) => haversineKm(poi.lat, poi.lng, item.lat, item.lng) <= 5).length;
-        const nearbyText =
-          nearbyCount > 0
-            ? `${nearbyCount} stay${nearbyCount > 1 ? 's' : ''} listed within 5 km`
-            : 'See nearby & Pan-India stays';
-        const popupHtml = `
-          <div style="min-width:195px;font-family:var(--font-ui, sans-serif);">
-            <span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;text-transform:uppercase;background:${meta.color};color:#fff;margin-bottom:4px;">${escapeHtml(meta.label)}</span><br/>
-            <strong style="font-size:13px;color:#14201A;">${escapeHtml(poi.name)}</strong><br/>
-            <span style="font-size:11.5px;color:#4B5B53;">${escapeHtml(poi.place || poi.state || 'India')} · ${escapeHtml(nearbyText)}</span><br/>
-            <button type="button" class="popup-select-poi-btn" data-poi-id="${escapeHtml(poi.id)}" style="margin-top:8px;padding:6px 12px;border:none;border-radius:999px;background:#1B4332;color:#fff;cursor:pointer;font-size:12px;font-weight:600;width:100%;">
-              Find Stays Near Here
-            </button>
-          </div>
-        `;
-        marker.bindPopup(popupHtml, { maxWidth: 260 }).openPopup();
-      });
-
-      marker.on('popupopen', (ev) => {
-        const el = ev.popup?.getElement()?.querySelector('.popup-select-poi-btn');
-        if (el) {
-          el.addEventListener('click', () => selectHpPoi(poi), { once: true });
-        }
-      });
-
-      marker.addTo(appState.poisLayer);
+      let key = poi.id;
+      if (grouped) {
+        const pt = map.project([poi.lat, poi.lng], zoom);
+        key = `${Math.floor(pt.x / POI_CLUSTER_PX)}:${Math.floor(pt.y / POI_CLUSTER_PX)}`;
+      }
+      const cell = cells.get(key);
+      if (cell) cell.push(poi);
+      else cells.set(key, [poi]);
     });
+
+    cells.forEach((group) => {
+      if (group.length > 3) {
+        const lat = group.reduce((t, p) => t + p.lat, 0) / group.length;
+        const lng = group.reduce((t, p) => t + p.lng, 0) / group.length;
+        const px = group.length >= 500 ? 46 : group.length >= 100 ? 40 : group.length >= 20 ? 34 : 28;
+        const label = group.length >= 1000 ? `${(group.length / 1000).toFixed(1)}k` : String(group.length);
+        L.marker([lat, lng], {
+          icon: L.divIcon({ className: 'poi-cluster', html: `<span>${label}</span>`, iconSize: [px, px] }),
+          title: `${group.length} places — click to zoom in`,
+          zIndexOffset: -500
+        })
+          .on('click', () => {
+            map.fitBounds(L.latLngBounds(group.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 16 });
+          })
+          .addTo(appState.poisLayer);
+        return;
+      }
+      group.forEach((poi) => {
+        const meta = POI_META[poi.cat] || POI_META.organisation;
+        L.circleMarker([poi.lat, poi.lng], {
+          renderer: appState.poiCanvasRenderer,
+          radius: Math.max(3.5, Math.round(meta.radius * zoomScale * 10) / 10),
+          fillColor: meta.color,
+          color: '#ffffff',
+          weight: zoom >= 11 ? 1.8 : 1.1,
+          opacity: 0.95,
+          fillOpacity: 0.9
+        })
+          .bindTooltip(escapeHtml(poi.name), { direction: 'top', offset: [0, -4] })
+          .on('click', (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            openPoiPopup(poi);
+          })
+          .addTo(appState.poisLayer);
+      });
+    });
+  }
+
+  // People search "IIT Bombay", the map data says "Indian Institute of Technology Bombay"
+  const INSTITUTE_SHORT_NAMES = [
+    [/^indian institutes? of technology\b/, 'iit'],
+    [/^national institute of technology\b/, 'nit'],
+    [/^indian institute of management\b/, 'iim'],
+    [/^(indian|international) institute of information technology\b/, 'iiit'],
+    [/^all india institute of medical sciences\b/, 'aiims'],
+    [/^indian institute of science education (and|&) research\b/, 'iiser'],
+    [/^national institute of fashion technology\b/, 'nift'],
+    [/^banaras hindu university\b/, 'bhu'],
+    [/^jawaharlal nehru university\b/, 'jnu'],
+    [/^aligarh muslim university$/, 'amu'],
+    [/^university of delhi$/, 'delhi university du']
+  ];
+
+  function indexPoi(p) {
+    p.nameLow = (p.name || '').toLowerCase();
+    const short = INSTITUTE_SHORT_NAMES.find(([re]) => re.test(p.nameLow));
+    p.alias = short
+      ? p.nameLow.replace(short[0], short[1]).replace(/\((iit|nit|iim|iiit|aiims|iiser|nift)\)/, '').replace(/[^a-z0-9]+/g, ' ').trim()
+      : '';
+    p.hay = `${p.nameLow} ${p.alias} ${(p.place || '').toLowerCase()} ${(p.state || '').toLowerCase()} ${p.cat}`;
+    return p;
   }
 
   function selectHpPoi(poi) {
@@ -3350,17 +3377,29 @@
         // Fallback to built-in HP hubs if offline without india-locations cache
       }
 
-      const hpRes = await fetch('./hp-institutes.json');
-      if (hpRes.ok) {
-        const data = await hpRes.json();
-        if (data.border) appState.hpBorderGeoJson = data.border;
-        if (Array.isArray(data.pois)) {
-          appState.hpPois = data.pois.map((p) => ({
-            ...p,
-            state: p.state || 'Himachal Pradesh',
-            country: p.country || 'India'
-          }));
-        }
+      const poiRes = await fetch('./india-institutes.json');
+      if (poiRes.ok) {
+        const data = await poiRes.json();
+        appState.hpPois = data.pois.map(([name, cat, place, state, lat, lng], i) =>
+          indexPoi({
+            id: `in-${i}`,
+            name,
+            cat: data.cats[cat],
+            place: [data.places[place], data.states[state]].filter(Boolean).join(', '),
+            state: data.states[state],
+            country: 'India',
+            lat,
+            lng
+          })
+        );
+        const population = new Map();
+        appState.indiaTowns = data.towns.map(([city, state, lat, lng, pop]) => {
+          population.set(`${city}|${data.states[state]}`.toLowerCase(), pop);
+          return { name: `${city}, ${data.states[state]}`, city, cityLow: city.toLowerCase(), state: data.states[state], lat, lng, pop };
+        });
+        appState.indiaHubs.forEach((h) => {
+          h.pop = population.get(`${h.city}|${h.state}`.toLowerCase()) || 0;
+        });
       }
 
       const cloud = DataService.getCloudConfig();
@@ -3380,7 +3419,7 @@
               const seen = new Set(appState.hpPois.map((p) => p.id));
               commRows.forEach((c) => {
                 if (!seen.has(c.id)) {
-                  appState.hpPois.push({
+                  appState.hpPois.push(indexPoi({
                     id: c.id,
                     name: c.name,
                     cat: c.cat,
@@ -3389,7 +3428,7 @@
                     country: c.country || 'India',
                     lat: Number(c.lat),
                     lng: Number(c.lng)
-                  });
+                  }));
                 }
               });
             }
@@ -3429,9 +3468,8 @@
       populateIndiaStateSelects();
 
       if (dom.poiCountAll && appState.hpPois.length) {
-        dom.poiCountAll.textContent = `(${appState.hpPois.length})`;
+        dom.poiCountAll.textContent = `(${appState.hpPois.length.toLocaleString('en-IN')})`;
       }
-      renderHpBorderOnMap();
       renderHpPois();
     } catch {
       // Silent fallback if offline without cache
@@ -3443,16 +3481,26 @@
     const rawQ = (query || '').trim().toLowerCase();
     if (!rawQ || rawQ.length < 2) return [];
     const q = CITY_ALIASES[rawQ] || rawQ;
-    const rawTokens = rawQ.split(/\s+/).filter(Boolean);
+    const rawTokens = rawQ.split(/[\s,]+/).filter(Boolean);
     const tokens = rawTokens.map((t) => CITY_ALIASES[t] || t);
     const scored = [];
+    // Bigger cities first when several places share a name
+    const sizeBonus = (pop) => Math.min(14, 2 * Math.log10(Number(pop || 0) + 1));
+    const cityScore = (city, pop) => {
+      const c = (city || '').toLowerCase();
+      if (c === q || c === rawQ) return 70 + sizeBonus(pop);
+      return c.startsWith(q) || c.startsWith(rawQ) ? 30 + sizeBonus(pop) : 0;
+    };
+    const hubPool = appState.indiaHubs || HP_HUBS;
+    const hubKeys = new Set(hubPool.map((h) => `${h.city}|${h.state}`.toLowerCase()));
 
     appState.hpPois.forEach((p) => {
-      const nameLow = (p.name || '').toLowerCase();
-      const hay = `${nameLow} ${(p.place || '').toLowerCase()} ${(p.state || '').toLowerCase()} ${p.cat}`;
+      const { nameLow, hay, alias } = p;
       if (!tokens.every((t) => hay.includes(t)) && !rawTokens.every((t) => hay.includes(t))) return;
       let score = 10;
-      if (nameLow.startsWith(q) || nameLow.startsWith(rawQ)) score += 30;
+      if (nameLow === q || nameLow === rawQ || alias === q) score += 50;
+      else if (alias && alias.startsWith(q)) score += 34;
+      else if (nameLow.startsWith(q) || nameLow.startsWith(rawQ)) score += 30;
       else if (nameLow.includes(q) || nameLow.includes(rawQ)) score += 15;
       if (p.cat === 'university') score += 6;
       else if (p.cat === 'coaching') score += 5;
@@ -3460,13 +3508,13 @@
       scored.push({ kind: 'poi', score, item: p });
     });
 
-    (appState.indiaHubs || HP_HUBS).forEach((h) => {
+    hubPool.forEach((h) => {
       const nameLow = (h.name || '').toLowerCase();
       const hay = `${nameLow} ${(h.city || '').toLowerCase()} ${(h.district || '').toLowerCase()} ${(h.state || '').toLowerCase()} ${(h.keys || []).join(' ')}`;
       if (!tokens.every((t) => hay.includes(t)) && !rawTokens.every((t) => hay.includes(t))) return;
       scored.push({
         kind: 'hub',
-        score: nameLow.startsWith(q) || nameLow.startsWith(rawQ) ? 38 : 22,
+        score: Math.max(cityScore(h.city, h.pop), nameLow.startsWith(q) || nameLow.startsWith(rawQ) ? 38 : 22),
         item: {
           name: h.name,
           cat: 'town',
@@ -3478,12 +3526,22 @@
       });
     });
 
+    (appState.indiaTowns || []).forEach((t) => {
+      const score = cityScore(t.cityLow, t.pop) || (t.name.toLowerCase().replace(/,/g, '') === rawTokens.join(' ') ? 70 : 0);
+      if (!score || hubKeys.has(`${t.city}|${t.state}`.toLowerCase())) return;
+      scored.push({
+        kind: 'town',
+        score,
+        item: { name: t.name, cat: 'town', place: t.state, state: t.state, lat: t.lat, lng: t.lng }
+      });
+    });
+
     (appState.indiaStates || []).forEach((s) => {
       const nameLow = (s.name || '').toLowerCase();
       if (!tokens.every((t) => nameLow.includes(t)) && !rawTokens.every((t) => nameLow.includes(t))) return;
       scored.push({
         kind: 'state',
-        score: nameLow.startsWith(q) ? 32 : 16,
+        score: nameLow === q ? 90 : nameLow.startsWith(q) ? 45 : 16,
         item: {
           name: s.name,
           cat: 'state',
@@ -3574,10 +3632,11 @@
         const addr = r.address || {};
         const stateName = addr.state || addr.state_district || '';
         const cityName = addr.city || addr.town || addr.village || addr.suburb || '';
-        const shortName = r.display_name.split(',').slice(0, 2).join(', ').trim();
+        const shortName = r.display_name.split(',').slice(0, 2).map((t) => t.trim()).join(', ');
         return {
           name: shortName,
           cat: 'place',
+          isArea: ['place', 'boundary', 'highway'].includes(r.class),
           place: [cityName, stateName].filter(Boolean).join(', ') || 'India',
           state: stateName,
           lat: parseFloat(r.lat),
@@ -3596,33 +3655,54 @@
     const lower = q.toLowerCase();
     const normalizedLower = CITY_ALIASES[lower] || lower;
 
-    // 1. Check built-in institutes / coaching / libraries / POIs
-    const poiMatches = findPoiMatches(q, 1);
-    if (poiMatches.length > 0 && poiMatches[0].cat !== 'town' && poiMatches[0].cat !== 'state') {
-      const hit = poiMatches[0];
-      return { lat: hit.lat, lng: hit.lng, name: hit.name, state: hit.state || '', isPoi: true };
-    }
-
-    // 2. Check India city & campus hubs dictionary (instant + offline safe)
-    const hubPool = appState.indiaHubs && appState.indiaHubs.length ? appState.indiaHubs : HP_HUBS;
-    const hubMatch = hubPool.find((h) => {
-      const keys = [h.city, h.district, ...(h.keys || [])].filter(Boolean).map((k) => k.toLowerCase());
-      return keys.some((k) => lower.includes(k) || normalizedLower.includes(k));
+    const asHit = (m) => ({
+      lat: m.lat,
+      lng: m.lng,
+      name: m.name,
+      state: m.state || '',
+      isState: m.cat === 'state',
+      isPoi: Boolean(POI_META[m.cat])
     });
-    if (hubMatch) {
-      return { lat: hubMatch.lat, lng: hubMatch.lng, name: hubMatch.name, state: hubMatch.state || '' };
+
+    // 1. Exact name of a state, city or institute (instant + offline safe)
+    const matches = findPoiMatches(q, 12);
+    const isExact = (m) => {
+      const full = m.name.toLowerCase();
+      const city = POI_META[m.cat] ? full : full.split(',')[0];
+      return [full, city, m.alias].some((n) => n && (n === lower || n === normalizedLower));
+    };
+    const activeState = appState.filters.state;
+    const exact = matches.filter(isExact);
+    const best = exact.find((m) => m.state === activeState) || exact[0];
+    if (best) return asHit(best);
+
+    // 2. The text clearly names an institute
+    const poiMatch = matches.find((m) => POI_META[m.cat]);
+    if (poiMatch && /\b(universit|college|institut|librar|coaching|academy|campus|iit|nit|iiit|iim|aiims|iiser|nift|polytechnic|iti)/i.test(q)) {
+      return asHit(poiMatch);
     }
 
-    // 3. Check Indian States & Union Territories list
-    const stateMatch = (appState.indiaStates || []).find((s) => s.name.toLowerCase() === lower);
-    if (stateMatch) {
-      return { lat: stateMatch.lat, lng: stateMatch.lng, name: stateMatch.name, state: stateMatch.name, isState: true };
+    // 3. Localities, roads and landmarks: look up the exact spot, near its city when we know it
+    const hubPool = appState.indiaHubs && appState.indiaHubs.length ? appState.indiaHubs : HP_HUBS;
+    const words = ` ${normalizedLower.replace(/[^a-z0-9]+/g, ' ').trim()} `;
+    const hubMatch = hubPool.find((h) =>
+      [h.city, h.district, ...(h.keys || [])].filter(Boolean).some((k) => words.includes(` ${k.toLowerCase()} `))
+    );
+    let remoteHits = [];
+    try {
+      const nearCity = hubMatch && !words.includes(` ${hubMatch.city.toLowerCase()} `) ? `${q}, ${hubMatch.city}` : q;
+      remoteHits = await fetchNominatimIndia(nearCity, { limit: 5 });
+    } catch (err) {
+      if (!hubMatch && !matches.length) throw err;
     }
+    const area = remoteHits.find((h) => h.isArea);
+    if (area) return area;
+    // A shop or stop on the searched road: use its position but keep the searched name
+    if (remoteHits.length) return { ...remoteHits[0], name: q };
 
-    // 4. Query Nominatim India-wide (throttled & cached)
-    const remoteHits = await fetchNominatimIndia(q, { limit: 5 });
-    if (!remoteHits.length) return null;
-    return remoteHits[0];
+    // 4. Offline or unknown spelling: fall back to the nearest known city or suggestion
+    if (hubMatch) return { lat: hubMatch.lat, lng: hubMatch.lng, name: hubMatch.name, state: hubMatch.state || '' };
+    return matches.length ? asHit(matches[0]) : null;
   }
 
   async function searchCityOrPlace(query, sourceBtn = null) {
@@ -3695,13 +3775,6 @@
       }).setView([startLat, startLng], startZoom);
 
       addStreetLayerSafely(picker, createHighDetailStreetLayer());
-
-      if (appState.hpBorderGeoJson) {
-        L.geoJSON(appState.hpBorderGeoJson, {
-          style: { color: '#1B4332', weight: 2, opacity: 0.45, dashArray: '6 4', fillOpacity: 0.03 },
-          interactive: false
-        }).addTo(picker);
-      }
 
       picker.on('click', (e) => {
         if (!isInsideIndia(e.latlng.lat, e.latlng.lng)) {
@@ -4168,7 +4241,7 @@
       const normalizedCity = CITY_ALIASES[cityParam.toLowerCase()] || cityParam.toLowerCase();
       const localHub = (appState.indiaHubs || HP_HUBS).find((h) => {
         const candidates = [h.name, h.city, h.district, ...(h.keys || [])].filter(Boolean).map((k) => k.toLowerCase());
-        return candidates.some((k) => k === cityParam.toLowerCase() || k === normalizedCity || k.includes(normalizedCity));
+        return candidates.some((k) => k === cityParam.toLowerCase() || k === normalizedCity || k.startsWith(`${normalizedCity},`));
       });
       if (localHub) {
         hit = { lat: localHub.lat, lng: localHub.lng, name: localHub.name, state: localHub.state || '' };
@@ -7645,7 +7718,7 @@
     }
     dom.btnRecenterMap.addEventListener('click', () => {
       if (appState.mapInstance) {
-        appState.mapInstance.setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_CENTER.zoom, { animate: true });
+        appState.mapInstance.fitBounds(INDIA_VIEW, { animate: true });
       }
     });
 
@@ -9406,8 +9479,8 @@
           return showPoiErr((out && out.error) || 'Could not add institute.');
         }
 
-        appState.hpPois.push(out.poi);
-        if (dom.poiCountAll) dom.poiCountAll.textContent = `(${appState.hpPois.length})`;
+        appState.hpPois.push(indexPoi(out.poi));
+        if (dom.poiCountAll) dom.poiCountAll.textContent = `(${appState.hpPois.length.toLocaleString('en-IN')})`;
         closeSuggestPoiModal();
         renderHpPois();
         selectHpPoi(out.poi);
@@ -9477,13 +9550,6 @@
       }).setView([startLat, startLng], startZoom);
 
       addStreetLayerSafely(picker, createHighDetailStreetLayer());
-
-      if (appState.hpBorderGeoJson) {
-        L.geoJSON(appState.hpBorderGeoJson, {
-          style: { color: '#1B4332', weight: 2, opacity: 0.45, dashArray: '6 4', fillOpacity: 0.03 },
-          interactive: false
-        }).addTo(picker);
-      }
 
       picker.on('click', (e) => {
         if (!isInsideIndia(e.latlng.lat, e.latlng.lng)) {

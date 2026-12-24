@@ -322,7 +322,19 @@ button.btn-primary, .btn-primary, .tab.active, [role="tab"][aria-selected="true"
 }
 
 #map-section .leaflet-map-box {
-  height: 360px;
+  height: clamp(400px, 62vh, 560px);
+}
+
+.poi-cluster {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #1B4332;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 5px rgba(20, 32, 26, 0.35);
+  color: #ffffff;
+  font: 700 11px/1 var(--font-ui, sans-serif);
+  opacity: 0.92;
 }
 
 .poi-filter-row {
