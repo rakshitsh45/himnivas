@@ -1096,8 +1096,11 @@ begin
   if not public.verify_user_session(v_clean, p_session_token) then
     return jsonb_build_object('ok', false, 'error', 'Verified mobile login session required.');
   end if;
-  if length(v_ref) < 6 then
-    return jsonb_build_object('ok', false, 'error', 'Enter a valid UPI UTR / Payment Reference (min 6 chars).');
+  if v_ref ~ '@' then
+    return jsonb_build_object('ok', false, 'error', 'Enter the numeric 12-digit UTR / Ref ID from your UPI payment receipt (not your UPI ID).');
+  end if;
+  if length(v_ref) < 8 then
+    return jsonb_build_object('ok', false, 'error', 'Enter a valid UPI UTR / Payment Reference (min 8 chars).');
   end if;
 
   select * into v_listing from public.listings where id = trim(coalesce(p_listing_id, '')) for update;
@@ -1160,8 +1163,11 @@ security definer
 set search_path = public, pg_temp
 as $$
 declare
+  v_clean text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
   v_pay public.listing_payments%rowtype;
+  v_listing public.listings%rowtype;
   v_order public.payment_orders%rowtype;
+  v_valid_until timestamptz;
   v_out jsonb;
 begin
   if not public.verify_admin_session(p_phone, p_session_token) then
@@ -1208,22 +1214,77 @@ begin
     return jsonb_build_object('ok', true, 'id', p_payment_id, 'action', p_action);
   end if;
 
-  if p_action = 'verify' then
-    update public.listing_payments set payment_status = 'paid' where id = p_payment_id;
-    update public.listings
-    set payment_status = 'paid',
-        listing_plan = v_pay.plan_type,
-        plan_expires_at = coalesce(v_pay.valid_until, plan_expires_at),
-        status = 'approved'
-    where id = v_pay.listing_id;
-  else
-    update public.listing_payments set payment_status = 'rejected' where id = p_payment_id;
-    update public.listings
-    set payment_status = 'rejected', status = 'hidden'
-    where id = v_pay.listing_id;
+  -- Older single-listing payments: unchanged from the live version
+  if v_pay.payment_status = 'paid' then
+    return jsonb_build_object('ok', false, 'error', 'This payment has already been verified.');
   end if;
 
-  return jsonb_build_object('ok', true, 'id', p_payment_id, 'action', p_action);
+  if v_pay.listing_id is not null then
+    select * into v_listing from public.listings where id = v_pay.listing_id for update;
+  end if;
+
+  if p_action = 'verify' then
+    if v_pay.plan_type = 'renewal_69' then
+      v_valid_until := greatest(coalesce(v_listing.plan_expires_at, now()), now()) + interval '30 days';
+    elsif v_pay.plan_type = 'initial_99' then
+      v_valid_until := now() + interval '30 days';
+    else
+      v_valid_until := v_pay.valid_until;
+    end if;
+
+    update public.listing_payments
+    set payment_status = 'paid',
+        valid_until = v_valid_until,
+        verified_at = now(),
+        verified_by = v_clean
+    where id = p_payment_id;
+
+    if v_pay.listing_id is not null then
+      update public.listings
+      set payment_status = 'paid',
+          listing_plan = v_pay.plan_type,
+          plan_expires_at = coalesce(v_valid_until, plan_expires_at),
+          status = 'approved',
+          updated_at = now()
+      where id = v_pay.listing_id;
+
+      update public.property_units
+      set is_active = true,
+          updated_at = now()
+      where listing_id = v_pay.listing_id;
+    end if;
+  else
+    update public.listing_payments
+    set payment_status = 'rejected',
+        failure_reason = 'Rejected by admin review',
+        verified_at = now(),
+        verified_by = v_clean
+    where id = p_payment_id;
+
+    if v_pay.listing_id is not null and found then
+      if v_pay.plan_type = 'renewal_69'
+         and v_listing.status = 'approved'
+         and (v_listing.plan_expires_at is null or v_listing.plan_expires_at > now()) then
+        update public.listings
+        set payment_status = 'paid',
+            updated_at = now()
+        where id = v_pay.listing_id;
+      else
+        update public.listings
+        set payment_status = 'rejected',
+            status = 'inactive',
+            updated_at = now()
+        where id = v_pay.listing_id;
+
+        update public.property_units
+        set is_active = false,
+            updated_at = now()
+        where listing_id = v_pay.listing_id;
+      end if;
+    end if;
+  end if;
+
+  return jsonb_build_object('ok', true, 'id', p_payment_id, 'action', p_action, 'validUntil', v_valid_until);
 end;
 $$;
 
