@@ -2929,8 +2929,11 @@
     organisation: { label: 'Organisation', color: '#475569', radius: 4.8 }
   };
 
-  const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-  const VECTOR_ATTRIBUTION = '&copy; OpenFreeMap &copy; OpenStreetMap contributors';
+  // OpenFreeMap "liberty" style without its heavy relief images, and with India's
+  // official border (DataMeet, per Survey of India) in place of the disputed lines
+  const VECTOR_STYLE_URL = './map-style.json?v=1';
+  const VECTOR_ATTRIBUTION =
+    '&copy; OpenFreeMap &copy; OpenStreetMap contributors &middot; India border: <a href="https://github.com/datameet/maps/tree/master/Country" target="_blank" rel="noopener">DataMeet</a>';
 
   function hasWebGLSupport() {
     try {
@@ -3009,6 +3012,42 @@
     return vectorLayer;
   }
 
+  // Place names and borders drawn over satellite photos, from the same style as the street map
+  async function loadLabelStyle() {
+    const style = await (await fetch(VECTOR_STYLE_URL)).json();
+    style.layers = style.layers
+      .filter((l) => l['source-layer'] === 'place' || l.id === 'boundary_2' || l.id === 'india_border')
+      .map((l) => ({
+        ...l,
+        paint: l.type === 'line'
+          ? { ...l.paint, 'line-color': '#ffffff', 'line-opacity': 0.85 }
+          : { ...l.paint, 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.75)', 'text-halo-width': 1.4 }
+      }));
+    return style;
+  }
+
+  function createSatelliteLabelsLayer() {
+    const labels = L.maplibreGL({
+      style: { version: 8, sources: {}, layers: [] },
+      interactive: false,
+      pane: 'tilePane',
+      attribution: VECTOR_ATTRIBUTION
+    });
+    let labelStyle = null;
+    labels.on('add', async () => {
+      labels.getContainer().style.zIndex = '4';
+      try {
+        // The layer builds a new map each time it is switched on, so apply the style every time
+        if (!labelStyle) labelStyle = await loadLabelStyle();
+        const glMap = labels.getMaplibreMap();
+        if (glMap && labels._map) glMap.setStyle(labelStyle);
+      } catch {
+        // Satellite photos still work without names
+      }
+    });
+    return labels;
+  }
+
   function createSatelliteHybridLayer(onTileError) {
     const imagery = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -3028,16 +3067,10 @@
         opacity: 0.9
       }
     );
-    const places = L.tileLayer(
-      'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_And_Places/MapServer/tile/{z}/{y}/{x}',
-      {
-        maxZoom: 21,
-        maxNativeZoom: 18,
-        zIndex: 3
-      }
-    );
+    const canUseVector = typeof L.maplibreGL === 'function' && hasWebGLSupport();
+    const overlays = canUseVector ? [transport, createSatelliteLabelsLayer()] : [transport];
     if (typeof onTileError === 'function') imagery.on('tileerror', onTileError);
-    return L.layerGroup([imagery, transport, places]);
+    return L.layerGroup([imagery, ...overlays]);
   }
 
   function addStreetLayerSafely(map, streetLayer, onTileError) {
@@ -3401,6 +3434,8 @@
           h.pop = population.get(`${h.city}|${h.state}`.toLowerCase()) || 0;
         });
       }
+
+      renderHpPois();
 
       const cloud = DataService.getCloudConfig();
       if (cloud.configured) {
