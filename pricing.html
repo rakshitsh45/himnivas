@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HimNivas Pricing &amp; Launch Offer (HIM25) — Property Listing Plans</title>
+  <meta name="description" content="Choose the right HimNivas listing plan for your PG, room, hostel, flat or rental property across India. First 25 property owners get an extra 50% OFF with code HIM25." />
+  <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+  <link rel="icon" type="image/png" sizes="48x48" href="./favicon-48x48.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./pricing.css?v=2" />
+</head>
+<body>
+  <header class="pr-header">
+    <div class="pr-container pr-header-inner">
+      <a href="./" class="pr-brand">
+        <img src="./icon.png" alt="HimNivas logo" width="36" height="36" />
+        <div>
+          <span class="pr-brand-title">HimNivas</span>
+          <span class="pr-brand-sub">India Property Plans</span>
+        </div>
+      </a>
+
+      <nav class="pr-nav" aria-label="Pricing Navigation">
+        <a href="./" class="pr-nav-link">Browse Stays</a>
+        <a href="./pricing.html" class="pr-nav-link active">Pricing</a>
+        <a href="./?tab=onboard" class="pr-nav-link">List Your Property</a>
+        <a href="./?tab=dashboard" class="pr-nav-link">Owner Dashboard</a>
+      </nav>
+
+      <button type="button" id="pr-auth-btn" class="pr-auth-chip">Sign In (Owner)</button>
+    </div>
+
+    <nav class="pr-mobile-links" aria-label="Mobile Navigation">
+      <a href="./" class="pr-nav-link">Browse Stays</a>
+      <a href="./pricing.html" class="pr-nav-link active">Pricing</a>
+      <a href="./?tab=onboard" class="pr-nav-link">List Property</a>
+      <a href="./?tab=dashboard" class="pr-nav-link">Dashboard</a>
+    </nav>
+  </header>
+
+  <main class="pr-container">
+    <!-- Promotional Launch Campaign Banner -->
+    <section class="pr-campaign-wrap" aria-label="HimNivas Launch Offer Campaign">
+      <div id="pr-campaign-banner" class="pr-campaign-banner hidden">
+        <div>
+          <span id="pr-campaign-badge" class="pr-campaign-pill">LIMITED-TIME LAUNCH OFFER</span>
+          <h2 id="pr-campaign-title" class="pr-campaign-title">Get an EXTRA 50% OFF on all paid packages.</h2>
+          <p id="pr-campaign-subtitle" class="pr-campaign-desc">
+            Available for the first 25 successful purchases. Launch offer applies cleanly on top of package discounts.
+          </p>
+          <span id="pr-campaign-remaining" class="pr-campaign-remaining">Loading live launch offer availability...</span>
+        </div>
+
+        <div id="pr-campaign-cta-col" class="pr-campaign-actions">
+          <button type="button" id="pr-copy-him25-btn" class="pr-coupon-badge-btn" title="Click to apply HIM25">
+            <span>HIM25</span>
+            <small>TAP TO APPLY</small>
+          </button>
+          <a href="#pricing-individual" class="pr-btn pr-btn-secondary">EXPLORE PACKAGES</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Post-Payment Confirmation Panel -->
+    <section id="pr-payment-success" class="pr-success-box hidden" role="status">
+      <h3>Payment Verified &amp; Subscription Recorded</h3>
+      <p id="pr-success-details" class="pr-campaign-desc" style="color:var(--pr-text);"></p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+        <a id="pr-success-add-prop-link" href="./?tab=onboard" class="pr-btn pr-btn-primary" style="width:auto;">+ Submit Property for Approval</a>
+        <a href="./?tab=dashboard" class="pr-btn pr-btn-secondary">Open Owner Dashboard</a>
+      </div>
+    </section>
+
+    <!-- Heading & Subtitle -->
+    <section class="pr-hero">
+      <h1>Choose the Right Plan for Your Property</h1>
+      <p>Affordable listing plans for property owners across India.</p>
+
+      <!-- Coupon Input Card -->
+      <div id="pr-coupon-bar" class="pr-coupon-bar-card">
+        <label for="pr-coupon-input" class="pr-coupon-bar-label">Have a launch coupon?</label>
+        <div class="pr-coupon-row">
+          <input
+            type="text"
+            id="pr-coupon-input"
+            class="pr-input"
+            placeholder="Enter coupon code"
+            maxlength="24"
+            style="text-transform:uppercase;"
+          />
+          <button type="button" id="pr-coupon-apply-btn" class="pr-btn pr-btn-primary" style="width:auto;min-width:96px;">Apply</button>
+          <button type="button" id="pr-coupon-clear-btn" class="pr-btn pr-btn-ghost hidden">Remove</button>
+        </div>
+        <p id="pr-coupon-feedback" class="pr-coupon-feedback muted">
+          Enter coupon code above to preview instant server-verified pricing.
+        </p>
+      </div>
+
+      <!-- Logged-in Owner Slot Usage Strip -->
+      <div id="pr-owner-slot-bar" class="pr-owner-slot-bar hidden"></div>
+    </section>
+
+    <!-- SECTION A: INDIVIDUAL OWNER PLANS -->
+    <section id="pricing-individual" class="pr-section" aria-label="Individual Owner Plans">
+      <div class="pr-section-head">
+        <span class="pr-section-kicker">Section A</span>
+        <h2>Individual Owner Plans</h2>
+        <p>For owners listing one PG, room, flat, hostel or rental property.</p>
+      </div>
+      <div id="pr-grid-individual" class="pr-grid-3"></div>
+    </section>
+
+    <!-- SECTION B: PROFESSIONAL OWNER PLANS -->
+    <section id="pricing-professional" class="pr-section" aria-label="Professional Owner Plans">
+      <div class="pr-section-head">
+        <span class="pr-section-kicker">Section B</span>
+        <h2>Professional Owner Plans</h2>
+        <p>For multi-property owners, hostel operators and portfolio managers (savings compared against ₹1,499/property/year).</p>
+      </div>
+      <div id="pr-grid-professional" class="pr-grid-3"></div>
+    </section>
+
+    <!-- SECTION C: FREE LISTING -->
+    <section id="pricing-free" class="pr-section" aria-label="Free Listing">
+      <div class="pr-section-head">
+        <span class="pr-section-kicker">Section C</span>
+        <h2>Free Listing</h2>
+        <p>Start with a basic property listing subject to admin approval.</p>
+      </div>
+      <div id="pr-grid-free"></div>
+    </section>
+  </main>
+
+  <!-- Checkout Confirmation Modal -->
+  <div id="pr-checkout-modal" class="pr-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Confirm Plan Checkout">
+    <div class="pr-modal-card">
+      <div class="pr-modal-head">
+        <div>
+          <h3 id="pr-checkout-title">Confirm Your Plan</h3>
+          <p style="margin:0;color:var(--pr-muted);font-size:0.84rem;" id="pr-checkout-sub">Razorpay Secure Checkout</p>
+        </div>
+        <button type="button" id="pr-checkout-close" class="pr-close-btn" aria-label="Close checkout modal">&times;</button>
+      </div>
+
+      <div id="pr-checkout-summary" class="pr-summary-rows"></div>
+
+      <p style="font-size:0.8rem;color:var(--pr-muted);margin:0 0 12px;">
+        Subscription validity begins only after verified payment and Admin property approval. No hidden fees.
+      </p>
+
+      <div id="pr-checkout-error" class="pr-error-box hidden" role="alert"></div>
+
+      <button type="button" id="pr-checkout-pay-btn" class="pr-btn pr-btn-primary">Proceed to Razorpay Payment</button>
+    </div>
+  </div>
+
+  <!-- Owner Mobile OTP Sign-In Modal -->
+  <div id="pr-login-modal" class="pr-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Sign in with mobile">
+    <div class="pr-modal-card">
+      <div class="pr-modal-head">
+        <div>
+          <h3>Sign in as Property Owner</h3>
+          <p style="margin:0;color:var(--pr-muted);font-size:0.84rem;">Verify your 10-digit Indian mobile number to continue checkout.</p>
+        </div>
+        <button type="button" id="pr-login-close" class="pr-close-btn" aria-label="Close login modal">&times;</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label for="pr-login-name" style="display:block;font-size:0.82rem;color:var(--pr-muted);margin-bottom:6px;">Full Name *</label>
+          <input type="text" id="pr-login-name" class="pr-input" style="width:100%;" placeholder="e.g. Rajesh Thakur" maxlength="50" />
+        </div>
+        <div>
+          <label for="pr-login-phone" style="display:block;font-size:0.82rem;color:var(--pr-muted);margin-bottom:6px;">10-Digit Mobile Number *</label>
+          <input type="tel" id="pr-login-phone" class="pr-input" style="width:100%;" placeholder="9816402715" inputmode="numeric" maxlength="10" />
+        </div>
+        <div id="pr-otp-row" class="hidden">
+          <label for="pr-login-otp" style="display:block;font-size:0.82rem;color:var(--pr-muted);margin-bottom:6px;">6-Digit OTP *</label>
+          <input type="text" id="pr-login-otp" class="pr-input" style="width:100%;" placeholder="000000" inputmode="numeric" maxlength="6" />
+          <small id="pr-otp-hint" style="display:block;margin-top:6px;color:var(--pr-green);font-size:0.78rem;"></small>
+        </div>
+        <div id="pr-login-error" class="pr-error-box hidden" role="alert"></div>
+        <button type="button" id="pr-send-otp-btn" class="pr-btn pr-btn-primary">Send OTP</button>
+        <button type="button" id="pr-verify-otp-btn" class="pr-btn pr-btn-primary hidden">Verify &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="pr-footer">
+    <div class="pr-footer-inner">
+      <div>
+        <a href="./">Browse Stays</a>
+        <a href="./about.html">About</a>
+        <a href="./contact.html">Contact</a>
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="./terms.html">Terms &amp; Refund Policy</a>
+      </div>
+      <p style="margin-top:10px;">&copy; 2026 HimNivas &middot; Pan-India Stays &amp; Rentals</p>
+    </div>
+  </footer>
+
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="./config.js"></script>
+  <script src="./pricing.js?v=2"></script>
+</body>
+</html>

@@ -17,6 +17,9 @@
     listingQuery: '',
     paymentFilter: 'all',
     paymentQuery: '',
+    subFilter: 'all',
+    forecastScenario: 'base',
+    analytics: null,
     userFilter: 'all',
     userQuery: '',
     bookingFilter: 'all',
@@ -284,19 +287,41 @@
     }
   }
 
+  async function loadRevenueAnalytics() {
+    if (!state.authUser) return null;
+    const startVal = dom.revStartDate?.value || null;
+    const endVal = dom.revEndDate?.value || null;
+    const planVal = dom.revPlanFilter?.value || null;
+    const res = await callRpc('admin_get_revenue_analytics', {
+      p_phone: state.authUser.phone,
+      p_session_token: state.authUser.sessionToken,
+      p_start_date: startVal,
+      p_end_date: endVal,
+      p_plan_code: planVal
+    });
+    if (res && res.ok) {
+      state.analytics = res;
+    }
+    return state.analytics;
+  }
+
   async function loadDashboard({ silentAuthError = false } = {}) {
     if (!state.authUser) return false;
     try {
-      const data = await callRpc('admin_get_dashboard', {
-        p_phone: state.authUser.phone,
-        p_session_token: state.authUser.sessionToken
-      });
+      const [data, analytics] = await Promise.all([
+        callRpc('admin_get_dashboard', {
+          p_phone: state.authUser.phone,
+          p_session_token: state.authUser.sessionToken
+        }),
+        loadRevenueAnalytics().catch(() => null)
+      ]);
       if (!data.ok) {
         if (!silentAuthError) {
           showLoginError(data.error || 'Access denied: Founder Admin privileges required.');
         }
         return false;
       }
+      if (analytics && analytics.ok) state.analytics = analytics;
       state.dashboard = {
         settings: data.settings || { autoApproveListings: true },
         stats: data.stats || {},
@@ -332,6 +357,9 @@
     renderBookingsAndVerifications();
     renderReportedIssues();
     renderPaymentsAndCoupons();
+    renderCampaignPlansAndSubscriptions();
+    renderRevenueAnalytics();
+    renderForecastCalculator();
     renderUsers();
     renderPois();
     renderLeads();
@@ -1096,6 +1124,25 @@
       return;
     }
 
+    if (action === 'approve' || action === 'reject') {
+      try {
+        const res = await callRpc('approve_property_listing', {
+          p_phone: state.authUser.phone,
+          p_session_token: state.authUser.sessionToken,
+          p_listing_id: id,
+          p_action: action,
+          p_rejection_reason: rejectionReason || ''
+        });
+        if (!res.ok) throw new Error(res.error || 'Action failed');
+        const extra = res.refundEligible ? ' (Subscription marked rejected — refund processing needed)' : '';
+        showToast(`${action === 'approve' ? 'Approved & Activated' : 'Rejected'} "${item.title}"${extra}`, 'success');
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Could not update listing', 'error');
+      }
+      return;
+    }
+
     const patch = {
       p_phone: state.authUser.phone,
       p_session_token: state.authUser.sessionToken,
@@ -1108,8 +1155,6 @@
       p_rejection_reason: rejectionReason
     };
 
-    if (action === 'approve') patch.p_status = 'approved';
-    if (action === 'reject') patch.p_status = 'rejected';
     if (action === 'inactive' || action === 'hide') patch.p_status = 'inactive';
     if (action === 'toggle-feature') patch.p_is_featured = !item.isFeatured;
     if (action === 'toggle-verify') patch.p_is_verified = !item.isVerified;
@@ -1170,10 +1215,47 @@
       bookings: document.getElementById('admin-tab-bookings'),
       issues: document.getElementById('admin-tab-issues'),
       payments: document.getElementById('admin-tab-payments'),
+      analytics: document.getElementById('admin-tab-analytics'),
       users: document.getElementById('admin-tab-users'),
       pois: document.getElementById('admin-tab-pois'),
       leads: document.getElementById('admin-tab-leads')
     };
+
+    dom.adminCampaignStatusBox = document.getElementById('admin-campaign-status-box');
+    dom.adminHim25Active = document.getElementById('admin-him25-active');
+    dom.adminHim25Paused = document.getElementById('admin-him25-paused');
+    dom.adminHim25Banner = document.getElementById('admin-him25-banner');
+    dom.btnSaveHim25Campaign = document.getElementById('btn-save-him25-campaign');
+    dom.adminHim25RedemptionsList = document.getElementById('admin-him25-redemptions-list');
+    dom.adminHim25ReservationsList = document.getElementById('admin-him25-reservations-list');
+    dom.adminPlansManagerList = document.getElementById('admin-plans-manager-list');
+    dom.adminSubFilters = document.getElementById('admin-sub-filters');
+    dom.adminSubscriptionsList = document.getElementById('admin-subscriptions-list');
+
+    dom.revStartDate = document.getElementById('rev-start-date');
+    dom.revEndDate = document.getElementById('rev-end-date');
+    dom.revPlanFilter = document.getElementById('rev-plan-filter');
+    dom.btnRevApplyFilter = document.getElementById('btn-rev-apply-filter');
+    dom.btnRevExportCsv = document.getElementById('btn-rev-export-csv');
+    dom.adminRevenueKpis = document.getElementById('admin-revenue-kpis');
+    dom.chartMonthlyRevenue = document.getElementById('chart-monthly-revenue');
+    dom.chartPackageRevenue = document.getElementById('chart-package-revenue');
+    dom.chartCustomerDistribution = document.getElementById('chart-customer-distribution');
+    dom.chartCouponVsRegular = document.getElementById('chart-coupon-vs-regular');
+    dom.adminSaasTransactionsList = document.getElementById('admin-saas-transactions-list');
+    dom.forecastScenarioPills = document.getElementById('forecast-scenario-pills');
+    dom.fcMonthlyPurchases = document.getElementById('fc-monthly-purchases');
+    dom.fcHim25Share = document.getElementById('fc-him25-share');
+    dom.fcAddonMonthly = document.getElementById('fc-addon-monthly');
+    dom.fcRefundRate = document.getElementById('fc-refund-rate');
+    dom.fcMixAnnual = document.getElementById('fc-mix-annual');
+    dom.fcMixSix = document.getElementById('fc-mix-six');
+    dom.fcMixMonthly = document.getElementById('fc-mix-monthly');
+    dom.fcMixBasic = document.getElementById('fc-mix-basic');
+    dom.fcMixPro = document.getElementById('fc-mix-pro');
+    dom.fcMixBplus = document.getElementById('fc-mix-bplus');
+    dom.fcMixTotalBadge = document.getElementById('fc-mix-total-badge');
+    dom.fcOutputsWrap = document.getElementById('fc-outputs-wrap');
 
     dom.bookingFilterButtons = Array.from(document.querySelectorAll('[data-admin-booking-filter]'));
     dom.bookingSearch = document.getElementById('admin-booking-search');
@@ -1671,6 +1753,491 @@
       } catch (err) {
         dom.editError.textContent = err.message || 'Could not update listing.';
         dom.editError.classList.remove('hidden');
+      }
+    });
+    initForecastControls();
+    initRevenueAnalyticsControls();
+    initCampaignPlanControls();
+  }
+
+  function fmtPaise(paise) {
+    const val = Number(paise || 0) / 100;
+    if (Number.isInteger(val)) return `₹${val.toLocaleString('en-IN')}`;
+    return `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function renderCampaignPlansAndSubscriptions() {
+    const a = state.analytics;
+    if (!a) return;
+    const c = a.campaign || {};
+    const plans = Array.isArray(a.plans) ? a.plans : [];
+    const subs = Array.isArray(a.subscriptions) ? a.subscriptions : [];
+    const redemptions = Array.isArray(a.redemptions) ? a.redemptions : [];
+    const reservations = Array.isArray(a.reservations) ? a.reservations : [];
+
+    if (dom.adminHim25Active) dom.adminHim25Active.checked = Boolean(c.isActive);
+    if (dom.adminHim25Paused) dom.adminHim25Paused.checked = Boolean(c.manualPaused);
+    if (dom.adminHim25Banner) dom.adminHim25Banner.checked = c.bannerEnabled !== false;
+    if (dom.adminCampaignStatusBox) {
+      const ended = Number(c.usedCount || 0) >= Number(c.maxUses || 25);
+      dom.adminCampaignStatusBox.innerHTML = `
+        <strong>HIM25 (50% OFF):</strong>
+        <strong>${Number(c.usedCount || 0)} / ${Number(c.maxUses || 25)}</strong> claimed ·
+        <strong>${Number(c.remainingSlots || 0)}</strong> remaining ·
+        Active Checkout Reservations: <strong>${Number(c.activeReservations || 0)}</strong> ·
+        Status: <span class="admin-status-badge ${ended ? 'badge-rejected' : c.isActive && !c.manualPaused ? 'badge-approved' : 'badge-pending'}">${ended ? 'OFFER ENDED' : c.manualPaused ? 'Manually Paused' : c.isActive ? 'Live Active' : 'Inactive'}</span>
+      `;
+    }
+
+    if (dom.adminHim25RedemptionsList) {
+      dom.adminHim25RedemptionsList.innerHTML = redemptions.length
+        ? redemptions.map((r) => `
+            <div class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <strong>${escapeHtml(r.ownerName || r.ownerPhone)}</strong> (+91 ${escapeHtml(r.ownerPhone)}) ·
+                  Package: <strong>${escapeHtml(r.planCode || '—')}</strong>
+                  <p class="admin-item-submeta">Regular: ${fmtPaise(r.regularPricePaise)} · Discount: -${fmtPaise(r.discountPaise)} · Paid: <strong>${fmtPaise(r.finalAmountPaise)}</strong> · ${escapeHtml(formatDate(r.redeemedAt))}</p>
+                </div>
+                <span class="admin-status-badge badge-approved">${escapeHtml(r.couponCode)}</span>
+              </div>
+            </div>
+          `).join('')
+        : '<div class="admin-empty">No HIM25 redemptions yet (0 / 25).</div>';
+    }
+
+    if (dom.adminHim25ReservationsList) {
+      dom.adminHim25ReservationsList.innerHTML = reservations.length
+        ? reservations.slice(0, 12).map((r) => `
+            <div class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <span>+91 ${escapeHtml(r.ownerPhone)} · Plan: <strong>${escapeHtml(r.planCode)}</strong></span>
+                  <p class="admin-item-submeta">${r.razorpayOrderId ? `Order: <code>${escapeHtml(r.razorpayOrderId)}</code> · ` : ''}Expires: ${escapeHtml(formatDate(r.expiresAt))}${r.releasedReason ? ` · ${escapeHtml(r.releasedReason)}` : ''}</p>
+                </div>
+                <span class="admin-status-badge ${r.status === 'finalized' ? 'badge-approved' : r.status === 'reserved' ? 'badge-pending' : 'badge-hidden'}">${escapeHtml(r.status)}</span>
+              </div>
+            </div>
+          `).join('')
+        : '<div class="admin-empty">No checkout reservations recorded.</div>';
+    }
+
+    if (dom.adminPlansManagerList) {
+      dom.adminPlansManagerList.innerHTML = plans.map((p) => `
+        <div class="admin-item-card admin-compact-card" data-plan-edit-id="${escapeHtml(p.id)}">
+          <div class="admin-item-top" style="margin-bottom:8px;">
+            <div>
+              <strong>${escapeHtml(p.name)}</strong> <span class="prop-id-pill">${escapeHtml(p.id)}</span>
+            </div>
+            <label class="admin-switch-label" style="font-size:0.78rem;">
+              <input type="checkbox" class="js-plan-active" ${p.isActive ? 'checked' : ''} />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-items:end;">
+            <div><small class="field-help">Selling (₹)</small><input type="number" class="text-input js-plan-sell" value="${Math.round(Number(p.sellingPricePaise || 0) / 100)}" min="0" /></div>
+            <div><small class="field-help">Original (₹)</small><input type="number" class="text-input js-plan-orig" value="${Math.round(Number(p.originalPricePaise || 0) / 100)}" min="0" /></div>
+            <div><small class="field-help">Days</small><input type="number" class="text-input js-plan-days" value="${Number(p.durationDays || 0)}" min="0" /></div>
+            <div><small class="field-help">Prop Limit</small><input type="number" class="text-input js-plan-limit" value="${Number(p.propertyLimit || 0)}" min="0" /></div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-xs js-plan-save" data-plan-id="${escapeHtml(p.id)}" style="margin-top:8px;">Save ${escapeHtml(p.name)}</button>
+        </div>
+      `).join('');
+    }
+
+    if (dom.adminSubFilters) {
+      dom.adminSubFilters.querySelectorAll('[data-sub-filter]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.subFilter === state.subFilter);
+      });
+    }
+
+    if (dom.adminSubscriptionsList) {
+      const filteredSubs = subs.filter((s) => state.subFilter === 'all' || s.status === state.subFilter);
+      dom.adminSubscriptionsList.innerHTML = filteredSubs.length
+        ? filteredSubs.map((s) => {
+            const stCls = s.status === 'active'
+              ? 'badge-approved'
+              : s.status === 'paid_pending_approval'
+                ? 'badge-pending'
+                : s.status === 'refunded'
+                  ? 'badge-hidden'
+                  : 'badge-rejected';
+            return `
+              <article class="admin-item-card admin-compact-card">
+                <div class="admin-item-top">
+                  <div>
+                    <h3>${escapeHtml(s.planName)} · +91 ${escapeHtml(s.ownerPhone)}</h3>
+                    <p class="admin-item-meta">
+                      Paid: <strong>${fmtPaise(s.amountPaidPaise)}</strong>
+                      ${Number(s.discountPaise) > 0 ? ` (Regular ${fmtPaise(s.regularPricePaise)} · ${escapeHtml(s.couponCode)} -${fmtPaise(s.discountPaise)})` : ''}
+                      · Limit: <strong>${Number(s.propertyLimit)}</strong> properties
+                      ${s.paymentRef ? ` · Ref: <code>${escapeHtml(s.paymentRef)}</code>` : ''}
+                    </p>
+                    <p class="admin-item-submeta">
+                      Created: ${escapeHtml(formatDate(s.createdAt))}
+                      ${s.activatedAt ? ` · Activated: ${escapeHtml(formatDate(s.activatedAt))}` : ''}
+                      ${s.expiresAt ? ` · Expires: ${escapeHtml(formatDate(s.expiresAt))}` : ''}
+                      ${s.refundStatus === 'refunded' ? ` · Refunded ${fmtPaise(s.refundAmountPaise)} (${escapeHtml(s.refundReference)})` : ''}
+                    </p>
+                  </div>
+                  <span class="admin-status-badge ${stCls}">${escapeHtml(s.status)}</span>
+                </div>
+                <div class="admin-item-actions" style="margin-top:8px;">
+                  ${s.status === 'paid_pending_approval' ? `<button type="button" class="btn btn-primary btn-xs js-sub-act" data-sub-action="activate" data-sub-id="${escapeHtml(s.id)}">Approve &amp; Activate</button>` : ''}
+                  ${s.status === 'paid_pending_approval' ? `<button type="button" class="btn btn-danger-outline btn-xs js-sub-act" data-sub-action="reject" data-sub-id="${escapeHtml(s.id)}">Reject</button>` : ''}
+                  ${Number(s.amountPaidPaise) > 0 && s.refundStatus !== 'refunded' && (s.status === 'rejected' || s.status === 'paid_pending_approval') ? `<button type="button" class="btn btn-secondary btn-xs js-sub-refund" data-sub-id="${escapeHtml(s.id)}" data-max-paise="${Number(s.amountPaidPaise)}">Record Refund</button>` : ''}
+                </div>
+              </article>
+            `;
+          }).join('')
+        : '<div class="admin-empty">No owner subscriptions match this filter.</div>';
+    }
+  }
+
+  function renderBarChartHtml(rows, emptyMsg = 'No data available.') {
+    if (!rows || !rows.length) return `<p class="muted" style="font-size:0.84rem;">${escapeHtml(emptyMsg)}</p>`;
+    const maxVal = Math.max(1, ...rows.map((r) => Number(r.value || 0)));
+    return `
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${rows.map((r) => {
+          const pct = Math.max(2, Math.round((Number(r.value || 0) / maxVal) * 100));
+          return `
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:3px;">
+                <span>${escapeHtml(r.label)}</span>
+                <strong>${escapeHtml(r.displayValue)}</strong>
+              </div>
+              <div style="height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+                <div style="height:100%;width:${pct}%;background:${r.color || '#1b4332'};border-radius:999px;"></div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderRevenueAnalytics() {
+    const a = state.analytics;
+    if (!a || !dom.adminRevenueKpis) return;
+    const s = a.summary || {};
+
+    const kpis = [
+      ['Gross Collections', fmtPaise(s.grossCollectionsPaise), 'Total verified + refunded gross'],
+      ['Net Collections', fmtPaise(s.netCollectionsPaise), 'Verified net of refunds'],
+      ['Refunds Issued', fmtPaise(s.refundsTotalPaise), 'Documented refunded subscriptions'],
+      ['Gateway Fees / Tax', `${fmtPaise(s.gatewayFeesPaise)} / ${fmtPaise(s.taxesPaise)}`, 'Tracked separately'],
+      ['Successful Txns', String(Number(s.successfulTxnsCount || 0)), `${Number(s.failedTxnsCount || 0)} failed · ${Number(s.pendingOrdersCount || 0)} pending`],
+      ['Avg Revenue / Purchase', fmtPaise(s.avgRevenuePerPurchasePaise), 'Across verified paid orders'],
+      ['Monthly Rev (30d)', fmtPaise(s.monthlyRevenue30dPaise), `365d: ${fmtPaise(s.annualRevenue365dPaise)}`],
+      ['HIM25 Collections', fmtPaise(s.him25GeneratedPaise), `Discounts given: ${fmtPaise(s.him25DiscountTotalPaise)}`],
+      ['Subscriptions', `${Number(s.activeSubscriptionsCount || 0)} active`, `${Number(s.expiredSubscriptionsCount || 0)} expired · ${Number(s.pendingApprovalSubscriptionsCount || 0)} pending`],
+      ['Owner Segments', `${Number(s.paidOwnersCount || 0)} paid`, `${Number(s.freeOwnersCount || 0)} free plan owners`]
+    ];
+
+    dom.adminRevenueKpis.innerHTML = kpis.map(([lbl, val, sub]) => `
+      <div class="admin-kpi-card">
+        <span class="admin-kpi-label">${escapeHtml(lbl)}</span>
+        <strong class="admin-kpi-value">${escapeHtml(val)}</strong>
+        <small class="admin-kpi-sub">${escapeHtml(sub)}</small>
+      </div>
+    `).join('');
+
+    const series = Array.isArray(a.monthlySeries) ? a.monthlySeries : [];
+    if (dom.chartMonthlyRevenue) {
+      dom.chartMonthlyRevenue.innerHTML = renderBarChartHtml(
+        series.map((m) => ({
+          label: `${m.month_key} (${Number(m.paid_purchases || 0)} orders)`,
+          value: Number(m.total_paise || 0),
+          displayValue: fmtPaise(m.total_paise),
+          color: '#1b4332'
+        })),
+        'No verified monthly revenue yet.'
+      );
+    }
+
+    const pkgMix = Array.isArray(a.packageMix) ? a.packageMix : [];
+    if (dom.chartPackageRevenue) {
+      dom.chartPackageRevenue.innerHTML = renderBarChartHtml(
+        pkgMix.map((p) => ({
+          label: `${p.planName} (${Number(p.purchasesCount || 0)})`,
+          value: Number(p.revenuePaise || 0),
+          displayValue: fmtPaise(p.revenuePaise),
+          color: p.category === 'professional' ? '#0f766e' : '#16a34a'
+        }))
+      );
+    }
+
+    if (dom.chartCustomerDistribution) {
+      dom.chartCustomerDistribution.innerHTML = renderBarChartHtml([
+        { label: 'Individual Owners Revenue', value: Number(s.individualRevenuePaise || 0), displayValue: fmtPaise(s.individualRevenuePaise), color: '#2563eb' },
+        { label: 'Professional Owners Revenue', value: Number(s.professionalRevenuePaise || 0), displayValue: fmtPaise(s.professionalRevenuePaise), color: '#7c3aed' },
+        { label: `Paid Owners (${Number(s.paidOwnersCount || 0)})`, value: Number(s.paidOwnersCount || 0), displayValue: String(Number(s.paidOwnersCount || 0)), color: '#16a34a' },
+        { label: `Free Owners (${Number(s.freeOwnersCount || 0)})`, value: Number(s.freeOwnersCount || 0), displayValue: String(Number(s.freeOwnersCount || 0)), color: '#64748b' }
+      ]);
+    }
+
+    if (dom.chartCouponVsRegular) {
+      dom.chartCouponVsRegular.innerHTML = renderBarChartHtml([
+        { label: 'HIM25 Discounted Revenue', value: Number(s.him25GeneratedPaise || 0), displayValue: fmtPaise(s.him25GeneratedPaise), color: '#d97706' },
+        { label: 'Non-Coupon Regular Revenue', value: Number(s.nonCouponGeneratedPaise || 0), displayValue: fmtPaise(s.nonCouponGeneratedPaise), color: '#1b4332' },
+        { label: 'HIM25 Total Discounts Granted', value: Number(s.him25DiscountTotalPaise || 0), displayValue: fmtPaise(s.him25DiscountTotalPaise), color: '#dc2626' }
+      ]);
+    }
+
+    if (dom.adminSaasTransactionsList) {
+      const txns = Array.isArray(a.transactions) ? a.transactions : [];
+      dom.adminSaasTransactionsList.innerHTML = txns.length
+        ? txns.slice(0, 40).map((t) => `
+            <article class="admin-item-card admin-compact-card">
+              <div class="admin-item-top">
+                <div>
+                  <strong>${escapeHtml(t.planName)}</strong> · +91 ${escapeHtml(t.ownerPhone)} · <strong>${fmtPaise(t.amountPaise)}</strong>
+                  <p class="admin-item-submeta">
+                    ${t.couponCode ? `Coupon: ${escapeHtml(t.couponCode)} (-${fmtPaise(t.discountPaise)}) · ` : ''}
+                    Payment: <code>${escapeHtml(t.razorpayPaymentId || '—')}</code> ·
+                    Order: <code>${escapeHtml(t.razorpayOrderId || '—')}</code> ·
+                    Source: ${escapeHtml(t.verificationSource || 'checkout')} · ${escapeHtml(formatDate(t.verifiedAt || t.createdAt))}
+                  </p>
+                  ${t.failureReason ? `<p class="admin-item-submeta" style="color:#991b1b;">${escapeHtml(t.failureReason)}</p>` : ''}
+                </div>
+                <span class="admin-status-badge ${t.status === 'verified' ? 'badge-approved' : t.status === 'refunded' ? 'badge-hidden' : 'badge-rejected'}">${escapeHtml(t.status)}</span>
+              </div>
+            </article>
+          `).join('')
+        : '<div class="admin-empty">No SaaS subscription transactions in this date range yet.</div>';
+    }
+  }
+
+  function renderForecastCalculator() {
+    if (!dom.fcOutputsWrap) return;
+    const monthlyPurchases = Math.max(0, Number(dom.fcMonthlyPurchases?.value || 0));
+    const him25Share = Math.min(100, Math.max(0, Number(dom.fcHim25Share?.value || 0))) / 100;
+    const addonMonthlyInr = Math.max(0, Number(dom.fcAddonMonthly?.value || 0));
+    const refundRate = Math.min(100, Math.max(0, Number(dom.fcRefundRate?.value || 0))) / 100;
+
+    const mix = [
+      { code: 'annual', name: 'Annual', priceInr: 1499, pct: Number(dom.fcMixAnnual?.value || 0) },
+      { code: 'six_months', name: '6 Months', priceInr: 899, pct: Number(dom.fcMixSix?.value || 0) },
+      { code: 'monthly', name: 'Monthly', priceInr: 199, pct: Number(dom.fcMixMonthly?.value || 0) },
+      { code: 'basic_business', name: 'Basic Business', priceInr: 2499, pct: Number(dom.fcMixBasic?.value || 0) },
+      { code: 'professional', name: 'Professional', priceInr: 4999, pct: Number(dom.fcMixPro?.value || 0) },
+      { code: 'business_plus', name: 'Business Plus', priceInr: 8999, pct: Number(dom.fcMixBplus?.value || 0) }
+    ];
+
+    const mixSum = mix.reduce((acc, m) => acc + m.pct, 0);
+    if (dom.fcMixTotalBadge) {
+      dom.fcMixTotalBadge.textContent = `${mixSum}%`;
+      dom.fcMixTotalBadge.style.color = Math.abs(mixSum - 100) < 0.1 ? '#166534' : '#991b1b';
+    }
+
+    const norm = mixSum > 0 ? mixSum / 100 : 1;
+    let grossMonthlySub = 0;
+    const pkgRows = mix.map((m) => {
+      const units = monthlyPurchases * ((m.pct / 100) / norm);
+      // Effective multiplier accounting for HIM25 50% off share
+      const effectiveMultiplier = (1 - him25Share) + him25Share * 0.5;
+      const rev = units * m.priceInr * effectiveMultiplier;
+      grossMonthlySub += rev;
+      return { name: m.name, units: units.toFixed(1), rev: Math.round(rev) };
+    });
+
+    const monthlyGross = grossMonthlySub + addonMonthlyInr;
+    const monthlyNet = monthlyGross * (1 - refundRate);
+    const annualProjected = monthlyNet * 12;
+    const arpp = monthlyPurchases > 0 ? monthlyGross / monthlyPurchases : 0;
+
+    dom.fcOutputsWrap.innerHTML = `
+      <div class="admin-kpi-grid" style="margin-bottom:12px;">
+        <div class="admin-kpi-card"><span class="admin-kpi-label">Projected Monthly Revenue (Gross)</span><strong class="admin-kpi-value">${formatRupees(Math.round(monthlyGross))}</strong><small class="admin-kpi-sub">Before refunds</small></div>
+        <div class="admin-kpi-card"><span class="admin-kpi-label">Projected Monthly Revenue (Net)</span><strong class="admin-kpi-value">${formatRupees(Math.round(monthlyNet))}</strong><small class="admin-kpi-sub">After ${Math.round(refundRate * 100)}% assumed refunds</small></div>
+        <div class="admin-kpi-card"><span class="admin-kpi-label">Projected Annual Revenue (Net)</span><strong class="admin-kpi-value">${formatRupees(Math.round(annualProjected))}</strong><small class="admin-kpi-sub">12-month run rate (Projection)</small></div>
+        <div class="admin-kpi-card"><span class="admin-kpi-label">Avg Revenue / Purchase</span><strong class="admin-kpi-value">${formatRupees(Math.round(arpp))}</strong><small class="admin-kpi-sub">Includes ${(him25Share * 100).toFixed(0)}% HIM25 share</small></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+        ${pkgRows.map((r) => `<div class="review-kv-item"><span>${escapeHtml(r.name)} (${r.units}/mo)</span><strong>${formatRupees(r.rev)}/mo</strong></div>`).join('')}
+      </div>
+    `;
+  }
+
+  function initForecastControls() {
+    const presets = {
+      conservative: { purchases: 25, him25: 30, addon: 0, refund: 4 },
+      base: { purchases: 60, him25: 20, addon: 2500, refund: 3 },
+      aggressive: { purchases: 140, him25: 10, addon: 8000, refund: 2 }
+    };
+    dom.forecastScenarioPills?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-forecast-scenario]');
+      if (!btn) return;
+      const sc = btn.dataset.forecastScenario;
+      const p = presets[sc];
+      if (!p) return;
+      dom.forecastScenarioPills.querySelectorAll('[data-forecast-scenario]').forEach((b) => b.classList.toggle('active', b === btn));
+      if (dom.fcMonthlyPurchases) dom.fcMonthlyPurchases.value = p.purchases;
+      if (dom.fcHim25Share) dom.fcHim25Share.value = p.him25;
+      if (dom.fcAddonMonthly) dom.fcAddonMonthly.value = p.addon;
+      if (dom.fcRefundRate) dom.fcRefundRate.value = p.refund;
+      renderForecastCalculator();
+    });
+    [dom.fcMonthlyPurchases, dom.fcHim25Share, dom.fcAddonMonthly, dom.fcRefundRate, dom.fcMixAnnual, dom.fcMixSix, dom.fcMixMonthly, dom.fcMixBasic, dom.fcMixPro, dom.fcMixBplus]
+      .filter(Boolean)
+      .forEach((inp) => inp.addEventListener('input', renderForecastCalculator));
+  }
+
+  function initRevenueAnalyticsControls() {
+    dom.btnRevApplyFilter?.addEventListener('click', async () => {
+      dom.btnRevApplyFilter.disabled = true;
+      await loadRevenueAnalytics();
+      renderRevenueAnalytics();
+      dom.btnRevApplyFilter.disabled = false;
+    });
+
+    dom.btnRevExportCsv?.addEventListener('click', () => {
+      const txns = Array.isArray(state.analytics?.transactions) ? state.analytics.transactions : [];
+      if (!txns.length) return showToast('No transactions to export in current filter.', 'info');
+      const headers = ['Date', 'Owner Phone', 'Plan Code', 'Plan Name', 'Regular Price INR', 'Coupon', 'Discount INR', 'Paid INR', 'Gateway', 'Razorpay Order ID', 'Razorpay Payment ID', 'Status', 'Source'];
+      const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = txns.map((t) => [
+        t.verifiedAt || t.createdAt || '',
+        t.ownerPhone || '',
+        t.planCode || '',
+        t.planName || '',
+        (Number(t.regularPricePaise || 0) / 100).toFixed(2),
+        t.couponCode || '',
+        (Number(t.discountPaise || 0) / 100).toFixed(2),
+        (Number(t.amountPaise || 0) / 100).toFixed(2),
+        t.gateway || 'razorpay',
+        t.razorpayOrderId || '',
+        t.razorpayPaymentId || '',
+        t.status || '',
+        t.verificationSource || ''
+      ].map(escCsv).join(','));
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `himnivas-revenue-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  function initCampaignPlanControls() {
+    dom.btnSaveHim25Campaign?.addEventListener('click', async () => {
+      if (!state.authUser) return;
+      dom.btnSaveHim25Campaign.disabled = true;
+      try {
+        const res = await callRpc('admin_manage_campaign', {
+          p_phone: state.authUser.phone,
+          p_session_token: state.authUser.sessionToken,
+          p_code: 'HIM25',
+          p_is_active: Boolean(dom.adminHim25Active?.checked),
+          p_manual_paused: Boolean(dom.adminHim25Paused?.checked),
+          p_banner_enabled: Boolean(dom.adminHim25Banner?.checked)
+        });
+        if (!res.ok) throw new Error(res.error || 'Could not update HIM25 campaign');
+        showToast('HIM25 campaign updated!', 'success');
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Campaign update failed', 'error');
+      } finally {
+        dom.btnSaveHim25Campaign.disabled = false;
+      }
+    });
+
+    dom.adminPlansManagerList?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.js-plan-save');
+      if (!btn || !state.authUser) return;
+      const planId = btn.dataset.planId;
+      const card = btn.closest('[data-plan-edit-id]');
+      if (!card) return;
+      const sellInr = Number(card.querySelector('.js-plan-sell')?.value || 0);
+      const origInr = Number(card.querySelector('.js-plan-orig')?.value || 0);
+      const days = parseInt(card.querySelector('.js-plan-days')?.value || '30', 10);
+      const limit = parseInt(card.querySelector('.js-plan-limit')?.value || '1', 10);
+      const active = Boolean(card.querySelector('.js-plan-active')?.checked);
+      btn.disabled = true;
+      try {
+        const res = await callRpc('admin_upsert_subscription_plan', {
+          p_phone: state.authUser.phone,
+          p_session_token: state.authUser.sessionToken,
+          p_id: planId,
+          p_selling_price_paise: Math.round(sellInr * 100),
+          p_original_price_paise: Math.round(origInr * 100),
+          p_duration_days: days,
+          p_property_limit: limit,
+          p_is_active: active,
+          p_free_plan_limit: planId === 'free' ? limit : null
+        });
+        if (!res.ok) throw new Error(res.error || 'Could not update plan');
+        showToast(`Plan ${planId} updated!`, 'success');
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || 'Plan save failed', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    dom.adminSubFilters?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sub-filter]');
+      if (!btn) return;
+      state.subFilter = btn.dataset.subFilter || 'all';
+      renderCampaignPlansAndSubscriptions();
+    });
+
+    dom.adminSubscriptionsList?.addEventListener('click', async (e) => {
+      if (!state.authUser) return;
+      const actBtn = e.target.closest('.js-sub-act');
+      if (actBtn) {
+        const act = actBtn.dataset.subAction;
+        const subId = actBtn.dataset.subId;
+        let reason = '';
+        if (act === 'reject') {
+          const r = window.prompt('Rejection reason for owner:', 'Property listing did not meet verification requirements.');
+          if (r === null) return;
+          reason = r.trim();
+        }
+        actBtn.disabled = true;
+        const res = await callRpc('admin_review_subscription', {
+          p_phone: state.authUser.phone,
+          p_session_token: state.authUser.sessionToken,
+          p_subscription_id: subId,
+          p_action: act,
+          p_reason: reason
+        });
+        actBtn.disabled = false;
+        if (!res.ok) return showToast(res.error || 'Action failed', 'error');
+        showToast(`Subscription ${act}d!`, 'success');
+        await loadDashboard();
+        return;
+      }
+
+      const refBtn = e.target.closest('.js-sub-refund');
+      if (refBtn) {
+        const subId = refBtn.dataset.subId;
+        const maxPaise = Number(refBtn.dataset.maxPaise || 0);
+        const refCode = window.prompt('Enter Razorpay Refund ID / Bank UTR Reference:');
+        if (!refCode || refCode.trim().length < 4) return;
+        const amtInr = window.prompt(`Refund amount in INR (max ₹${(maxPaise / 100).toFixed(2)}):`, (maxPaise / 100).toFixed(2));
+        if (amtInr === null) return;
+        const notes = window.prompt('Refund note (optional):', 'Refund processed for rejected listing') || '';
+        refBtn.disabled = true;
+        const res = await callRpc('admin_process_subscription_refund', {
+          p_phone: state.authUser.phone,
+          p_session_token: state.authUser.sessionToken,
+          p_subscription_id: subId,
+          p_refund_reference: refCode.trim(),
+          p_refund_amount_paise: Math.round(Number(amtInr) * 100),
+          p_notes: notes
+        });
+        refBtn.disabled = false;
+        if (!res.ok) return showToast(res.error || 'Refund save failed', 'error');
+        showToast('Refund recorded successfully!', 'success');
+        await loadDashboard();
       }
     });
   }

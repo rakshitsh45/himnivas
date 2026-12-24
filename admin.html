@@ -88,7 +88,8 @@
           <button type="button" class="nav-tab admin-tab-btn active" data-admin-tab="listings">Listings</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="bookings">Bookings &amp; Verifications</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="issues">Reported Issues</button>
-          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments &amp; Coupons</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Plans, HIM25 &amp; Payments</button>
+          <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="analytics">Revenue &amp; Forecast</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Owners &amp; Renters</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Map Pins</button>
           <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Recent Leads</button>
@@ -108,6 +109,7 @@
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="bookings">Bookings</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="issues">Issues</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="payments">Payments</button>
+        <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="analytics">Revenue</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="users">Users</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="pois">Pins</button>
         <button type="button" class="nav-tab admin-tab-btn" data-admin-tab="leads">Leads</button>
@@ -245,8 +247,62 @@
         <div id="admin-listing-reports-list" class="admin-cards-stack"></div>
       </section>
 
-      <!-- TAB: PAYMENTS & COUPONS -->
+      <!-- TAB: PAYMENTS, PLANS & HIM25 CAMPAIGN -->
       <section id="admin-tab-payments" class="admin-tab-panel hidden">
+        <!-- HIM25 Launch Campaign Manager + Plan Pricing Manager -->
+        <div class="admin-settings-grid" style="margin-bottom:18px;">
+          <article class="admin-item-card">
+            <h2 class="admin-section-heading" style="margin-bottom:10px;">HIM25 Launch Offer Campaign Control (50% OFF · First 25)</h2>
+            <div id="admin-campaign-status-box" class="admin-item-meta" style="margin-bottom:12px;">Loading campaign status...</div>
+            <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+              <label class="admin-switch-label" for="admin-him25-active">
+                <input type="checkbox" id="admin-him25-active" checked />
+                <span>Campaign Active</span>
+              </label>
+              <label class="admin-switch-label" for="admin-him25-paused">
+                <input type="checkbox" id="admin-him25-paused" />
+                <span>Manual Pause (Keep Redemptions)</span>
+              </label>
+              <label class="admin-switch-label" for="admin-him25-banner">
+                <input type="checkbox" id="admin-him25-banner" checked />
+                <span>Show Website Banners</span>
+              </label>
+            </div>
+            <button type="button" id="btn-save-him25-campaign" class="btn btn-primary btn-sm">Update HIM25 Campaign State</button>
+
+            <div style="margin-top:16px;">
+              <strong style="font-size:0.86rem;display:block;margin-bottom:6px;">HIM25 Successful Redemptions</strong>
+              <div id="admin-him25-redemptions-list" class="admin-cards-stack"></div>
+            </div>
+            <div style="margin-top:14px;">
+              <strong style="font-size:0.86rem;display:block;margin-bottom:6px;">Active / Recent Checkout Reservations</strong>
+              <div id="admin-him25-reservations-list" class="admin-cards-stack"></div>
+            </div>
+          </article>
+
+          <article class="admin-item-card">
+            <h2 class="admin-section-heading" style="margin-bottom:10px;">Subscription Plan Pricing &amp; Limits</h2>
+            <p class="field-help" style="margin-bottom:10px;">Adjust future plan prices, validity, property limits, Free Listing limit, or toggle availability.</p>
+            <div id="admin-plans-manager-list" class="admin-cards-stack"></div>
+          </article>
+        </div>
+
+        <!-- Subscriptions & Refund Management -->
+        <article class="admin-item-card" style="margin-bottom:18px;">
+          <div class="admin-toolbar" style="margin:0 0 10px;">
+            <h2 class="admin-section-heading" style="margin:0;">Owner Subscriptions &amp; Refund Workflow</h2>
+            <div class="admin-filter-pills" id="admin-sub-filters">
+              <button type="button" class="filter-chip active" data-sub-filter="all">All</button>
+              <button type="button" class="filter-chip" data-sub-filter="paid_pending_approval">Paid Pending Approval</button>
+              <button type="button" class="filter-chip" data-sub-filter="active">Active</button>
+              <button type="button" class="filter-chip" data-sub-filter="expired">Expired</button>
+              <button type="button" class="filter-chip" data-sub-filter="rejected">Rejected / Refund Needed</button>
+              <button type="button" class="filter-chip" data-sub-filter="refunded">Refunded</button>
+            </div>
+          </div>
+          <div id="admin-subscriptions-list" class="admin-cards-stack"></div>
+        </article>
+
         <div class="admin-settings-grid">
           <article class="admin-item-card">
             <h2 class="admin-section-heading" style="margin-bottom:10px;">Pricing &amp; UPI Payment Settings</h2>
@@ -426,6 +482,105 @@
         <div id="admin-pois-list" class="admin-cards-stack"></div>
       </section>
 
+      <!-- TAB: REVENUE ANALYTICS & PROJECTION TOOL -->
+      <section id="admin-tab-analytics" class="admin-tab-panel hidden">
+        <div class="admin-toolbar" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 class="admin-section-heading" style="margin:0;">Actual Revenue &amp; Verified Collections Analytics</h2>
+            <p class="muted" style="font-size:0.82rem;margin:2px 0 0;">Computed strictly from verified payment transactions (separated cleanly from projections below).</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="date" id="rev-start-date" class="text-input" style="width:auto;" aria-label="Start date" />
+            <input type="date" id="rev-end-date" class="text-input" style="width:auto;" aria-label="End date" />
+            <select id="rev-plan-filter" class="select-input" style="width:auto;" aria-label="Package filter">
+              <option value="">All Packages</option>
+              <option value="monthly">Monthly</option>
+              <option value="six_months">6 Months</option>
+              <option value="annual">Annual</option>
+              <option value="basic_business">Basic Business</option>
+              <option value="professional">Professional</option>
+              <option value="business_plus">Business Plus</option>
+            </select>
+            <button type="button" id="btn-rev-apply-filter" class="btn btn-primary btn-sm">Apply</button>
+            <button type="button" id="btn-rev-export-csv" class="btn btn-secondary btn-sm">Export CSV</button>
+          </div>
+        </div>
+
+        <section id="admin-revenue-kpis" class="admin-kpi-grid" aria-label="Actual Revenue KPIs"></section>
+
+        <div class="admin-settings-grid" style="margin-top:16px;">
+          <article class="admin-item-card">
+            <h3 class="admin-section-heading" style="margin-bottom:8px;">Monthly Revenue &amp; Paid Purchases</h3>
+            <div id="chart-monthly-revenue"></div>
+          </article>
+          <article class="admin-item-card">
+            <h3 class="admin-section-heading" style="margin-bottom:8px;">Package-Wise Revenue &amp; Distribution</h3>
+            <div id="chart-package-revenue"></div>
+          </article>
+          <article class="admin-item-card">
+            <h3 class="admin-section-heading" style="margin-bottom:8px;">Customer Distribution &amp; Segment Revenue</h3>
+            <div id="chart-customer-distribution"></div>
+          </article>
+          <article class="admin-item-card">
+            <h3 class="admin-section-heading" style="margin-bottom:8px;">Coupon (HIM25) vs Regular Revenue</h3>
+            <div id="chart-coupon-vs-regular"></div>
+          </article>
+        </div>
+
+        <article class="admin-item-card" style="margin-top:18px;">
+          <h3 class="admin-section-heading" style="margin-bottom:8px;">Verified &amp; Attempted SaaS Payment Transactions</h3>
+          <div id="admin-saas-transactions-list" class="admin-cards-stack"></div>
+        </article>
+
+        <!-- REVENUE PROJECTION TOOL (SECTION 15) -->
+        <article class="admin-item-card" style="margin-top:20px;border:1.5px solid #d97706;">
+          <div class="admin-toolbar" style="margin:0 0 12px;">
+            <div>
+              <span class="admin-status-badge badge-pending" style="margin-bottom:6px;display:inline-block;">PROJECTION MODEL — ILLUSTRATIVE ASSUMPTIONS (NOT ACTUAL REVENUE)</span>
+              <h2 class="admin-section-heading" style="margin:0;">Revenue Forecasting &amp; Scenario Tool</h2>
+            </div>
+            <div class="admin-filter-pills" id="forecast-scenario-pills">
+              <button type="button" class="filter-chip" data-forecast-scenario="conservative">Conservative</button>
+              <button type="button" class="filter-chip active" data-forecast-scenario="base">Base</button>
+              <button type="button" class="filter-chip" data-forecast-scenario="aggressive">Aggressive</button>
+            </div>
+          </div>
+
+          <div class="contact-form-grid">
+            <div class="form-field">
+              <label for="fc-monthly-purchases" class="field-label">Assumed Monthly Paid Purchases</label>
+              <input type="number" id="fc-monthly-purchases" class="text-input" value="60" min="0" max="100000" />
+            </div>
+            <div class="form-field">
+              <label for="fc-him25-share" class="field-label">HIM25 Redemption Share (% of monthly purchases, capped realistically)</label>
+              <input type="number" id="fc-him25-share" class="text-input" value="20" min="0" max="100" />
+            </div>
+            <div class="form-field">
+              <label for="fc-addon-monthly" class="field-label">Monthly Add-on Assumptions (₹/mo)</label>
+              <input type="number" id="fc-addon-monthly" class="text-input" value="0" min="0" max="10000000" />
+            </div>
+            <div class="form-field">
+              <label for="fc-refund-rate" class="field-label">Assumed Refund Rate (%)</label>
+              <input type="number" id="fc-refund-rate" class="text-input" value="3" min="0" max="100" step="0.5" />
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <strong style="font-size:0.86rem;display:block;margin-bottom:8px;">Package Mix Distribution (%) — Should Total 100% <span id="fc-mix-total-badge" class="prop-id-pill">100%</span></strong>
+            <div class="admin-kpi-grid">
+              <div class="form-field"><label class="field-label">Annual (55%)</label><input type="number" id="fc-mix-annual" class="text-input fc-mix-input" value="55" min="0" max="100" /></div>
+              <div class="form-field"><label class="field-label">6 Months (15%)</label><input type="number" id="fc-mix-six" class="text-input fc-mix-input" value="15" min="0" max="100" /></div>
+              <div class="form-field"><label class="field-label">Monthly (10%)</label><input type="number" id="fc-mix-monthly" class="text-input fc-mix-input" value="10" min="0" max="100" /></div>
+              <div class="form-field"><label class="field-label">Basic Business (10%)</label><input type="number" id="fc-mix-basic" class="text-input fc-mix-input" value="10" min="0" max="100" /></div>
+              <div class="form-field"><label class="field-label">Professional (7%)</label><input type="number" id="fc-mix-pro" class="text-input fc-mix-input" value="7" min="0" max="100" /></div>
+              <div class="form-field"><label class="field-label">Business Plus (3%)</label><input type="number" id="fc-mix-bplus" class="text-input fc-mix-input" value="3" min="0" max="100" /></div>
+            </div>
+          </div>
+
+          <div id="fc-outputs-wrap" style="margin-top:16px;"></div>
+        </article>
+      </section>
+
       <!-- TAB: RECENT LEADS -->
       <section id="admin-tab-leads" class="admin-tab-panel hidden">
         <div class="admin-toolbar">
@@ -493,6 +648,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=12"></script>
+  <script src="./admin.js?v=13"></script>
 </body>
 </html>

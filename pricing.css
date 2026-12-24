@@ -1,0 +1,696 @@
+/* HimNivas Pricing & Launch Offer — Matched 100% to Modern Pahadi Warmth & Deodar Slate (theme.css) */
+:root {
+  --pr-bg: var(--snow, #FAFBF9);
+  --pr-surface: var(--white, #FFFFFF);
+  --pr-card: var(--white, #FFFFFF);
+  --pr-card-soft: var(--stone, #F3F5F2);
+  --pr-border: var(--line, #E2E7DF);
+  --pr-border-strong: #CBD5C8;
+  --pr-text: var(--slate-900, #14201A);
+  --pr-muted: var(--slate-600, #4B5B53);
+  --pr-dim: #6B7C73;
+  --pr-pine: var(--pine-800, #1B4332);
+  --pr-pine-dark: var(--pine-900, #132A21);
+  --pr-pine-600: var(--pine-600, #2D6A4F);
+  --pr-green: #15803D;
+  --pr-green-bg: var(--mist-100, #E9F5EE);
+  --pr-green-border: #B7E4C7;
+  --pr-amber: var(--amber-600, #D97706);
+  --pr-amber-bg: var(--apricot-100, #FEF3C7);
+  --pr-danger: #B91C1C;
+  --pr-shadow: var(--shadow-warm, 0 1px 2px rgba(60, 40, 20, .06), 0 6px 18px rgba(60, 40, 20, .07));
+  --pr-shadow-lift: var(--shadow-lift, 0 2px 4px rgba(60, 40, 20, .08), 0 14px 30px rgba(60, 40, 20, .12));
+  --pr-weave: repeating-linear-gradient(90deg,
+    #1B4332 0 12px, #FEF3C7 12px 16px,
+    #C25E28 16px 28px, #FEF3C7 28px 32px);
+  --pr-font-display: 'Fraunces', Georgia, serif;
+  --pr-font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--pr-bg);
+  color: var(--pr-text);
+  font-family: var(--pr-font-ui);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.pr-container {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 18px;
+}
+
+/* Header matching .app-header */
+.pr-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--pr-surface);
+  border-bottom: 1px solid var(--pr-border);
+  box-shadow: 0 1px 3px rgba(20, 32, 26, 0.04);
+}
+.pr-header::before,
+.pr-footer::before {
+  content: "";
+  display: block;
+  height: 4px;
+  background: var(--pr-weave);
+  width: 100%;
+}
+.pr-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 18px;
+}
+.pr-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--pr-pine);
+}
+.pr-brand img {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.pr-brand-title {
+  font-family: var(--pr-font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--pr-pine);
+}
+.pr-brand-sub {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--pr-muted);
+}
+.pr-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.pr-nav-link {
+  color: var(--pr-muted);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pr-border);
+  background: var(--pr-surface);
+  white-space: nowrap;
+  transition: 0.16s ease;
+}
+.pr-nav-link:hover {
+  color: var(--pr-pine);
+  border-color: var(--pr-pine-600);
+  background: var(--pr-card-soft);
+}
+.pr-nav-link.active {
+  color: #FFFFFF;
+  background: var(--pr-pine);
+  border-color: var(--pr-pine);
+}
+
+.pr-auth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--pr-card-soft);
+  border: 1px solid var(--pr-border-strong);
+  color: var(--pr-pine);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pr-auth-chip:hover {
+  background: var(--pr-green-bg);
+  border-color: var(--pr-pine-600);
+}
+
+/* Campaign Banner (matches existing .hero-section / .owner-cta-banner Deodar Slate accent) */
+.pr-campaign-wrap { padding-top: 22px; }
+.pr-campaign-banner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1B4332 0%, #132A21 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(183, 228, 199, 0.35);
+  border-radius: 20px;
+  padding: 24px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  box-shadow: var(--pr-shadow);
+}
+.pr-campaign-banner.is-ended {
+  background: linear-gradient(135deg, #334139 0%, #1F2A24 100%);
+}
+.pr-campaign-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(233, 245, 238, 0.16);
+  color: #A7F3D0;
+  border: 1px solid rgba(167, 243, 208, 0.35);
+  margin-bottom: 10px;
+}
+.pr-campaign-title {
+  margin: 0 0 6px;
+  font-family: var(--pr-font-display);
+  font-size: clamp(1.3rem, 2.5vw, 1.8rem);
+  font-weight: 700;
+  color: #FFFFFF;
+}
+.pr-campaign-desc {
+  margin: 0;
+  color: #D8E6DD;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+.pr-campaign-remaining {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #78350F;
+  background: #FEF3C7;
+  border: 1px solid #FCD34D;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+.pr-campaign-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.pr-coupon-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1.5px dashed #FCD34D;
+  color: #FEF3C7;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  padding: 10px 18px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.pr-coupon-badge-btn small {
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: #E2E7DF;
+  font-weight: 600;
+}
+
+/* Page Heading & Coupon Input Bar */
+.pr-hero {
+  text-align: center;
+  padding: 30px 0 18px;
+}
+.pr-hero h1 {
+  margin: 0 0 10px;
+  font-family: var(--pr-font-display);
+  font-size: clamp(1.75rem, 3.8vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--pr-pine);
+}
+.pr-hero p {
+  margin: 0 auto;
+  max-width: 620px;
+  color: var(--pr-muted);
+  font-size: 1rem;
+}
+
+.pr-coupon-bar-card {
+  max-width: 620px;
+  margin: 20px auto 10px;
+  background: var(--pr-surface);
+  border: 1px solid var(--pr-border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  text-align: left;
+  box-shadow: var(--pr-shadow);
+}
+.pr-coupon-bar-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--pr-pine);
+  margin-bottom: 8px;
+}
+.pr-coupon-row {
+  display: flex;
+  gap: 8px;
+}
+.pr-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--pr-bg);
+  color: var(--pr-text);
+  border: 1px solid var(--pr-border-strong);
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 0.94rem;
+  font-family: inherit;
+  outline: none;
+}
+.pr-input:focus {
+  border-color: var(--pr-pine);
+  background: var(--pr-surface);
+}
+.pr-input:disabled { opacity: 0.55; cursor: not-allowed; }
+.pr-coupon-feedback {
+  margin: 8px 0 0;
+  font-size: 0.84rem;
+  min-height: 1.2em;
+}
+.pr-coupon-feedback.ok { color: var(--pr-green); font-weight: 700; }
+.pr-coupon-feedback.err { color: var(--pr-danger); font-weight: 600; }
+.pr-coupon-feedback.muted { color: var(--pr-muted); }
+
+/* Slot Usage Notice for Logged-in Owners */
+.pr-owner-slot-bar {
+  max-width: 780px;
+  margin: 14px auto 0;
+  background: var(--pr-green-bg);
+  border: 1px solid var(--pr-green-border);
+  color: var(--pr-pine-dark);
+  border-radius: 14px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+
+/* Section Headers */
+.pr-section {
+  padding: 24px 0 12px;
+}
+.pr-section-head {
+  margin-bottom: 18px;
+}
+.pr-section-kicker {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pr-pine-600);
+  background: var(--pr-green-bg);
+  border: 1px solid var(--pr-green-border);
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+.pr-section-head h2 {
+  margin: 0 0 4px;
+  font-family: var(--pr-font-display);
+  font-size: 1.55rem;
+  color: var(--pr-pine);
+}
+.pr-section-head p {
+  margin: 0;
+  color: var(--pr-muted);
+  font-size: 0.92rem;
+}
+
+/* Pricing Grid: 3 columns desktop, full-width vertical stack mobile */
+.pr-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+@media (max-width: 920px) {
+  .pr-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .pr-campaign-actions {
+    align-items: flex-start;
+    width: 100%;
+  }
+  .pr-nav {
+    display: none;
+  }
+}
+
+/* Pricing Card (HimNivas light warm white surface + green discount pills) */
+.pr-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--pr-card);
+  border: 1px solid var(--pr-border);
+  border-radius: 18px;
+  padding: 24px 22px;
+  box-shadow: var(--pr-shadow);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.pr-card:hover {
+  border-color: var(--pr-pine-600);
+  box-shadow: var(--pr-shadow-lift);
+  transform: translateY(-2px);
+}
+.pr-card.is-highlighted {
+  border: 2px solid var(--pr-pine);
+  background: linear-gradient(180deg, #F6FBF8 0%, #FFFFFF 38%);
+}
+
+.pr-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.pr-plan-name {
+  margin: 0;
+  font-family: var(--pr-font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--pr-pine);
+}
+.pr-highlight-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pr-amber-bg);
+  color: #92400E;
+  border: 1px solid #FCD34D;
+  white-space: nowrap;
+}
+
+.pr-price-block {
+  margin-bottom: 16px;
+}
+.pr-price-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pr-price-amount {
+  font-size: 2.3rem;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--pr-text);
+  letter-spacing: -0.02em;
+}
+.pr-price-unit {
+  font-size: 0.92rem;
+  color: var(--pr-muted);
+  font-weight: 500;
+}
+.pr-price-compare {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.pr-strike {
+  font-size: 0.92rem;
+  color: var(--pr-dim);
+  text-decoration: line-through;
+}
+.pr-save-pill {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pr-green-bg);
+  color: var(--pr-green);
+  border: 1px solid var(--pr-green-border);
+}
+.pr-him25-applied-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--pr-green-bg);
+  border: 1px solid var(--pr-green-border);
+}
+.pr-him25-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--pr-green);
+  margin-bottom: 4px;
+}
+.pr-him25-final {
+  font-size: 1.95rem;
+  font-weight: 800;
+  color: var(--pr-pine);
+  line-height: 1.1;
+}
+.pr-regular-line {
+  font-size: 0.84rem;
+  color: var(--pr-muted);
+  margin-bottom: 4px;
+}
+
+.pr-features {
+  list-style: none;
+  margin: 0 0 22px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+.pr-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.94rem;
+  color: var(--pr-text);
+  line-height: 1.4;
+}
+.pr-features li::before {
+  content: "✓";
+  color: var(--pr-green);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* Buttons matching HimNivas primary & secondary styles */
+.pr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 12px;
+  padding: 13px 18px;
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: 0.15s ease;
+}
+.pr-btn-primary {
+  background: var(--pr-pine);
+  color: #FFFFFF;
+  width: 100%;
+}
+.pr-btn-primary:hover { background: var(--pr-pine-dark); }
+.pr-btn-secondary {
+  background: var(--pr-surface);
+  color: var(--pr-pine);
+  border: 1.5px solid var(--pr-border-strong);
+}
+.pr-btn-secondary:hover {
+  background: var(--pr-green-bg);
+  border-color: var(--pr-pine);
+}
+.pr-btn-ghost {
+  background: transparent;
+  color: var(--pr-muted);
+  border: 1px solid var(--pr-border);
+}
+.pr-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Banner secondary button inside dark pine header */
+.pr-campaign-banner .pr-btn-secondary {
+  background: #D97706;
+  color: #FFFFFF;
+  border-color: #D97706;
+}
+.pr-campaign-banner .pr-btn-secondary:hover {
+  background: #B45309;
+  border-color: #B45309;
+}
+
+/* Free Card */
+.pr-free-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.pr-free-card .pr-features {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 0;
+}
+
+/* Success Card */
+.pr-success-box {
+  max-width: 720px;
+  margin: 20px auto;
+  background: var(--pr-green-bg);
+  border: 1.5px solid var(--pr-green-border);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: var(--pr-shadow);
+}
+.pr-success-box h3 { margin: 0 0 8px; color: var(--pr-pine); font-size: 1.35rem; }
+
+/* Modals */
+.pr-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(19, 42, 33, 0.58);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.pr-modal-card {
+  width: 100%;
+  max-width: 470px;
+  background: var(--pr-surface);
+  border: 1px solid var(--pr-border);
+  border-radius: 20px;
+  padding: 22px;
+  box-shadow: var(--pr-shadow-lift);
+}
+.pr-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.pr-modal-head h3 {
+  margin: 0 0 4px;
+  font-family: var(--pr-font-display);
+  font-size: 1.25rem;
+  color: var(--pr-pine);
+}
+.pr-close-btn {
+  background: var(--pr-card-soft);
+  border: 1px solid var(--pr-border);
+  color: var(--pr-text);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.pr-summary-rows {
+  background: var(--pr-bg);
+  border: 1px solid var(--pr-border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.pr-summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pr-summary-total {
+  border-top: 1px solid var(--pr-border);
+  padding-top: 10px;
+  margin-top: 4px;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--pr-pine);
+}
+.pr-error-box {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  margin: 10px 0;
+}
+.hidden { display: none !important; }
+
+/* Mobile links under header */
+.pr-mobile-links {
+  display: none;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0 18px 10px;
+}
+@media (max-width: 920px) {
+  .pr-mobile-links { display: flex; }
+}
+.pr-footer {
+  margin-top: 46px;
+  background: var(--pr-surface);
+  border-top: 1px solid var(--pr-border);
+  padding: 0 0 32px;
+  text-align: center;
+  color: var(--pr-muted);
+  font-size: 0.84rem;
+}
+.pr-footer-inner {
+  padding: 22px 18px 0;
+}
+.pr-footer a {
+  color: var(--pr-pine-600);
+  text-decoration: none;
+  font-weight: 600;
+  margin: 0 8px;
+}

@@ -63,7 +63,7 @@
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="stylesheet" href="./styles.css?v=24" />
   <link rel="stylesheet" href="./theme.css?v=13" />
 </head>
 <body>
@@ -157,6 +157,9 @@
           <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard" aria-controls="tab-onboard" aria-selected="false">
             List your property
           </button>
+          <a href="./pricing.html" class="nav-tab nav-tab-outline" style="text-decoration:none;">
+            Pricing
+          </a>
           <button type="button" class="nav-tab nav-tab-outline" data-tab="dashboard" aria-controls="tab-dashboard" aria-selected="false">
             Owner Dashboard <span id="nav-owner-badge" class="nav-notif-badge hidden">0</span>
           </button>
@@ -179,6 +182,7 @@
         <button type="button" class="nav-tab active" data-tab="discover">Find a Stay</button>
         <button type="button" class="nav-tab nav-tab-outline" data-tab="bookings">My Bookings</button>
         <button type="button" class="nav-tab nav-tab-outline" data-tab="onboard">List property</button>
+        <a href="./pricing.html" class="nav-tab nav-tab-outline" style="text-decoration:none;">Pricing</a>
         <button type="button" class="nav-tab nav-tab-outline" data-tab="dashboard">Dashboard</button>
       </div>
     </header>
@@ -367,6 +371,25 @@
 
         <!-- RESULTS TOOLBAR & INTERACTIVE MAP -->
         <div class="container main-content-stack">
+          <!-- HIMNIVAS LAUNCH OFFER BANNER (Dynamic Server State) -->
+          <section id="home-launch-banner" class="launch-campaign-banner hidden" aria-label="HimNivas Launch Offer">
+            <div class="launch-campaign-copy">
+              <div class="launch-campaign-badges">
+                <span id="home-launch-pill" class="launch-pill">🚀 HIMNIVAS LAUNCH OFFER</span>
+                <span id="home-launch-slots-pill" class="launch-slots-pill hidden">Only 25 of 25 launch offers remaining!</span>
+              </div>
+              <h2 id="home-launch-title">FIRST 25 PROPERTY OWNERS ONLY — EXTRA 50% OFF ANY PAID PACKAGE!</h2>
+              <p id="home-launch-desc">List your PG, room, flat, hostel or rental property on HimNivas and get started with our exclusive launch offer.</p>
+            </div>
+            <div id="home-launch-cta-group" class="launch-campaign-cta">
+              <div class="launch-code-chip">
+                <span>Coupon Code</span>
+                <strong id="home-launch-code"># HIM25</strong>
+              </div>
+              <a href="./pricing.html?coupon=HIM25" id="btn-home-claim-offer" class="btn-amber-pill" style="text-decoration:none;">CLAIM YOUR OFFER</a>
+            </div>
+          </section>
+
           <div class="results-toolbar">
             <div class="results-meta">
               <h2 id="results-count" class="results-title">Stays near you</h2>
@@ -445,16 +468,16 @@
             <div class="owner-cta-glow" aria-hidden="true"></div>
             <div class="owner-cta-copy">
               <h2>Own a flat, house, PG, room, hostel or homestay anywhere in India?</h2>
-              <p>Always 100% free for families, professionals &amp; renters to browse. Publish your property for <strong>₹99 one-time</strong> (includes 1st month) + <strong>₹69/month</strong> from next month — and our <strong>first 25 owners</strong> get <strong>2 months FREE</strong> with coupon <strong>HIMFREE25</strong>.</p>
+              <p>Always 100% free for families, professionals &amp; renters to browse. Choose flexible packages from <strong>₹199/month</strong> (or Multi-Property Business Plans up to 40 listings) — and our <strong>first 25 owners</strong> get an <strong>EXTRA 50% OFF</strong> with code <strong>HIM25</strong>.</p>
               <div class="owner-cta-actions">
-                <button type="button" id="btn-banner-list" class="btn-amber-pill">List property (First 25 Free)</button>
-                <span class="owner-cta-time">₹99 publish + ₹69/mo from Month 2 · HIMFREE25</span>
+                <a href="./pricing.html" id="btn-banner-pricing" class="btn-amber-pill" style="text-decoration:none;">View Listing Packages</a>
+                <button type="button" id="btn-banner-list" class="btn btn-secondary btn-sm">List Property Now</button>
               </div>
             </div>
             <ul class="owner-cta-steps">
               <li><span>01</span> Pin your Indian city &amp; upload property photos</li>
-              <li><span>02</span> ₹99 to publish (1st month included), then ₹69/mo</li>
-              <li><span>03</span> First 25 owners pay ₹0 for 2 months (HIMFREE25)</li>
+              <li><span>02</span> Choose Monthly, 6 Months, Annual, Business or Free plan</li>
+              <li><span>03</span> First 25 owners save EXTRA 50% with HIM25</li>
             </ul>
           </section>
         </div>
@@ -465,15 +488,16 @@
         <div class="card section-intro-card onboard-hero-card">
           <div class="onboard-hero-top">
             <div>
-              <span class="tag-pill tag-indigo">Owner Portal · ₹99 Publish + ₹69/mo Renewal · First 25 Free (2 Months)</span>
+              <span class="tag-pill tag-indigo">Owner Portal · Pan-India Stays · Launch Offer HIM25 (Extra 50% OFF)</span>
               <h2 id="onboard-heading">List your Property Anywhere in India</h2>
-              <p>Renters, families &amp; working professionals browse and contact you 100% free of cost. Publishing costs ₹99 one-time (1st month included) and ₹69/month from next month — or apply coupon <strong>HIMFREE25</strong> if you are among the first 25 owners.</p>
+              <p>Renters, families &amp; working professionals browse and contact you 100% free of cost. Choose from Monthly, 6 Months, Annual, Business Multi-Property Plans or Free Listing (<a href="./pricing.html" style="font-weight:700;">Compare Plans</a>).</p>
             </div>
             <div class="onboard-draft-status-wrap">
               <span id="draft-status-pill" class="draft-status-pill hidden">Draft saved</span>
               <button type="button" id="btn-start-new-listing" class="btn btn-secondary btn-sm hidden">Start Fresh</button>
             </div>
           </div>
+          <div id="onboard-selected-plan-strip" class="owner-slot-notice hidden" style="margin-top:12px;"></div>
         </div>
 
         <div id="editing-mode-banner" class="card guest-onboard-notice hidden" role="status">
@@ -896,29 +920,30 @@
               </div>
 
               <div class="form-field form-field-full" id="owner-plan-section">
-                <span class="field-label">Owner Listing Pricing &amp; Launch Offer</span>
-                <div class="plan-cards-grid">
-                  <div class="plan-option-card selected">
-                    <div>
-                      <strong id="label-plan-onetime">Step 1: ₹99 One-Time Publish Fee</strong>
-                      <span>Paid once when publishing your property (includes first 30 days active).</span>
-                    </div>
-                  </div>
-                  <div class="plan-option-card">
-                    <div>
-                      <strong id="label-plan-monthly">Step 2: ₹69 / Month From Next Month</strong>
-                      <span>Monthly renewal from Month 2 onwards to keep your listing live.</span>
-                    </div>
-                  </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                  <span class="field-label" style="margin:0;">Select Listing Package &amp; Launch Offer</span>
+                  <a href="./pricing.html" style="font-size:0.82rem;font-weight:700;">Compare All Plans &rarr;</a>
+                </div>
+                <div id="owner-wizard-slot-banner" class="owner-slot-notice hidden"></div>
+                <div class="form-field" id="owner-wizard-plan-wrap" style="margin-bottom:10px;">
+                  <select id="owner-wizard-plan-select" class="select-input">
+                    <option value="monthly">Monthly — ₹199 / 30 days (1 property)</option>
+                    <option value="six_months">6 Months — ₹899 / 180 days (Save 25% · 1 property)</option>
+                    <option value="annual">Annual — ₹1,499 / 365 days (Best Value · Save 37%)</option>
+                    <option value="basic_business">Basic Business — ₹2,499 / year (Up to 5 properties)</option>
+                    <option value="professional">Professional — ₹4,999 / year (Popular · Up to 15 properties)</option>
+                    <option value="business_plus">Business Plus — ₹8,999 / year (Up to 40 properties)</option>
+                    <option value="free">Free Listing — ₹0 (Admin approval · Basic listing)</option>
+                  </select>
                 </div>
 
-                <div class="coupon-apply-box">
+                <div class="coupon-apply-box" id="wizard-coupon-box">
                   <div class="email-otp-row">
-                    <input type="text" id="owner-coupon-input" class="text-input" placeholder="Have a coupon? Try HIMFREE25" maxlength="24" style="text-transform:uppercase;" />
-                    <button type="button" id="btn-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply Coupon</button>
+                    <input type="text" id="owner-coupon-input" class="text-input" placeholder="Have a launch coupon? Enter HIM25" maxlength="24" style="text-transform:uppercase;" />
+                    <button type="button" id="btn-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply</button>
                     <button type="button" id="btn-clear-coupon" class="btn btn-ghost btn-sm nowrap-btn hidden">Remove</button>
                   </div>
-                  <p id="coupon-live-hint" class="field-help">Launch Offer: First 25 owners get <strong>FREE listing + 2 months zero pay</strong> with code <strong>HIMFREE25</strong>.</p>
+                  <p id="coupon-live-hint" class="field-help">First 25 property owners get EXTRA 50% OFF paid packages with code <strong>HIM25</strong>.</p>
                 </div>
               </div>
 
@@ -1026,6 +1051,7 @@
           <div class="owner-dash-workspace">
             <!-- SECTION: OVERVIEW -->
             <div id="owner-sec-overview" class="owner-section active">
+              <div id="owner-subscription-card" class="card owner-subcard sub-summary-card hidden" style="margin-bottom:16px;"></div>
               <div id="owner-overview-kpis" class="owner-kpi-grid" aria-label="Owner Overview Summary"></div>
               <div class="card owner-subcard" style="margin-top:16px;">
                 <div class="owner-dash-toolbar" style="margin:0 0 12px;">
@@ -1221,8 +1247,9 @@
         <div>
           <h4>For owners</h4>
           <ul>
-            <li><button type="button" class="footer-link-btn" data-nav="onboard">List property (₹99 + ₹69/mo)</button></li>
-            <li><button type="button" class="footer-link-btn" data-nav="onboard">First 25 Free: HIMFREE25</button></li>
+            <li><a href="./pricing.html" style="color:inherit;text-decoration:none;">Listing Packages (From ₹199/mo)</a></li>
+            <li><a href="./pricing.html?coupon=HIM25" style="color:inherit;text-decoration:none;">Launch Offer: Extra 50% OFF (HIM25)</a></li>
+            <li><button type="button" class="footer-link-btn" data-nav="onboard">List Property Now</button></li>
           </ul>
         </div>
         <div>
@@ -1257,19 +1284,33 @@
         <button type="button" id="btn-close-payment-modal" class="lightbox-close modal-close-inline" aria-label="Close payment portal">&times;</button>
       </div>
 
+      <div class="form-field" id="modal-plan-select-wrap" style="margin-bottom:12px;">
+        <label for="modal-plan-select" class="field-label">Select Listing Package</label>
+        <select id="modal-plan-select" class="select-input">
+          <option value="monthly">Monthly — ₹199 (30 days · 1 property)</option>
+          <option value="six_months">6 Months — ₹899 (180 days · Save 25%)</option>
+          <option value="annual">Annual — ₹1,499 (365 days · Best Value)</option>
+          <option value="basic_business">Basic Business — ₹2,499 (365 days · 5 properties)</option>
+          <option value="professional">Professional — ₹4,999 (365 days · 15 properties)</option>
+          <option value="business_plus">Business Plus — ₹8,999 (365 days · 40 properties)</option>
+        </select>
+      </div>
+
       <div class="payment-summary-box">
         <div>
-          <span class="field-help" style="display:block;" id="payment-plan-label">Publish Fee (Month 1 Included)</span>
-          <strong id="payment-plan-title">₹99 One-Time Publish + ₹69/mo next month</strong>
+          <span class="field-help" style="display:block;" id="payment-plan-label">Subscription Package</span>
+          <strong id="payment-plan-title">Monthly Plan · 30 Days</strong>
+          <small class="field-help" id="payment-discount-breakdown" style="display:block;margin-top:2px;"></small>
         </div>
-        <div class="payment-amount-tag" id="payment-amount-tag">₹99</div>
+        <div class="payment-amount-tag" id="payment-amount-tag">₹199</div>
       </div>
 
       <div id="modal-coupon-box" class="coupon-apply-box" style="margin-bottom:14px;">
-        <label for="modal-coupon-input" class="field-label">Have Launch Coupon (First 25 Owners Free for 2 Months)?</label>
+        <label for="modal-coupon-input" class="field-label">Have a launch coupon? (First 25 Owners: Extra 50% OFF)</label>
         <div class="email-otp-row">
-          <input type="text" id="modal-coupon-input" class="text-input" placeholder="Enter HIMFREE25" maxlength="24" style="text-transform:uppercase;" />
-          <button type="button" id="btn-modal-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply &amp; Publish Free</button>
+          <input type="text" id="modal-coupon-input" class="text-input" placeholder="Enter coupon code" maxlength="24" style="text-transform:uppercase;" />
+          <button type="button" id="btn-modal-apply-coupon" class="btn btn-secondary btn-sm nowrap-btn">Apply</button>
+          <button type="button" id="btn-modal-clear-coupon" class="btn btn-ghost btn-sm nowrap-btn hidden">Remove</button>
         </div>
         <p id="modal-coupon-status" class="field-help"></p>
       </div>
@@ -1701,6 +1742,6 @@
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js" crossorigin=""></script>
   <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" crossorigin=""></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=26"></script>
+  <script src="./app.js?v=28"></script>
 </body>
 </html>
