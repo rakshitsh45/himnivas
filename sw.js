@@ -1,18 +1,18 @@
-const CACHE_NAME = 'himnivas-v50';
+const CACHE_NAME = 'himnivas-v53';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './pricing.html',
-  './pricing.css?v=3',
-  './pricing.js?v=5',
+  './pricing.css?v=5',
+  './pricing.js?v=6',
   './about.html',
   './contact.html',
   './privacy.html',
   './terms.html',
-  './styles.css?v=27',
-  './theme.css?v=15',
+  './styles.css?v=29',
+  './theme.css?v=17',
   './config.js?v=9',
-  './app.js?v=38',
+  './app.js?v=41',
   './india-locations.json',
   './india-institutes.json',
   './map-style.json?v=2',
@@ -30,7 +30,12 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+    // One by one, so a single missing file cannot leave the app without an offline copy
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(STATIC_ASSETS.map((asset) =>
+        cache.add(asset).catch((err) => console.warn('Not cached for offline use:', asset, err))
+      ))
+    )
   );
   self.skipWaiting();
 });
@@ -69,7 +74,7 @@ self.addEventListener('fetch', (event) => {
             if (event.request.mode === 'navigate') {
               return caches.match('./index.html').then((shell) => shell || caches.match('./'));
             }
-            return undefined;
+            return Response.error();
           })
         )
     );

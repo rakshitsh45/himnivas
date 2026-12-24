@@ -42,7 +42,7 @@ async function callRpc(fnName: string, args: Record<string, unknown>) {
   return { ok: res.ok, data };
 }
 
-async function insertWebhookEventIfNew(record: Record<string, unknown>) {
+async function recordWebhookEvent(record: Record<string, unknown>) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!.replace(/\/+$/, "");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const res = await fetch(`${supabaseUrl}/rest/v1/payment_webhook_events`, {
@@ -55,9 +55,18 @@ async function insertWebhookEventIfNew(record: Record<string, unknown>) {
     },
     body: JSON.stringify(record),
   });
-  if (res.status === 409) return { inserted: false };
-  const rows = await res.json().catch(() => []);
-  return { inserted: res.ok, row: Array.isArray(rows) ? rows[0] : rows };
+  if (res.ok) return { needsProcessing: true };
+  if (res.status !== 409) throw new Error(`Could not record webhook event (${res.status})`);
+
+  // Seen before. Skip it only if that attempt finished, otherwise process it again.
+  const prevRes = await fetch(
+    `${supabaseUrl}/rest/v1/payment_webhook_events?select=processing_status&event_id=eq.${encodeURIComponent(String(record.event_id))}`,
+    { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
+  );
+  if (!prevRes.ok) throw new Error(`Could not read earlier webhook event (${prevRes.status})`);
+  const rows = await prevRes.json();
+  const previous = Array.isArray(rows) ? String(rows[0]?.processing_status || "") : "";
+  return { needsProcessing: previous !== "processed" && previous !== "ignored" };
 }
 
 async function updateWebhookStatus(eventId: string, status: string, note: string) {
@@ -140,7 +149,7 @@ Deno.serve(async (req: Request) => {
     const currency = String(paymentEntity.payment_currency || orderEntity.order_currency || "INR").toUpperCase();
     const eventId = `cf:${eventType}:${paymentId || orderId}:${String(event?.event_time || timestamp)}`;
 
-    const logRes = await insertWebhookEventIfNew({
+    const logRes = await recordWebhookEvent({
       event_id: eventId,
       event_type: eventType,
       razorpay_order_id: orderId,
@@ -150,7 +159,7 @@ Deno.serve(async (req: Request) => {
       payload: event,
     });
 
-    if (!logRes.inserted) {
+    if (!logRes.needsProcessing) {
       return new Response(JSON.stringify({ ok: true, duplicate: true, eventId }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -168,6 +177,11 @@ Deno.serve(async (req: Request) => {
         p_source: "webhook",
         p_raw_payload: event,
       });
+      if (!subRes.ok) {
+        // A database error, not a decision. Answer 500 so that Cashfree sends the event again.
+        await updateWebhookStatus(eventId, "failed", "finalize_request_failed");
+        throw new Error("Could not finalize subscription payment");
+      }
       const subOut = (subRes.data || {}) as Record<string, unknown>;
       note = subOut.ok ? "subscription_finalized" : String(subOut.error || "unmatched_order");
       await updateWebhookStatus(eventId, subOut.ok ? "processed" : "failed", note);
@@ -175,12 +189,16 @@ Deno.serve(async (req: Request) => {
       const reason = String(
         errorDetails.error_description || paymentEntity.payment_message || (eventType === "PAYMENT_USER_DROPPED_WEBHOOK" ? "Customer dropped payment" : "Payment failed"),
       );
-      await callRpc("internal_fail_subscription_payment", {
+      const failRes = await callRpc("internal_fail_subscription_payment", {
         p_razorpay_order_id: orderId,
         p_payment_id: paymentId,
         p_reason: reason,
         p_new_status: eventType === "PAYMENT_USER_DROPPED_WEBHOOK" ? "cancelled" : "failed",
       });
+      if (!failRes.ok) {
+        await updateWebhookStatus(eventId, "failed", "failure_record_request_failed");
+        throw new Error("Could not record failed payment");
+      }
       await updateWebhookStatus(eventId, "processed", "payment_failed_recorded");
     } else {
       await updateWebhookStatus(eventId, "ignored", `Unhandled event: ${eventType}`);
@@ -193,7 +211,7 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     return new Response(
       JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Webhook error" }),
-      { status: 400, headers: { "Content-Type": "application/json" } },
+      { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
 });

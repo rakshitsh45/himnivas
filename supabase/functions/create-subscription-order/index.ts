@@ -54,7 +54,7 @@ function resolveSafeReturnUrl(rawReturnUrl: unknown, reqOrigin: string): string 
   const fallbackBase = ALLOWED_ORIGINS.has(reqOrigin) ? reqOrigin : "https://himnivas.in";
   let candidate = typeof rawReturnUrl === "string" ? rawReturnUrl.trim() : "";
   if (!candidate) {
-    return `${fallbackBase}/?tab=owner&cf_order_id={order_id}`;
+    return `${fallbackBase}/?tab=dashboard&cf_order_id={order_id}`;
   }
   // Allow only same allowed origins or localhost
   try {
@@ -62,14 +62,14 @@ function resolveSafeReturnUrl(rawReturnUrl: unknown, reqOrigin: string): string 
     const u = new URL(cleaned, fallbackBase);
     const isAllowedOrigin = ALLOWED_ORIGINS.has(u.origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(u.origin);
     if (!isAllowedOrigin) {
-      return `${fallbackBase}/?tab=owner&cf_order_id={order_id}`;
+      return `${fallbackBase}/?tab=dashboard&cf_order_id={order_id}`;
     }
     const finalUrl = u.toString().replace(/ORDER_PLACEHOLDER/g, "{order_id}");
     return finalUrl.includes("{order_id}")
       ? finalUrl
       : `${finalUrl}${finalUrl.includes("?") ? "&" : "?"}cf_order_id={order_id}`;
   } catch {
-    return `${fallbackBase}/?tab=owner&cf_order_id={order_id}`;
+    return `${fallbackBase}/?tab=dashboard&cf_order_id={order_id}`;
   }
 }
 

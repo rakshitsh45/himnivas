@@ -1381,9 +1381,9 @@
 
     dom.btnRefresh.addEventListener('click', async () => {
       dom.btnRefresh.disabled = true;
-      await loadDashboard();
+      const loaded = await loadDashboard();
       dom.btnRefresh.disabled = false;
-      showToast('Dashboard refreshed', 'success');
+      showToast(loaded ? 'Dashboard refreshed' : 'Could not refresh. Please check your connection or sign in again.', loaded ? 'success' : 'error');
     });
 
     dom.btnLogout.addEventListener('click', () => {

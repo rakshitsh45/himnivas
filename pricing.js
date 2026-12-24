@@ -129,13 +129,25 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  const PAYMENT_PENDING_MESSAGE = 'We have not received confirmation of this payment yet. If you have paid, please do not pay again: your plan starts automatically once the bank confirms it.';
+
   async function loadCatalog() {
     const user = getAuthUser();
-    const res = await callRpc('get_public_pricing_catalog', {
-      p_phone: user?.phone || '',
-      p_session_token: user?.sessionToken || ''
-    });
-    if (!res.ok || !res.data?.ok) return;
+    let res = null;
+    try {
+      res = await callRpc('get_public_pricing_catalog', {
+        p_phone: user?.phone || '',
+        p_session_token: user?.sessionToken || ''
+      });
+    } catch (err) {
+      console.warn('Pricing could not be loaded:', err);
+    }
+    if (!res || !res.ok || !res.data?.ok) {
+      if (!state.catalog) {
+        dom.gridIndividual.innerHTML = '<p style="color:var(--pr-muted);">Prices could not be loaded. Please check your connection and refresh the page.</p>';
+      }
+      return;
+    }
     state.catalog = res.data;
 
     if (user && res.data.sessionValid === false) {
@@ -540,17 +552,10 @@
       }
 
       if (verRes.data?.pending) {
-        await callEdge('verify-subscription-payment', {
-          action: 'cancel',
-          phone: user.phone,
-          sessionToken: user.sessionToken,
-          orderId: od.orderId,
-          paymentOrderId: od.paymentOrderId,
-          reason: 'Modal closed before completion'
-        });
+        // UPI can take a few minutes to confirm, so the order must not be cancelled here
         dom.checkoutPayBtn.disabled = false;
         dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(od.amountPaise)}`;
-        dom.checkoutError.textContent = 'Checkout closed before payment completion. Any held coupon slot has been released.';
+        dom.checkoutError.textContent = PAYMENT_PENDING_MESSAGE;
         dom.checkoutError.classList.remove('hidden');
         await loadCatalog();
         return;
@@ -630,7 +635,7 @@
     }
 
     saveAuthUser({
-      name: res.data.fullName || state.otpName,
+      name: res.data.name || state.otpName,
       phone: res.data.phone || state.otpPhone,
       phoneVerified: true,
       sessionToken: res.data.sessionToken
@@ -652,7 +657,13 @@
   }
 
   function bindEvents() {
-    dom.authBtn.addEventListener('click', openLoginModal);
+    dom.authBtn.addEventListener('click', () => {
+      if (state.catalog?.sessionValid && getAuthUser()) {
+        window.location.href = './?tab=dashboard';
+        return;
+      }
+      openLoginModal();
+    });
     dom.loginClose.addEventListener('click', () => dom.loginModal.classList.add('hidden'));
     dom.checkoutClose.addEventListener('click', () => dom.checkoutModal.classList.add('hidden'));
     dom.sendOtpBtn.addEventListener('click', sendOtp);
@@ -694,7 +705,9 @@
           await loadCatalog();
         } else {
           dom.couponFeedback.className = 'pr-coupon-feedback err';
-          dom.couponFeedback.textContent = verRes.data?.error || 'Cashfree payment could not be verified.';
+          dom.couponFeedback.textContent = verRes.data?.pending
+            ? PAYMENT_PENDING_MESSAGE
+            : (verRes.data?.error || 'Cashfree payment could not be verified.');
         }
       }
       if (urlCoupon) {

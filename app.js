@@ -202,6 +202,7 @@
 
   const DataService = {
     serverAvailable: false,
+    lastListingsLoadFailed: false,
 
     getCloudConfig() {
       const cfg = window.HIMNIVAS_CONFIG || window.ROOMSAATHI_CONFIG || {};
@@ -383,14 +384,16 @@
           const listRes = await fetch(`${cloud.url}/rest/v1/listings?select=${publicCols}&order=created_at.desc`, {
             headers: this.supabaseHeaders()
           });
+          this.lastListingsLoadFailed = !listRes.ok;
           if (listRes.ok) {
             const rows = await listRes.json();
             const mapped = Array.isArray(rows) ? rows.map((r) => this.mapRowFromSupabase(r)) : [];
             localStorage.setItem(STORAGE_KEYS.USER_LISTINGS, JSON.stringify(mapped));
           }
           await ownedReady;
-          return true;
+          return listRes.ok;
         } catch {
+          this.lastListingsLoadFailed = true;
           return false;
         }
       }
@@ -910,16 +913,22 @@
       const cloud = this.getCloudConfig();
 
       if (cloud.configured) {
-        const res = await fetch(`${cloud.url}/rest/v1/rpc/delete_listing_by_owner`, {
-          method: 'POST',
-          headers: this.supabaseHeaders(),
-          body: JSON.stringify({ p_id: id, p_phone: callerPhone, p_session_token: sessionToken })
-        });
-        if (res.ok) {
-          const out = await res.json();
-          if (!out.deleted) {
-            return { deleted: false, error: out.error || 'Only the verified owner can remove this listing.' };
-          }
+        let res;
+        try {
+          res = await fetch(`${cloud.url}/rest/v1/rpc/delete_listing_by_owner`, {
+            method: 'POST',
+            headers: this.supabaseHeaders(),
+            body: JSON.stringify({ p_id: id, p_phone: callerPhone, p_session_token: sessionToken })
+          });
+        } catch {
+          return { deleted: false, error: 'Network error. The property was not deleted.' };
+        }
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { deleted: false, error: 'Could not delete the property. Please try again.' };
+        }
+        if (!out.deleted) {
+          return { deleted: false, error: out.error || 'Only the verified owner can remove this listing.' };
         }
       } else if (this.serverAvailable) {
         fetch(`/api/listings?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
@@ -938,23 +947,28 @@
       const cloud = this.getCloudConfig();
 
       if (cloud.configured) {
-        const res = await fetch(`${cloud.url}/rest/v1/rpc/update_listing_by_owner`, {
-          method: 'POST',
-          headers: this.supabaseHeaders(),
-          body: JSON.stringify({
-            p_id: id,
-            p_phone: callerPhone,
-            p_session_token: sessionToken,
-            p_rent: rent,
-            p_vacant_beds: vacantBeds,
-            p_electricity: electricity,
-            p_gate_rule: gateRule,
-            p_total_units: totalUnits ?? null,
-            p_available_from: availableFrom || null,
-            p_availability_status: availabilityStatus || null,
-            p_min_stay: minStay || null
-          })
-        });
+        let res;
+        try {
+          res = await fetch(`${cloud.url}/rest/v1/rpc/update_listing_by_owner`, {
+            method: 'POST',
+            headers: this.supabaseHeaders(),
+            body: JSON.stringify({
+              p_id: id,
+              p_phone: callerPhone,
+              p_session_token: sessionToken,
+              p_rent: rent,
+              p_vacant_beds: vacantBeds,
+              p_electricity: electricity,
+              p_gate_rule: gateRule,
+              p_total_units: totalUnits ?? null,
+              p_available_from: availableFrom || null,
+              p_availability_status: availabilityStatus || null,
+              p_min_stay: minStay || null
+            })
+          });
+        } catch {
+          return { updated: false, error: 'Network error. Your changes were not saved.' };
+        }
         if (!res.ok) {
           return { updated: false, error: 'Failed to update listing on server.' };
         }
@@ -1318,7 +1332,11 @@
     if (!intent.maxBudget) {
       const numMatches = text.match(/\b\d{4,6}\b/g);
       if (numMatches) {
-        const candidate = parseInt(numMatches[0], 10);
+        // Six digits without a price word before them are a PIN code, not a budget
+        const amount = numMatches.find((n) =>
+          n.length < 6 || new RegExp(`(under|below|max|upto|up to|within|budget|rs\\.?|₹)\\s*${n}\\b`).test(text)
+        );
+        const candidate = parseInt(amount || '0', 10);
         if (candidate >= 1500 && candidate <= 150000) intent.maxBudget = candidate;
       }
     }
@@ -1327,7 +1345,7 @@
       intent.gender = 'Girls';
     } else if (/\b(boys|boy|ladko|ladka|male|men|gents)\b/.test(text)) {
       intent.gender = 'Boys';
-    } else if (/\b(co-?ed|family|unisex|couple|any)\b/.test(text)) {
+    } else if (/\b(co-?ed|family|unisex|couple)\b/.test(text)) {
       intent.gender = 'Co-ed / Any';
     }
 
@@ -1370,7 +1388,7 @@
     if (/\b(wifi|wi-fi|internet|net|broadband)\b/.test(text)) {
       intent.amenities.push('wifi');
     }
-    if (/\b(heater|sardi|winter|ac|cooler)\b/.test(text)) {
+    if (/\b(heater|sardi|winter)\b/.test(text)) {
       intent.amenities.push('heaterAllowed');
     }
 
@@ -1382,7 +1400,7 @@
       'sharing', '1rk', 'rk', '1bhk', '2bhk', '3bhk', '4bhk', 'bhk', 'flat', 'apartment',
       'house', 'independent', 'homestay', 'geyser', 'garam', 'pani', 'hot',
       'water', 'mess', 'khana', 'food', 'tiffin', 'wifi', 'internet', 'heater', 'ac',
-      'furnished', 'semifurnished', 'unfurnished', 'semi', 'college', 'colleges',
+      'furnished', 'semifurnished', 'unfurnished', 'semi', 'any', 'cooler', 'college', 'colleges',
       'university', 'universities', 'campus', 'campuses', 'stay', 'stays', 'for', 'the',
       'area', 'city', 'state', 'india', 'best', 'good', 'cheap', 'budget', 'rent', 'rental'
     ]);
@@ -1549,6 +1567,7 @@
     initialDeepLinkApplied: false,
     deepLinkLocationApplied: false,
     explicitCityQuery: '',
+    radiusBeforeState: null,
     geoReadyPromise: null
   };
 
@@ -2258,6 +2277,20 @@
   /* =========================================================================
    * 5. FILTERING, RANKING & RENDERING
    * ========================================================================= */
+  // The listing form saves "Fully Furnished", "Semi-Furnished" or "Unfurnished".
+  // Properties without that field are matched on their own title and description.
+  function matchesFurnishing(item, wanted) {
+    const level = (value) => {
+      const v = String(value || '').toLowerCase();
+      if (/\bun-?\s?furnished\b/.test(v)) return 'Unfurnished';
+      if (/\bsemi[\s-]*furnished\b/.test(v)) return 'Semi-Furnished';
+      return /\bfurnished\b/.test(v) ? 'Furnished' : '';
+    };
+    const details = item.categoryDetails || {};
+    const saved = level(details.furnishingStatus || details.furnishing);
+    return (saved || level(`${item.title || ''} ${item.description || ''} ${item.note || ''}`)) === wanted;
+  }
+
   function getComputedListings() {
     const all = DataService.getAllListings();
     const hasLocation = appState.referencePoint.type !== 'none';
@@ -2311,8 +2344,7 @@
           }
         });
         if (intent.furnishing) {
-          const furn = String((item.categoryDetails && item.categoryDetails.furnishing) || '').toLowerCase();
-          if (furn === intent.furnishing.toLowerCase() || (intent.furnishing === 'Furnished' && furn.includes('furnished'))) {
+          if (matchesFurnishing(item, intent.furnishing)) {
             score += 18;
             matchReasons.push(intent.furnishing);
           }
@@ -2382,16 +2414,7 @@
         for (const am of intent.amenities) {
           if (!item.amenities[am]) return false;
         }
-        if (intent.furnishing) {
-          const furn = String((item.categoryDetails && item.categoryDetails.furnishing) || '').toLowerCase();
-          const descHay = `${item.title || ''} ${item.description || ''} ${item.note || ''}`.toLowerCase();
-          const targetF = intent.furnishing.toLowerCase();
-          if (intent.furnishing === 'Furnished') {
-            if (!furn.includes('furnished') && !descHay.includes('furnished')) return false;
-          } else if (furn !== targetF && !descHay.includes(targetF)) {
-            return false;
-          }
-        }
+        if (intent.furnishing && !matchesFurnishing(item, intent.furnishing)) return false;
         if (intent.textTerms.length > 0) {
           const hay = buildSearchHay(item);
           const anyMatched = intent.textTerms.some((t) => expandTerm(t).some((v) => hay.includes(v)));
@@ -2625,7 +2648,13 @@
       const totalCount = DataService.getAllListings().length;
       const titleEl = dom.emptyState.querySelector('h3');
       const descEl = dom.emptyState.querySelector('p');
-      if (totalCount === 0) {
+      if (totalCount === 0 && DataService.lastListingsLoadFailed) {
+        if (titleEl) titleEl.textContent = 'Could not load stays';
+        if (descEl) descEl.textContent = 'Please check your internet connection and try again.';
+        dom.btnEmptyReset.textContent = 'Try Again';
+        dom.btnEmptyReset.dataset.mode = 'retry';
+        dom.btnEmptyAllIndia.classList.add('hidden');
+      } else if (totalCount === 0) {
         if (titleEl) titleEl.textContent = 'No stays listed yet';
         if (descEl) descEl.textContent = 'Be the first property owner in your city to list a room, PG, hostel, flat, or homestay on HimNivas.';
         dom.btnEmptyReset.textContent = 'List Your Property';
@@ -3783,11 +3812,12 @@
         appState.referencePoint = { type: 'none', name: hit.name, lat: hit.lat, lng: hit.lng };
         appState.filters.state = hit.name;
         if (dom.filterState) dom.filterState.value = hit.name;
-        appState.filters.radiusKm = 'all';
+        widenRadiusForState();
         appState.explicitCityQuery = '';
       } else {
         appState.referencePoint = { type: 'search', name: hit.name, lat: hit.lat, lng: hit.lng };
         appState.explicitCityQuery = hit.name;
+        restoreRadiusAfterState();
         if (appState.filters.state && appState.filters.state !== 'all' && hit.state && hit.state.toLowerCase() !== appState.filters.state.toLowerCase()) {
           appState.filters.state = 'all';
           if (dom.filterState) dom.filterState.value = 'all';
@@ -4057,11 +4087,9 @@
       if (hub.isStateOnly) {
         appState.filters.state = hub.state;
         if (dom.filterState) dom.filterState.value = hub.state;
-        appState.filters.radiusKm = 'all';
-        dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.value === 'all');
-        });
+        widenRadiusForState();
       } else {
+        restoreRadiusAfterState();
         appState.referencePoint = {
           type: 'search',
           name: hub.name || hub.city || hub.state,
@@ -4084,15 +4112,33 @@
     refreshView();
   }
 
-  function setRadiusFilter(val) {
+  function applyRadiusValue(val) {
     appState.filters.radiusKm = val === 'all' ? 'all' : Number(val);
     dom.radiusFilterGroup.querySelectorAll('.filter-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.value === String(val));
     });
+  }
+
+  function setRadiusFilter(val) {
+    appState.radiusBeforeState = null;
+    applyRadiusValue(val);
     refreshView();
   }
 
+  // A state search needs every distance. The chosen radius comes back with the next city search.
+  function widenRadiusForState() {
+    if (appState.filters.radiusKm !== 'all') appState.radiusBeforeState = appState.filters.radiusKm;
+    applyRadiusValue('all');
+  }
+
+  function restoreRadiusAfterState() {
+    if (!appState.radiusBeforeState) return;
+    applyRadiusValue(appState.radiusBeforeState);
+    appState.radiusBeforeState = null;
+  }
+
   function resetAllFilters() {
+    appState.radiusBeforeState = null;
     appState.filters = {
       radiusKm: appState.referencePoint.type !== 'none' ? 25 : 'all',
       state: 'all',
@@ -4150,7 +4196,8 @@
   async function applyDeepLinkListing() {
     if (appState.initialDeepLinkApplied) return false;
     const params = new URLSearchParams(window.location.search);
-    const tabParam = params.get('tab');
+    // Older payment return links use ?tab=owner
+    const tabParam = params.get('tab') === 'owner' ? 'dashboard' : params.get('tab');
     const catParam = (params.get('category') || '').trim();
     const validCat = PROPERTY_CATEGORIES[catParam] ? catParam : null;
     const reqStep = parseInt(params.get('step') || '1', 10);
@@ -4572,6 +4619,8 @@
     return getPlanObject(paid.includes(code) ? code : 'monthly');
   }
 
+  const PAYMENT_PENDING_MESSAGE = 'We have not received confirmation of this payment yet. If you have paid, please do not pay again: your plan starts automatically once the bank confirms it.';
+
   function refreshPaymentModalSummary() {
     const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
     const p = appState.pricing || {};
@@ -4583,7 +4632,6 @@
     const regularPaise = Number(plan.sellingPricePaise);
     const finalPaise = couponValid ? Number(plan.him25PricePaise) : regularPaise;
     const discountPaise = regularPaise - finalPaise;
-    const amountInrRounded = Math.round(finalPaise / 100);
 
     if (dom.paymentPlanLabel) {
       dom.paymentPlanLabel.textContent = isRenew
@@ -4621,40 +4669,19 @@
         dom.modalCouponStatus.textContent = `Enter HIM25 for extra 50% OFF (${c.remainingSlots} of ${c.maxUses} launch offers remaining).`;
       }
     }
-    return { plan, finalPaise, amountInrRounded };
+    refreshPaymentUpiDetails(finalPaise);
   }
 
-  function openOwnerPaymentModal(mode = 'create', renewListing = null) {
-    const isRenew = mode === 'renew' && renewListing;
-    const draft = isRenew ? renewListing : appState.pendingListingDraft;
-    if (!draft || !dom.ownerPaymentModal) return;
-
-    appState.paymentMode = isRenew ? 'renew' : 'create';
-    appState.renewListingTarget = isRenew ? renewListing : null;
-
+  // The UPI link, QR code and instructions must always ask for the amount shown above them
+  function refreshPaymentUpiDetails(finalPaise) {
     const p = appState.pricing || {};
-    if (appState.selectedPlan === 'free') appState.selectedPlan = 'monthly';
-    if (dom.modalPlanSelectWrap) dom.modalPlanSelectWrap.classList.toggle('hidden', isRenew);
-    if (dom.modalPlanSelect && !isRenew) {
-      dom.modalPlanSelect.value = appState.selectedPlan || 'monthly';
-    }
-
-    dom.paymentModalSubtitle.textContent = `${draft.title} · ${draft.area}`;
-    if (dom.modalCouponInput) dom.modalCouponInput.value = appState.appliedCoupon?.code || '';
-    if (dom.paymentUtrInput) dom.paymentUtrInput.value = '';
-    if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
-    if (dom.paymentRzpError) dom.paymentRzpError.classList.add('hidden');
-
-    const { finalPaise } = refreshPaymentModalSummary();
+    const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
+    const draft = isRenew ? appState.renewListingTarget : appState.pendingListingDraft;
     const amountInr = (finalPaise / 100).toFixed(2);
-    if (dom.btnSubmitPaymentUtr) {
-      dom.btnSubmitPaymentUtr.textContent = isRenew ? 'Submit Renewal UTR' : 'Submit UTR & Send Request';
-    }
-
     const upiId = (p.upiId || '').trim();
     const payee = (p.upiPayeeName || 'HimNivas').trim();
     if (upiId) {
-      const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${amountInr}&cu=INR&tn=${encodeURIComponent((isRenew ? 'HimNivas Renew ' : 'HimNivas Plan ') + draft.title.slice(0, 22))}`;
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${amountInr}&cu=INR&tn=${encodeURIComponent((isRenew ? 'HimNivas Renew ' : 'HimNivas Plan ') + String(draft?.title || '').slice(0, 22))}`;
       dom.paymentUpiInstructions.innerHTML = `Pay <strong>${formatPaiseInr(finalPaise)}</strong> to UPI ID: <code>${escapeHtml(upiId)}</code> (${escapeHtml(payee)}), then enter your 12-digit UTR number below.`;
       if (dom.btnUpiDeepLink) {
         dom.btnUpiDeepLink.href = upiUrl;
@@ -4679,6 +4706,33 @@
       if (dom.btnUpiDeepLink) dom.btnUpiDeepLink.classList.add('hidden');
       if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.add('hidden');
       if (dom.paymentUpiQrWrap) dom.paymentUpiQrWrap.classList.add('hidden');
+    }
+  }
+
+  function openOwnerPaymentModal(mode = 'create', renewListing = null) {
+    const isRenew = mode === 'renew' && renewListing;
+    const draft = isRenew ? renewListing : appState.pendingListingDraft;
+    if (!draft || !dom.ownerPaymentModal) return;
+
+    appState.paymentMode = isRenew ? 'renew' : 'create';
+    appState.renewListingTarget = isRenew ? renewListing : null;
+
+    const p = appState.pricing || {};
+    if (appState.selectedPlan === 'free') appState.selectedPlan = 'monthly';
+    if (dom.modalPlanSelectWrap) dom.modalPlanSelectWrap.classList.toggle('hidden', isRenew);
+    if (dom.modalPlanSelect && !isRenew) {
+      dom.modalPlanSelect.value = appState.selectedPlan || 'monthly';
+    }
+
+    dom.paymentModalSubtitle.textContent = `${draft.title} · ${draft.area}`;
+    if (dom.modalCouponInput) dom.modalCouponInput.value = appState.appliedCoupon?.code || '';
+    if (dom.paymentUtrInput) dom.paymentUtrInput.value = '';
+    if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
+    if (dom.paymentRzpError) dom.paymentRzpError.classList.add('hidden');
+
+    refreshPaymentModalSummary();
+    if (dom.btnSubmitPaymentUtr) {
+      dom.btnSubmitPaymentUtr.textContent = isRenew ? 'Submit Renewal UTR' : 'Submit UTR & Send Request';
     }
 
     const hasCashfree = (p.paymentGateway || 'cashfree') === 'cashfree' || Boolean(p.razorpayKeyId);
@@ -5708,7 +5762,13 @@
       const payload = buildWizardPayload();
       payload.wizardStep = appState.wizardStep;
       payload.savedAt = Date.now();
-      localStorage.setItem(STORAGE_KEYS.PROPERTY_DRAFT, JSON.stringify(payload));
+      try {
+        localStorage.setItem(STORAGE_KEYS.PROPERTY_DRAFT, JSON.stringify(payload));
+      } catch {
+        // Browser storage is full, usually because of large photos. The caller can still save online.
+        payload.localSaveFailed = true;
+        return payload;
+      }
       if (showBadge && dom.draftStatusPill) {
         dom.draftStatusPill.textContent = 'Draft saved locally';
         dom.draftStatusPill.classList.remove('hidden');
@@ -7170,7 +7230,7 @@
       switchTab('dashboard');
       refreshView();
       await loadAndRenderOwnerDashboard();
-      showToast(`Payment submitted! "${listingDraft.title}" has been sent to the Founder for approval.`, 'success');
+      showToast(`"${listingDraft.title}" has been sent for approval.`, 'success');
     } else {
       switchTab('discover');
       refreshView();
@@ -7225,7 +7285,6 @@
     // If editing an existing non-draft listing, save edits directly without re-charging
     if (appState.editingFullListingId) {
       const btn = dom.btnOwnerSubmit;
-      const prevLabel = btn ? btn.textContent : 'Save Property Changes';
       if (btn) {
         btn.disabled = true;
         btn.textContent = 'Saving Changes...';
@@ -7250,10 +7309,8 @@
           dom.ownerFormError.classList.remove('hidden');
         }
       } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = prevLabel;
-        }
+        if (btn) btn.disabled = false;
+        refreshPricingUI();
       }
       return;
     }
@@ -7292,7 +7349,6 @@
     }
 
     const submitBtn = dom.btnOwnerSubmit || dom.ownerForm.querySelector('button[type="submit"]');
-    const prevSubmitLabel = submitBtn ? submitBtn.textContent : 'Proceed to Pay & Publish';
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = 'Saving Property & Photos...';
@@ -7343,10 +7399,8 @@
         dom.ownerFormError.classList.remove('hidden');
       }
     } finally {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = prevSubmitLabel;
-      }
+      if (submitBtn) submitBtn.disabled = false;
+      refreshPricingUI();
     }
   }
 
@@ -7560,7 +7614,9 @@
         refreshView();
         await loadAndRenderOwnerDashboard();
         showToast(getPlanActivatedMessage(verOut), 'success');
-      } else if (verOut && !verOut.pending) {
+      } else if (verOut && verOut.pending) {
+        showToast(PAYMENT_PENDING_MESSAGE, 'info');
+      } else if (verOut) {
         showToast(verOut.error || 'Cashfree payment could not be verified.', 'error');
       }
     }
@@ -8190,14 +8246,9 @@
             }
 
             if (verifyOut && verifyOut.pending) {
-              await DataService.verifyRazorpayPayment({
-                action: 'cancel',
-                orderId: orderOut.orderId,
-                paymentOrderId: orderOut.paymentOrderId,
-                reason: 'Modal closed before completion'
-              });
-              showPayError('Payment window closed before completion. Any reserved coupon slot has been released.');
-              showToast('Payment cancelled.', 'info');
+              // UPI can take a few minutes to confirm. Cancelling here could drop a real payment;
+              // the webhook activates the plan, and an unused coupon hold expires by itself.
+              showPayError(PAYMENT_PENDING_MESSAGE);
               await refreshPricingConfig();
               return;
             }
@@ -8341,8 +8392,13 @@
     });
 
     dom.btnResetFilters.addEventListener('click', resetAllFilters);
-    dom.btnEmptyReset.addEventListener('click', () => {
-      if (dom.btnEmptyReset.dataset.mode === 'onboard') {
+    dom.btnEmptyReset.addEventListener('click', async () => {
+      if (dom.btnEmptyReset.dataset.mode === 'retry') {
+        dom.btnEmptyReset.disabled = true;
+        await DataService.syncFromServer();
+        dom.btnEmptyReset.disabled = false;
+        refreshView();
+      } else if (dom.btnEmptyReset.dataset.mode === 'onboard') {
         switchTab('onboard');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
@@ -8795,7 +8851,12 @@
         if (!appState.selectedCategory) {
           return showToast('Select a property category first before saving draft.', 'error');
         }
+        if (appState.editingFullListingId) {
+          return showToast('This property is already published. Go to the last step and press "Save Property Changes".', 'info');
+        }
         const localDraft = saveLocalDraftSnapshot(true);
+        const notSavedMessage = 'Could not save your draft. Please check your connection and try again.';
+        const savedLocally = Boolean(localDraft && !localDraft.localSaveFailed);
         const authUser = DataService.getAuthUser();
         if (authUser && authUser.phone !== 'guest' && authUser.sessionToken && localDraft) {
           dom.btnSaveDraft.disabled = true;
@@ -8816,17 +8877,18 @@
               }
               showToast('Draft saved to your Owner Dashboard!', 'success');
             } else {
-              showToast((res && res.error) || 'Draft saved locally on this device.', 'info');
+              const reason = (res && res.error) || 'Could not save online.';
+              showToast(savedLocally ? `${reason} Draft saved on this device only.` : notSavedMessage, savedLocally ? 'info' : 'error');
             }
           } catch {
             hidePhotoProgress();
-            showToast('Draft saved locally on this device.', 'info');
+            showToast(savedLocally ? 'Could not save online. Draft saved on this device only.' : notSavedMessage, savedLocally ? 'info' : 'error');
           } finally {
             dom.btnSaveDraft.disabled = false;
             dom.btnSaveDraft.textContent = 'Save Draft';
           }
         } else {
-          showToast('Draft saved locally! Sign in anytime to sync to your Owner Dashboard.', 'success');
+          showToast(savedLocally ? 'Draft saved on this device.' : notSavedMessage, savedLocally ? 'success' : 'error');
         }
       });
     }
