@@ -408,7 +408,7 @@
     const finalPaise = useCoupon ? Number(plan.him25PricePaise) : regularPaise;
 
     dom.checkoutTitle.textContent = `${plan.name} Package`;
-    dom.checkoutSub.textContent = `${plan.propertyLimit} property limit · ${plan.durationDays} days validity upon approval`;
+    dom.checkoutSub.textContent = `${plan.propertyLimit} property limit · ${plan.durationDays} days validity from payment`;
     dom.checkoutError.classList.add('hidden');
     dom.checkoutPayBtn.disabled = false;
     dom.checkoutPayBtn.textContent = `Proceed to Pay ${formatInrFromPaise(finalPaise)}`;
@@ -443,8 +443,13 @@
     const planLabel = verData?.planName || fallbackPlan?.name || 'Subscription';
     const paidLabel = verData?.amountPaise ? formatInrFromPaise(verData.amountPaise) : '';
     const refId = verData?.paymentId || verData?.orderId || '';
-    const days = fallbackPlan?.durationDays || (verData?.planCode === 'monthly' ? 30 : verData?.planCode === 'six_months' ? 180 : 365);
-    dom.successDetails.textContent = `Plan: ${planLabel}${paidLabel ? ` · Paid ${paidLabel}` : ''}${refId ? ` · Ref: ${refId}` : ''}. Status: Paid (Awaiting Admin property approval to start ${days}-day validity).`;
+    const until = verData?.expiresAt
+      ? new Date(verData.expiresAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : '';
+    const status = verData?.subscriptionStatus === 'active'
+      ? `Status: Active${until ? ` until ${until}` : ''}. All plan features are switched on.`
+      : 'Status: Paid.';
+    dom.successDetails.textContent = `Plan: ${planLabel}${paidLabel ? ` · Paid ${paidLabel}` : ''}${refId ? ` · Ref: ${refId}` : ''}. ${status}`;
     dom.successAddPropLink.href = `./?tab=onboard&plan=${encodeURIComponent(verData?.planCode || fallbackPlan?.planCode || 'monthly')}`;
     dom.successBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }

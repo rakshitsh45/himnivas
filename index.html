@@ -82,7 +82,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=25" />
+  <link rel="stylesheet" href="./styles.css?v=26" />
   <link rel="stylesheet" href="./theme.css?v=15" />
 </head>
 <body>
@@ -1127,6 +1127,7 @@
             <!-- SECTION: ANALYTICS -->
             <div id="owner-sec-analytics" class="owner-section hidden">
               <div id="owner-analytics-kpis" class="owner-kpi-grid"></div>
+              <div id="owner-performance-panel" class="card owner-subcard hidden" style="margin-top:16px;"></div>
               <div class="card owner-subcard" style="margin-top:16px;">
                 <h3 class="admin-section-heading" style="margin-bottom:4px;">Property-by-Property Performance</h3>
                 <p class="muted" style="font-size:0.84rem;margin-bottom:14px;">Distinguishes property views, unique visitors, contact clicks, booking requests, and verified confirmed bookings.</p>
@@ -1332,7 +1333,7 @@
 
       <div id="payment-razorpay-primary" class="payment-upi-box hidden" style="margin-bottom:12px;border:1.5px solid #1B4332;background:#F4FBF6;">
         <strong style="display:block; margin-bottom:4px; color:#1B4332;">Instant Auto-Verified Payment via Cashfree (Recommended)</strong>
-        <p class="field-help" style="margin-bottom:10px;">Pay via UPI QR, GPay, PhonePe, Paytm, Cards or Netbanking. Payment is verified automatically by Cashfree (no UTR needed) and sent straight to the Founder.</p>
+        <p class="field-help" style="margin-bottom:10px;">Pay via UPI QR, GPay, PhonePe, Paytm, Cards or Netbanking. Payment is verified automatically by Cashfree (no UTR needed) and your plan starts right away.</p>
         <button type="button" id="btn-razorpay-pay" class="btn btn-primary btn-lg" style="width:100%;">Pay Instantly (UPI / QR / Card)</button>
         <p id="payment-rzp-mode-hint" class="field-help hidden" style="margin:8px 0 0;color:#92400e;"></p>
         <div id="payment-rzp-error" class="form-error hidden" role="alert" style="margin-top:8px;"></div>
@@ -1758,6 +1759,6 @@
   <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" crossorigin=""></script>
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=36"></script>
+  <script src="./app.js?v=37"></script>
 </body>
 </html>

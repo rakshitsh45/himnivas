@@ -507,6 +507,22 @@
       }
     },
 
+    async fetchPerformanceOverview() {
+      const cloud = this.getCloudConfig();
+      const user = this.getAuthUser();
+      if (!cloud.configured || !user || user.phone === 'guest' || !user.sessionToken) return null;
+      try {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/owner_get_performance_overview`, {
+          method: 'POST',
+          headers: this.supabaseHeaders(),
+          body: JSON.stringify({ p_phone: user.phone, p_session_token: user.sessionToken })
+        });
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      }
+    },
+
     async fetchOwnerSubscriptionSummary() {
       const cloud = this.getCloudConfig();
       const user = this.getAuthUser();
@@ -526,29 +542,31 @@
       }
     },
 
-    async renewListingPayment(listingId, { paymentMethod = 'upi', paymentRef = '' } = {}) {
+    async submitManualPlanPayment(listingId, { planCode = 'monthly', paymentRef = '', couponCode = '', isRenew = false } = {}) {
       const cloud = this.getCloudConfig();
       const user = this.getAuthUser();
       if (!cloud.configured || !user || user.phone === 'guest' || !user.sessionToken) {
         return { ok: false, error: 'Please sign in with your verified mobile number.' };
       }
       try {
-        const res = await fetch(`${cloud.url}/rest/v1/rpc/renew_listing_with_payment`, {
+        const res = await fetch(`${cloud.url}/rest/v1/rpc/owner_submit_manual_plan_payment`, {
           method: 'POST',
           headers: this.supabaseHeaders(),
           body: JSON.stringify({
-            p_listing_id: listingId,
             p_phone: user.phone,
             p_session_token: user.sessionToken,
-            p_payment_method: paymentMethod,
-            p_payment_ref: paymentRef
+            p_listing_id: listingId,
+            p_plan_code: planCode,
+            p_payment_ref: paymentRef,
+            p_coupon_code: couponCode,
+            p_order_type: isRenew ? 'renewal' : 'subscription'
           })
         });
         const out = await res.json().catch(() => ({}));
-        if (!res.ok) return { ok: false, error: out.message || 'Renewal failed.' };
+        if (!res.ok) return { ok: false, error: out.message || 'Could not submit payment.' };
         return out;
       } catch {
-        return { ok: false, error: 'Network error submitting renewal.' };
+        return { ok: false, error: 'Network error submitting payment.' };
       }
     },
 
@@ -1522,6 +1540,7 @@
     },
     selectedPlan: 'monthly',
     subscriptionSummary: null,
+    performanceOverview: null,
     paymentMode: 'create',
     renewListingTarget: null,
     appliedCoupon: null,
@@ -1740,6 +1759,7 @@
     dom.ownerEnquiriesList = document.getElementById('owner-enquiries-list');
     dom.ownerAnalyticsKpis = document.getElementById('owner-analytics-kpis');
     dom.ownerAnalyticsTableWrap = document.getElementById('owner-analytics-table-wrap');
+    dom.ownerPerformancePanel = document.getElementById('owner-performance-panel');
     dom.ownerNotificationsList = document.getElementById('owner-notifications-list');
     dom.btnOwnerMarkAllRead = document.getElementById('btn-owner-mark-all-read');
     dom.ownerSettingsForm = document.getElementById('owner-settings-form');
@@ -2715,7 +2735,7 @@
         const ownerActionsHtml = canManage
           ? `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
                <button type="button" class="btn-link btn-edit-listing" data-id="${escapeHtml(item.id)}">Edit / Beds</button>
-               ${showRenew ? `<button type="button" class="btn-link btn-renew-listing" data-id="${escapeHtml(item.id)}">Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo</button>` : ''}
+               ${showRenew ? `<button type="button" class="btn-link btn-renew-listing" data-id="${escapeHtml(item.id)}">Renew Plan</button>` : ''}
                <button type="button" class="btn-link btn-remove-listing" data-id="${escapeHtml(item.id)}" style="color:#dc2626;">Remove</button>
              </div>`
           : `<span>${escapeHtml(item.area)}</span>`;
@@ -4497,11 +4517,11 @@
       } else if (p.listingFeeEnabled === false) {
         dom.btnOwnerSubmit.textContent = 'Publish Listing Now';
       } else if (hasUsableSubSlot) {
-        dom.btnOwnerSubmit.textContent = `Submit Property (Use ${usage.planName} Slot)`;
+        dom.btnOwnerSubmit.textContent = `Publish Property (Use ${usage.planName} Slot)`;
       } else if (plan.planCode === 'free') {
         dom.btnOwnerSubmit.textContent = 'Submit Free Listing (Admin Approval)';
       } else {
-        dom.btnOwnerSubmit.textContent = `Proceed to Pay ${formatPaiseInr(finalPaise)} & Submit`;
+        dom.btnOwnerSubmit.textContent = `Proceed to Pay ${formatPaiseInr(finalPaise)} & Publish`;
       }
     }
   }
@@ -4543,12 +4563,21 @@
     if (dom.ownerPaymentModal) dom.ownerPaymentModal.classList.add('hidden');
   }
 
+  // A property renews on the package it is already on; free and older listings renew monthly.
+  function getRenewPlan(item) {
+    const known = (appState.ownerDashboard.listings || []).find((l) => l.id === item?.id) || item;
+    const code = String(known?.listingPlan || '');
+    const paid = ['monthly', 'six_months', 'annual', 'basic_business', 'professional', 'business_plus'];
+    return getPlanObject(paid.includes(code) ? code : 'monthly');
+  }
+
   function refreshPaymentModalSummary() {
     const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
     const p = appState.pricing || {};
     const c = p.campaign || null;
-    const planCode = isRenew ? 'monthly' : (dom.modalPlanSelect?.value || appState.selectedPlan || 'monthly');
-    const plan = getPlanObject(planCode);
+    const plan = isRenew
+      ? getRenewPlan(appState.renewListingTarget)
+      : getPlanObject(dom.modalPlanSelect?.value || appState.selectedPlan || 'monthly');
     const couponValid = Boolean(appState.appliedCoupon && appState.appliedCoupon.valid && plan.couponEligible && !isRenew);
     const regularPaise = Number(plan.sellingPricePaise);
     const finalPaise = couponValid ? Number(plan.him25PricePaise) : regularPaise;
@@ -4557,7 +4586,7 @@
 
     if (dom.paymentPlanLabel) {
       dom.paymentPlanLabel.textContent = isRenew
-        ? `Subscription Renewal · ${plan.durationDays} Days`
+        ? `${plan.name} Renewal · ${plan.durationDays} Days${Number(plan.propertyLimit) > 1 ? ' · Renews every property on this package' : ''}`
         : `${plan.name} Package · ${plan.durationDays} Days · Up to ${plan.propertyLimit} ${plan.propertyLimit === 1 ? 'property' : 'properties'}`;
     }
     if (dom.paymentPlanTitle) {
@@ -6264,9 +6293,10 @@
     if (dom.ownerDashList) {
       dom.ownerDashList.innerHTML = '<div class="admin-empty">Loading your dashboard...</div>';
     }
-    const [res, subSum] = await Promise.all([
+    const [res, subSum, perf] = await Promise.all([
       DataService.fetchOwnerDashboard(),
-      DataService.fetchOwnerSubscriptionSummary()
+      DataService.fetchOwnerSubscriptionSummary(),
+      DataService.fetchPerformanceOverview()
     ]);
     if (!res || !res.ok) {
       if (dom.ownerDashList) {
@@ -6283,9 +6313,96 @@
     appState.ownerDashboard.notifications = Array.isArray(res.notifications) ? res.notifications : [];
     appState.ownerDashboard.payments = Array.isArray(res.payments) ? res.payments : [];
     appState.subscriptionSummary = subSum && subSum.ok ? subSum : null;
+    appState.performanceOverview = perf && perf.ok ? perf : null;
     updateNavNotificationBadges(null, Number(res.stats?.unreadNotifications || 0));
     switchOwnerSection(appState.ownerDashboard.section || 'overview');
     renderOwnerDashboard();
+  }
+
+  // Professional sees the 30-day overview; Business Plus also gets weekly trend, cities and CSV.
+  function renderPerformanceOverview() {
+    const panel = dom.ownerPerformancePanel;
+    if (!panel) return;
+    const perf = appState.performanceOverview;
+    const show = Boolean(perf && perf.level && perf.level !== 'basic');
+    panel.classList.toggle('hidden', !show);
+    if (!show) {
+      panel.innerHTML = '';
+      return;
+    }
+
+    const advanced = perf.level === 'advanced';
+    const props = Array.isArray(perf.properties) ? perf.properties : [];
+    const change = (now, before) => {
+      const n = Number(now || 0);
+      const b = Number(before || 0);
+      if (!b) return n ? 'No activity in the 30 days before' : 'No activity yet';
+      const pct = Math.round(((n - b) / b) * 100);
+      return pct === 0 ? 'Same as the 30 days before' : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs the 30 days before`;
+    };
+    const table = (heads, rows) => `<div class="analytics-table-scroll"><table class="analytics-table">
+        <thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div>`;
+    const quiet = props.filter((p) => Number(p.enquiries) === 0).length;
+    const totalUnits = props.reduce((sum, p) => sum + Number(p.units || 0), 0);
+    const vacantUnits = props.reduce((sum, p) => sum + Math.min(Number(p.vacant || 0), Number(p.units || 0)), 0);
+    const occupancy = totalUnits ? Math.round(((totalUnits - vacantUnits) / totalUnits) * 100) : 0;
+
+    let advancedHtml = '';
+    if (advanced) {
+      const cities = new Map();
+      props.forEach((p) => {
+        const c = cities.get(p.city) || { properties: 0, views: 0, enquiries: 0, vacant: 0 };
+        c.properties += 1;
+        c.views += Number(p.views || 0);
+        c.enquiries += Number(p.enquiries || 0);
+        c.vacant += Number(p.vacant || 0);
+        cities.set(p.city, c);
+      });
+      const weekly = Array.isArray(perf.weekly) ? perf.weekly : [];
+      advancedHtml = `
+        <h4 style="margin:18px 0 8px;">Last 8 weeks</h4>
+        ${table(['Week from', 'Views', 'Enquiries'], weekly.map((w) => [escapeHtml(formatShortSubDate(w.weekStart)), Number(w.views), Number(w.enquiries)]))}
+        <h4 style="margin:18px 0 8px;">By city</h4>
+        ${table(['City', 'Properties', 'Views', 'Enquiries', 'Vacant'], [...cities].map(([city, c]) => [escapeHtml(city || '—'), c.properties, c.views, c.enquiries, c.vacant]))}
+      `;
+    }
+
+    panel.innerHTML = `
+      <div class="owner-dash-toolbar" style="margin:0 0 12px;">
+        <div>
+          <h3 class="admin-section-heading" style="margin:0;">${advanced ? 'Advanced Performance Overview' : 'Performance Overview'}</h3>
+          <p class="muted" style="font-size:0.84rem;margin:2px 0 0;">Live properties, last 30 days. Included in your plan.</p>
+        </div>
+        ${advanced && props.length ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-performance-csv">Download CSV</button>' : ''}
+      </div>
+      <div class="owner-kpi-grid" style="margin-bottom:14px;">
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Views</span><strong class="owner-kpi-val">${Number(perf.views || 0)}</strong><small class="owner-kpi-sub">${change(perf.views, perf.prevViews)}</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Enquiries</span><strong class="owner-kpi-val">${Number(perf.enquiries || 0)}</strong><small class="owner-kpi-sub">${change(perf.enquiries, perf.prevEnquiries)}</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">Occupancy</span><strong class="owner-kpi-val">${occupancy}%</strong><small class="owner-kpi-sub">${vacantUnits} of ${totalUnits} units vacant</small></div>
+        <div class="owner-kpi-card"><span class="owner-kpi-label">No Enquiries</span><strong class="owner-kpi-val">${quiet}</strong><small class="owner-kpi-sub">of ${props.length} live ${props.length === 1 ? 'property' : 'properties'}</small></div>
+      </div>
+      ${props.length
+        ? table(['Property', 'Views', 'Enquiries', 'Vacant'], (advanced ? props : props.slice(0, 5)).map((p) => [`<strong>${escapeHtml(p.title)}</strong><br/><small class="muted">${escapeHtml(p.city || '')}</small>`, Number(p.views), Number(p.enquiries), `${Number(p.vacant)} / ${Number(p.units)}`]))
+        : '<div class="admin-empty">Your live properties will appear here.</div>'}
+      ${advancedHtml}
+    `;
+
+    document.getElementById('btn-performance-csv')?.addEventListener('click', () => {
+      const cell = (v) => {
+        const text = String(v ?? '');
+        return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+      };
+      const rows = [['Property', 'City', 'Views (30 days)', 'Views (previous 30 days)', 'Enquiries (30 days)', 'Vacant', 'Units']]
+        .concat(props.map((p) => [p.title, p.city, p.views, p.prevViews, p.enquiries, p.vacant, p.units]));
+      const url = URL.createObjectURL(new Blob([`\ufeff${rows.map((r) => r.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `himnivas-performance-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
   }
 
   function formatShortSubDate(iso) {
@@ -6640,7 +6757,10 @@
             const daysLeft = item.planExpiresAt
               ? Math.ceil((new Date(item.planExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
               : null;
-            const hasPendingRenewal = Boolean(item.hasPendingRenewal);
+            const hasPendingRenewal = Boolean(item.hasPendingRenewal) || (
+              item.status !== 'pending' &&
+              ownerPayments.some((p) => p.listingId === item.id && p.paymentStatus === 'pending_verification')
+            );
             const showRenew =
               item.status !== 'draft' &&
               !hasPendingRenewal &&
@@ -6694,7 +6814,7 @@
                     </div>
                     ${
                       isExpired
-                        ? `<div class="form-error" style="margin-top:6px;">Subscription expired — renew (₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo) to make this listing visible to renters.</div>`
+                        ? `<div class="form-error" style="margin-top:6px;">Subscription expired — renew ${escapeHtml(getRenewPlan(item).name)} (${formatPaiseInr(getRenewPlan(item).sellingPricePaise)}) to make this listing visible to renters.</div>`
                         : ''
                     }
                     ${
@@ -6717,7 +6837,7 @@
                   }
                   ${
                     showRenew
-                      ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">${isExpired ? `Renew &amp; Reactivate ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo` : `Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo`}</button>`
+                      ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">${isExpired ? 'Renew &amp; Reactivate' : 'Renew'} ${escapeHtml(getRenewPlan(item).name)} · ${formatPaiseInr(getRenewPlan(item).sellingPricePaise)}</button>`
                       : ''
                   }
                   <button type="button" class="btn btn-danger-outline btn-sm" data-dash-action="delete" data-id="${escapeHtml(item.id)}">Delete Property</button>
@@ -6757,6 +6877,8 @@
         <div class="owner-kpi-card"><span class="owner-kpi-label">Conversion Rate</span><strong class="owner-kpi-val">${Number(stats.conversionRate ?? 0)}%</strong><small class="owner-kpi-sub">Confirmed / Views</small></div>
       `;
     }
+
+    renderPerformanceOverview();
 
     if (dom.ownerAnalyticsTableWrap) {
       dom.ownerAnalyticsTableWrap.innerHTML = listings.length
@@ -6831,7 +6953,12 @@
     if (dom.ownerSubscriptionCard) {
       const subSum = appState.subscriptionSummary;
       const usage = subSum?.slotUsage || appState.pricing?.ownerSlotUsage;
-      const latestSub = Array.isArray(subSum?.subscriptions) && subSum.subscriptions.length ? subSum.subscriptions[0] : null;
+      const allSubs = Array.isArray(subSum?.subscriptions) ? subSum.subscriptions : [];
+      // Show the package that is running now, not simply the last one bought
+      const latestSub = allSubs.find((s) => usage?.subscriptionId && s.id === usage.subscriptionId) || allSubs[0] || null;
+      const planFeatures = Array.isArray(usage?.features) ? usage.features : [];
+      const featuresOn = usage?.hasActiveSubscription === true;
+      const hasPrioritySupport = usage?.entitlements?.prioritySupport === true;
       if (usage || latestSub) {
         dom.ownerSubscriptionCard.classList.remove('hidden');
         const used = Number(usage?.usedSlots ?? 0);
@@ -6846,6 +6973,7 @@
           expired: { cls: 'badge-rejected', label: 'Expired' },
           rejected: { cls: 'badge-rejected', label: 'Rejected' },
           refunded: { cls: 'badge-hidden', label: 'Refunded' },
+          cancelled: { cls: 'badge-hidden', label: 'Replaced' },
           none: { cls: 'badge-draft', label: 'Free Tier / Not Purchased' }
         };
         const stInfo = subStatusMap[subStatusRaw] || subStatusMap.none;
@@ -6885,10 +7013,17 @@
             <div class="sub-metric-box"><span>Expiration Date</span><strong>${expDate ? `${escapeHtml(formatShortSubDate(expDate))}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}` : 'N/A'}</strong></div>
             ${refId ? `<div class="sub-metric-box"><span>Transaction Ref</span><strong><code>${escapeHtml(refId)}</code></strong></div>` : ''}
           </div>
+          ${featuresOn && planFeatures.length ? `
+            <div style="margin:0 0 12px;">
+              <span class="field-label" style="display:block;margin-bottom:6px;">Included and active</span>
+              <div class="admin-badge-row" style="justify-content:flex-start;">${planFeatures.map((f) => `<span class="admin-status-badge badge-approved">✓ ${escapeHtml(f)}</span>`).join('')}</div>
+            </div>
+          ` : ''}
           <div class="owner-dash-actions" style="margin-top:8px;">
             <button type="button" class="btn btn-primary btn-sm" id="btn-sub-add-property">${rem > 0 && limit > 1 ? `+ Add Next Property (${rem} of ${limit} left · ₹0)` : '+ Add Property'}</button>
             <a href="./pricing.html?orderType=upgrade" class="btn btn-secondary btn-sm" style="text-decoration:none;">Upgrade Plan</a>
             <a href="./pricing.html?plan=${encodeURIComponent(usage?.planCode && usage.planCode !== 'free' ? usage.planCode : 'monthly')}&orderType=renewal" class="btn btn-secondary btn-sm" style="text-decoration:none;">Renew Plan</a>
+            ${hasPrioritySupport ? `<a class="btn btn-secondary btn-sm" style="text-decoration:none;" href="mailto:himnivas@gmail.com?subject=${encodeURIComponent(`[PRIORITY] ${usage.planName} support`)}&body=${encodeURIComponent(`Registered mobile: ${authUser?.phone || ''}\nPlan: ${usage.planName}\n\nHow can we help?\n`)}">Priority Support</a>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sub-view-payments">View Payment Details</button>
           </div>
           ${rem > 0 && limit > 1 && (subStatusRaw === 'active' || subStatusRaw === 'paid_pending_approval') ? `
@@ -7042,6 +7177,17 @@
     }
   }
 
+  function getPlanActivatedMessage(out, title = '') {
+    const plan = out.planName || getPlanObject(out.planCode).name;
+    const name = title ? `"${title}"` : 'Your property';
+    const parts = [out.subscriptionStatus === 'active' ? `Payment verified! ${plan} plan is active.` : `Payment verified! ${plan} plan received.`];
+    if (out.listingStatus === 'approved') parts.push(`${name} is live.`);
+    else if (out.listingId) parts.push(`${name} is waiting for admin review.`);
+    const left = Number(appState.pricing?.ownerSlotUsage?.remainingSlots || 0);
+    if (left > 0) parts.push(`${left} more ${left === 1 ? 'property' : 'properties'} can be added at ₹0.`);
+    return parts.join(' ');
+  }
+
   async function handleOwnerSubmit(e) {
     e.preventDefault();
     if (dom.ownerFormError) dom.ownerFormError.classList.add('hidden');
@@ -7176,7 +7322,7 @@
         switchTab('dashboard');
         refreshView();
         await loadAndRenderOwnerDashboard();
-        showToast(subRes.message || 'Property submitted for Admin approval!', 'success');
+        showToast(subRes.message || 'Property submitted!', 'success');
         return;
       }
 
@@ -7405,12 +7551,7 @@
         switchTab('dashboard');
         refreshView();
         await loadAndRenderOwnerDashboard();
-        const remSlotsAfter = Math.max(0, Number(verOut.propertyLimit || 1) - Number(appState.pricing?.ownerSlotUsage?.usedSlots || 1));
-        if (remSlotsAfter > 0) {
-          showToast(`Payment verified! You have ${remSlotsAfter} property slots left — click "+ Add Next Property" to list at ₹0.`, 'success');
-        } else {
-          showToast('Cashfree payment verified! Your property is awaiting Founder Admin approval.', 'success');
-        }
+        showToast(getPlanActivatedMessage(verOut), 'success');
       } else if (verOut && !verOut.pending) {
         showToast(verOut.error || 'Cashfree payment could not be verified.', 'error');
       }
@@ -7884,12 +8025,13 @@
           const target = appState.renewListingTarget;
           dom.btnSubmitPaymentUtr.disabled = true;
           dom.btnSubmitPaymentUtr.textContent = 'Submitting...';
-          const out = await DataService.renewListingPayment(target.id, {
-            paymentMethod: 'upi',
-            paymentRef: utr
+          const out = await DataService.submitManualPlanPayment(target.id, {
+            planCode: getRenewPlan(target).planCode,
+            paymentRef: utr,
+            isRenew: true
           });
           dom.btnSubmitPaymentUtr.disabled = false;
-          dom.btnSubmitPaymentUtr.textContent = `Submit ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)} Renewal UTR`;
+          dom.btnSubmitPaymentUtr.textContent = 'Submit Renewal UTR';
           if (!out || !out.ok) {
             dom.paymentFormError.textContent = (out && out.error) || 'Could not submit renewal.';
             dom.paymentFormError.classList.remove('hidden');
@@ -7907,22 +8049,31 @@
 
         const draft = appState.pendingListingDraft;
         if (!draft) return;
-        try {
-          await finalizeOwnerListingPublish(
-            draft,
-            {
-              planType: 'initial_99',
-              couponCode: '',
-              paymentMethod: 'upi',
-              paymentRef: utr
-            },
-            dom.btnSubmitPaymentUtr,
-            'Submit Payment & Publish'
-          );
-        } catch (err) {
-          dom.paymentFormError.textContent = (err && err.message) || 'Could not save listing payment.';
+        dom.btnSubmitPaymentUtr.disabled = true;
+        dom.btnSubmitPaymentUtr.textContent = 'Submitting...';
+        const manualPlan = getPlanObject(dom.modalPlanSelect?.value || appState.selectedPlan || 'monthly');
+        const sent = await DataService.submitManualPlanPayment(draft.id, {
+          planCode: manualPlan.planCode,
+          paymentRef: utr,
+          couponCode: appState.appliedCoupon?.valid ? appState.appliedCoupon.code : ''
+        });
+        dom.btnSubmitPaymentUtr.disabled = false;
+        dom.btnSubmitPaymentUtr.textContent = 'Submit UTR & Send Request';
+        if (!sent || !sent.ok) {
+          dom.paymentFormError.textContent = (sent && sent.error) || 'Could not save listing payment.';
           dom.paymentFormError.classList.remove('hidden');
+          return;
         }
+        closeOwnerPaymentModal();
+        try { localStorage.removeItem('himnivas_selected_plan_v1'); } catch {}
+        clearLocalDraftSnapshot();
+        resetWizardToFresh();
+        await DataService.syncFromServer();
+        await refreshPricingConfig();
+        switchTab('dashboard');
+        refreshView();
+        await loadAndRenderOwnerDashboard();
+        showToast(`UTR submitted! Your ${manualPlan.name} plan starts as soon as the payment is checked.`, 'success');
       });
     }
 
@@ -7950,7 +8101,7 @@
         dom.btnRazorpayPay.disabled = true;
         dom.btnRazorpayPay.textContent = 'Creating Cashfree Order...';
 
-        const planCode = isRenew ? 'monthly' : (dom.modalPlanSelect?.value || appState.selectedPlan || 'monthly');
+        const planCode = isRenew ? getRenewPlan(draft).planCode : (dom.modalPlanSelect?.value || appState.selectedPlan || 'monthly');
         const couponCode = !isRenew && appState.appliedCoupon?.valid ? appState.appliedCoupon.code : '';
         const orderOut = await DataService.createRazorpayOrder(draft.id, isRenew ? 'renew' : 'create', planCode, couponCode);
         if (!orderOut || !orderOut.ok || !orderOut.paymentSessionId) {
@@ -7983,12 +8134,7 @@
           switchTab('dashboard');
           refreshView();
           await loadAndRenderOwnerDashboard();
-          const remSlotsAfter = Math.max(0, Number(verifyOut.propertyLimit || 1) - Number(appState.pricing?.ownerSlotUsage?.usedSlots || 1));
-          if (remSlotsAfter > 0) {
-            showToast(`Payment verified! "${draft.title}" submitted. You still have ${remSlotsAfter} property slots left — click "+ Add Next Property" to list them at ₹0!`, 'success');
-          } else {
-            showToast(`Payment verified! "${draft.title}" is now awaiting Founder Admin approval.`, 'success');
-          }
+          showToast(getPlanActivatedMessage(verifyOut, draft.title), 'success');
         };
 
         const openCashfreeCheckout = async () => {
@@ -8316,7 +8462,11 @@
       const renewBtn = e.target.closest('.btn-renew-listing');
       if (renewBtn) {
         const listing = DataService.getAllListings().find((l) => l.id === renewBtn.dataset.id);
-        if (listing) openOwnerPaymentModal('renew', listing);
+        if (listing) {
+          // Public cards do not carry the plan, so read it from the owner's own data first
+          const ready = appState.ownerDashboard.loaded ? Promise.resolve() : loadAndRenderOwnerDashboard();
+          ready.finally(() => openOwnerPaymentModal('renew', listing));
+        }
         return;
       }
 
@@ -8675,9 +8825,6 @@
     if (dom.btnStartNewListing) {
       dom.btnStartNewListing.addEventListener('click', () => {
         if (!window.confirm('Clear current draft and start a fresh property listing?')) return;
-        if (subRes && subRes.ok) {
-          try { localStorage.removeItem('himnivas_selected_plan_v1'); } catch {}
-        }
         clearLocalDraftSnapshot();
         resetWizardToFresh();
         showToast('Started a fresh listing form.');

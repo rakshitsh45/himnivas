@@ -819,6 +819,12 @@
             const planLabels = {
               initial_99: 'Listing Publish · Manual Payment',
               renewal_69: 'Monthly Renewal',
+              monthly: 'Monthly',
+              six_months: '6 Months',
+              annual: 'Annual',
+              basic_business: 'Basic Business',
+              professional: 'Professional',
+              business_plus: 'Business Plus',
               coupon_free_2m: 'Launch Coupon (2 Mo Free)',
               free: 'Free / Founder'
             };
@@ -1820,7 +1826,7 @@
                 <div class="admin-item-actions" style="margin-top:8px;">
                   ${s.status === 'paid_pending_approval' ? `<button type="button" class="btn btn-primary btn-xs js-sub-act" data-sub-action="activate" data-sub-id="${escapeHtml(s.id)}">Approve &amp; Activate</button>` : ''}
                   ${s.status === 'paid_pending_approval' ? `<button type="button" class="btn btn-danger-outline btn-xs js-sub-act" data-sub-action="reject" data-sub-id="${escapeHtml(s.id)}">Reject</button>` : ''}
-                  ${Number(s.amountPaidPaise) > 0 && s.refundStatus !== 'refunded' && (s.status === 'rejected' || s.status === 'paid_pending_approval') ? `<button type="button" class="btn btn-secondary btn-xs js-sub-refund" data-sub-id="${escapeHtml(s.id)}" data-max-paise="${Number(s.amountPaidPaise)}">Record Refund</button>` : ''}
+                  ${Number(s.amountPaidPaise) > 0 && s.refundStatus !== 'refunded' && ['active', 'rejected', 'paid_pending_approval'].includes(s.status) ? `<button type="button" class="btn btn-secondary btn-xs js-sub-refund" data-sub-id="${escapeHtml(s.id)}" data-max-paise="${Number(s.amountPaidPaise)}">Record Refund</button>` : ''}
                 </div>
               </article>
             `;
