@@ -470,8 +470,10 @@
         ]);
         const legacy = legacyRes && legacyRes.ok ? await legacyRes.json().catch(() => ({})) : {};
         const saas = saasRes && saasRes.ok ? await saasRes.json().catch(() => ({})) : {};
+        const monthlyPlan = (Array.isArray(saas.plans) ? saas.plans : []).find((pl) => pl.planCode === 'monthly');
         return {
           ...legacy,
+          monthlyPriceInr: monthlyPlan ? Number(monthlyPlan.sellingPriceInr) : legacy.monthlyPriceInr,
           paymentGateway: saas.paymentGateway || 'cashfree',
           cashfreeMode: saas.cashfreeMode || 'sandbox',
           razorpayKeyId: saas.razorpayKeyId || legacy.razorpayKeyId || '',
@@ -2736,7 +2738,7 @@
         const ownerActionsHtml = canManage
           ? `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
                <button type="button" class="btn-link btn-edit-listing" data-id="${escapeHtml(item.id)}">Edit / Beds</button>
-               ${showRenew ? `<button type="button" class="btn-link btn-renew-listing" data-id="${escapeHtml(item.id)}">Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo</button>` : ''}
+               ${showRenew ? `<button type="button" class="btn-link btn-renew-listing" data-id="${escapeHtml(item.id)}">Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo</button>` : ''}
                <button type="button" class="btn-link btn-remove-listing" data-id="${escapeHtml(item.id)}" style="color:#dc2626;">Remove</button>
              </div>`
           : `<span>${escapeHtml(item.area)}</span>`;
@@ -6583,7 +6585,7 @@
                     </div>
                     ${
                       isExpired
-                        ? `<div class="form-error" style="margin-top:6px;">Subscription expired — renew (₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo) to make this listing visible to renters.</div>`
+                        ? `<div class="form-error" style="margin-top:6px;">Subscription expired — renew (₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo) to make this listing visible to renters.</div>`
                         : ''
                     }
                     ${
@@ -6606,7 +6608,7 @@
                   }
                   ${
                     showRenew
-                      ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">${isExpired ? `Renew &amp; Reactivate ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo` : `Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)}/mo`}</button>`
+                      ? `<button type="button" class="btn btn-secondary btn-sm" data-dash-action="renew" data-id="${escapeHtml(item.id)}">${isExpired ? `Renew &amp; Reactivate ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo` : `Renew ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)}/mo`}</button>`
                       : ''
                   }
                   <button type="button" class="btn btn-danger-outline btn-sm" data-dash-action="delete" data-id="${escapeHtml(item.id)}">Delete Property</button>
@@ -7778,7 +7780,7 @@
             paymentRef: utr
           });
           dom.btnSubmitPaymentUtr.disabled = false;
-          dom.btnSubmitPaymentUtr.textContent = `Submit ₹${Number(appState.pricing?.monthlyPriceInr ?? 69)} Renewal UTR`;
+          dom.btnSubmitPaymentUtr.textContent = `Submit ₹${Number(appState.pricing?.monthlyPriceInr ?? 199)} Renewal UTR`;
           if (!out || !out.ok) {
             dom.paymentFormError.textContent = (out && out.error) || 'Could not submit renewal.';
             dom.paymentFormError.classList.remove('hidden');

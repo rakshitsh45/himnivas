@@ -305,34 +305,23 @@
 
         <div class="admin-settings-grid">
           <article class="admin-item-card">
-            <h2 class="admin-section-heading" style="margin-bottom:10px;">Pricing &amp; UPI Payment Settings</h2>
+            <h2 class="admin-section-heading" style="margin-bottom:10px;">Payment Settings</h2>
+            <p class="field-help" style="margin-bottom:10px;">Plan prices are set in Subscription Plan Pricing above. Renewals use the Monthly plan price: <strong id="admin-renewal-price">—</strong>.</p>
             <form id="admin-pricing-form" class="contact-form-grid">
               <div class="form-field contact-field-full">
                 <label class="admin-switch-label" for="admin-fee-enabled">
                   <input type="checkbox" id="admin-fee-enabled" />
-                  <span>Paid Listing Gate Enabled</span>
+                  <span>Paid Plans Enabled</span>
                 </label>
+                <small class="field-help">When this is off, owners can publish listings without paying.</small>
               </div>
               <div class="form-field">
-                <label for="admin-onetime-price" class="field-label">Publish Fee — One-Time (₹)</label>
-                <input type="number" id="admin-onetime-price" class="text-input" min="0" max="50000" required />
-              </div>
-              <div class="form-field">
-                <label for="admin-monthly-price" class="field-label">Monthly Renewal Fee (₹/mo)</label>
-                <input type="number" id="admin-monthly-price" class="text-input" min="0" max="50000" required />
-              </div>
-              <div class="form-field">
-                <label for="admin-upi-id" class="field-label">Your Receiving UPI ID</label>
+                <label for="admin-upi-id" class="field-label">UPI ID for Manual Payments (Optional)</label>
                 <input type="text" id="admin-upi-id" class="text-input" placeholder="e.g. name@bank" maxlength="80" />
               </div>
               <div class="form-field">
                 <label for="admin-upi-name" class="field-label">UPI Payee Name</label>
                 <input type="text" id="admin-upi-name" class="text-input" placeholder="HimNivas" maxlength="60" />
-              </div>
-              <div class="form-field contact-field-full">
-                <label for="admin-razorpay-key" class="field-label">Legacy Razorpay Key ID (Optional — Cashfree PG is Active Primary Gateway)</label>
-                <input type="text" id="admin-razorpay-key" class="text-input" placeholder="rzp_live_... or rzp_test_..." maxlength="80" />
-                <small class="field-help">Cashfree keys are stored securely on the server and are never shown here.</small>
               </div>
               <div class="contact-field-full">
                 <button type="submit" id="btn-save-pricing" class="btn btn-primary btn-sm">Save Payment Settings</button>
@@ -612,6 +601,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./config.js?v=9"></script>
-  <script src="./admin.js?v=15"></script>
+  <script src="./admin.js?v=16"></script>
 </body>
 </html>

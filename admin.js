@@ -26,7 +26,7 @@
     bookingQuery: '',
     editingListingId: null,
     dashboard: {
-      settings: { autoApproveListings: true, listingFeeEnabled: true, oneTimePriceInr: 99, monthlyPriceInr: 69, upiId: '', upiPayeeName: 'HimNivas', razorpayKeyId: '' },
+      settings: { autoApproveListings: true, listingFeeEnabled: true, upiId: '', upiPayeeName: 'HimNivas', razorpayKeyId: '' },
       stats: {},
       listings: [],
       users: [],
@@ -708,15 +708,38 @@
     }
   }
 
+  function monthlyPlanPriceInr() {
+    const plans = Array.isArray(state.analytics?.plans) ? state.analytics.plans : [];
+    const monthly = plans.find((p) => p.id === 'monthly');
+    if (monthly) return Math.round(Number(monthly.sellingPricePaise || 0) / 100);
+    return Number(state.dashboard.settings?.monthlyPriceInr ?? 199);
+  }
+
+  // The database keeps its own copy of the listing and renewal fee, so every save
+  // writes the Monthly plan price there. Fields not on the form are sent unchanged.
+  async function savePaymentSettings(changes = {}) {
+    const cfg = state.dashboard.settings || {};
+    const price = changes.priceInr ?? monthlyPlanPriceInr();
+    const res = await callRpc('admin_update_pricing_settings', {
+      p_phone: state.authUser.phone,
+      p_session_token: state.authUser.sessionToken,
+      p_listing_fee_enabled: changes.feeEnabled ?? cfg.listingFeeEnabled !== false,
+      p_one_time_price_inr: price,
+      p_monthly_price_inr: price,
+      p_upi_id: changes.upiId ?? (cfg.upiId || ''),
+      p_upi_payee_name: changes.upiPayeeName ?? (cfg.upiPayeeName || 'HimNivas'),
+      p_razorpay_key_id: cfg.razorpayKeyId || ''
+    });
+    if (!res.ok) throw new Error(res.error || 'Failed to save payment settings');
+  }
+
   function renderPaymentsAndCoupons() {
     const cfg = state.dashboard.settings || {};
     const s = state.dashboard.stats || {};
     if (dom.adminFeeEnabled) dom.adminFeeEnabled.checked = cfg.listingFeeEnabled !== false;
-    if (dom.adminOnetimePrice) dom.adminOnetimePrice.value = String(cfg.oneTimePriceInr ?? 99);
-    if (dom.adminMonthlyPrice) dom.adminMonthlyPrice.value = String(cfg.monthlyPriceInr ?? 69);
+    if (dom.adminRenewalPrice) dom.adminRenewalPrice.textContent = `₹${monthlyPlanPriceInr().toLocaleString('en-IN')}`;
     if (dom.adminUpiId) dom.adminUpiId.value = cfg.upiId || '';
     if (dom.adminUpiName) dom.adminUpiName.value = cfg.upiPayeeName || 'HimNivas';
-    if (dom.adminRazorpayKey) dom.adminRazorpayKey.value = cfg.razorpayKeyId || '';
 
     if (dom.kpiPayPaid) dom.kpiPayPaid.textContent = String(s.paidPaymentsCount ?? 0);
     if (dom.kpiPayPending) dom.kpiPayPending.textContent = String(s.pendingPaymentsCount ?? 0);
@@ -794,8 +817,8 @@
                  </div>`
               : '';
             const planLabels = {
-              initial_99: 'Initial Publish (₹99 · 1st Mo)',
-              renewal_69: 'Monthly Renewal (₹69/mo)',
+              initial_99: 'Listing Publish · Manual Payment',
+              renewal_69: 'Monthly Renewal',
               coupon_free_2m: 'Launch Coupon (2 Mo Free)',
               free: 'Free / Founder'
             };
@@ -1221,11 +1244,9 @@
 
     dom.adminPricingForm = document.getElementById('admin-pricing-form');
     dom.adminFeeEnabled = document.getElementById('admin-fee-enabled');
-    dom.adminOnetimePrice = document.getElementById('admin-onetime-price');
-    dom.adminMonthlyPrice = document.getElementById('admin-monthly-price');
+    dom.adminRenewalPrice = document.getElementById('admin-renewal-price');
     dom.adminUpiId = document.getElementById('admin-upi-id');
     dom.adminUpiName = document.getElementById('admin-upi-name');
-    dom.adminRazorpayKey = document.getElementById('admin-razorpay-key');
     dom.btnSavePricing = document.getElementById('btn-save-pricing');
 
     dom.adminPaymentsList = document.getElementById('admin-payments-list');
@@ -1557,21 +1578,15 @@
         if (!state.authUser) return;
         dom.btnSavePricing.disabled = true;
         try {
-          const res = await callRpc('admin_update_pricing_settings', {
-            p_phone: state.authUser.phone,
-            p_session_token: state.authUser.sessionToken,
-            p_listing_fee_enabled: dom.adminFeeEnabled.checked,
-            p_one_time_price_inr: parseInt(dom.adminOnetimePrice.value, 10) || 99,
-            p_monthly_price_inr: parseInt(dom.adminMonthlyPrice.value, 10) || 69,
-            p_upi_id: dom.adminUpiId.value.trim(),
-            p_upi_payee_name: dom.adminUpiName.value.trim() || 'HimNivas',
-            p_razorpay_key_id: dom.adminRazorpayKey.value.trim()
+          await savePaymentSettings({
+            feeEnabled: dom.adminFeeEnabled.checked,
+            upiId: dom.adminUpiId.value.trim(),
+            upiPayeeName: dom.adminUpiName.value.trim() || 'HimNivas'
           });
-          if (!res.ok) throw new Error(res.error || 'Failed to save pricing');
-          showToast('Payment & UPI settings saved!', 'success');
+          showToast('Payment settings saved!', 'success');
           await loadDashboard();
         } catch (err) {
-          showToast(err.message || 'Could not save pricing settings', 'error');
+          showToast(err.message || 'Could not save payment settings', 'error');
         } finally {
           dom.btnSavePricing.disabled = false;
         }
@@ -2093,6 +2108,7 @@
           p_free_plan_limit: planId === 'free' ? limit : null
         });
         if (!res.ok) throw new Error(res.error || 'Could not update plan');
+        if (planId === 'monthly') await savePaymentSettings({ priceInr: Math.round(sellInr) });
         showToast(`Plan ${planId} updated!`, 'success');
         await loadDashboard();
       } catch (err) {
