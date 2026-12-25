@@ -67,11 +67,11 @@ test('T1 new user signs up, wrong OTP is refused, session is kept and browsing w
   assert.match(await text(p, '#header-user-name'), /Hi, New/);
   assert.equal(await cards(p), 6);
 });
-for (const cat of ['individual_room', 'pg', 'hostel', 'flat', 'independent_house', 'homestay']) {
+for (const cat of ['individual_room', 'pg', 'hostel', 'flat', 'independent_house', 'homestay', 'hotel']) {
   test(`T2 owner lists a property with a photo and pays: ${cat}`, async (p, db) => {
-    await go(p, '/'); await tab(p, 'onboard'); await fillWizard(p, cat, cat === 'homestay' ? '1500' : '6500');
+    await go(p, '/'); await tab(p, 'onboard'); await fillWizard(p, cat, ['homestay', 'hotel'].includes(cat) ? '1500' : '6500');
     await p.click('#btn-owner-submit'); await visible(p, '#owner-payment-modal');
-    assert.equal(db.listings[0].status, 'draft'); assert.equal(db.listings[0].propertyCategory, cat); assert.equal(db.listings[0].photos.length, 1);
+    assert.equal(db.listings[0].status, 'draft'); assert.equal(db.listings[0].propertyCategory, cat === 'hotel' ? 'homestay' : cat); if (cat === 'hotel') { assert.equal(db.listings[0].roomType, 'Hotel'); assert.equal(db.listings[0].priceUnit, 'night'); } assert.equal(db.listings[0].photos.length, 1);
     await p.click('#btn-razorpay-pay'); await p.locator('#owner-payment-modal').waitFor({ state: 'hidden' });
     assert.equal(db.orders[0].amountPaise, 19900); assert.equal(db.listings[0].status, 'pending');
     await visible(p, '#owner-dashboard-content');
@@ -136,6 +136,27 @@ search('single room in pune', ['Pune Single Room']);
 search('homestay shimla', ['Hill Homestay']);
 search('homestay 110001', ['Hill Homestay']);
 search('flat under 15000', ['Bare Flat']);
+const hotelRow = (over = {}) => listing({ title: 'Hotel Pine Crest', propertyCategory: 'homestay', roomType: 'Hotel', gender: 'Co-ed / Any', rent: 2200, priceUnit: 'night', minStay: '1 Night', categoryDetails: { numberOfRooms: 18, guestCapacity: 40, hotelClass: '3 Star', mealPlan: 'Breakfast Included', hotelRoomTypes: ['Deluxe Room', 'Suite'], perNightPricing: 2200, availableFacilities: ['Restaurant'], checkInTime: '1:00 PM', checkOutTime: '10:00 AM' }, ...over });
+test('T4 hotels: filter, search, card and details; homestays stay separate', async (p, db) => {
+  db.listings = [...variety(), hotelRow()]; await go(p, '/'); const titles = () => p.locator('#listings-grid [id^="card-"] h3').allInnerTexts();
+  await p.click('#filter-room-type [data-value="Hotel"]'); assert.deepEqual(await titles(), ['Hotel Pine Crest']);
+  assert.match(await text(p, '#listings-grid .pg-pill-row'), /^Hotel/); assert.doesNotMatch(await text(p, '#listings-grid .pg-card'), /Homestay/); assert.match(await text(p, '#listings-grid .pg-card'), /3 Star/);
+  await p.click('#filter-room-type [data-value="Homestay"]'); assert.deepEqual(await titles(), ['Hill Homestay']);
+  await p.click('#filter-room-type [data-value="all"]');
+  for (const [q, want] of [['hotel in shimla', ['Hotel Pine Crest']], ['hotels under 3000', ['Hotel Pine Crest']], ['girls pg near hotel', ['Girls PG Sanjauli']]]) { await p.fill('#smart-search-input', q); await p.click('#btn-smart-search'); await p.waitForTimeout(300); assert.deepEqual(await titles(), want, q); }
+  await p.fill('#smart-search-input', 'hotel'); await p.click('#btn-smart-search'); await p.waitForTimeout(300); await p.click('.btn-view-details'); await visible(p, '#detail-modal-body');
+  assert.match(await text(p, '#detail-modal-body'), /Deluxe Room, Suite/); assert.match(await text(p, '#detail-modal-body'), /night/);
+});
+test('T3 owner edits a hotel: details are kept and it stays a hotel', async (p, db) => {
+  db.listings = [hotelRow()]; await go(p, '/?tab=dashboard'); await p.click('[data-owner-section="properties"]'); assert.match(await text(p, '.owner-dash-card'), /Hotel/); assert.doesNotMatch(await text(p, '.owner-dash-card'), /Homestay/);
+  await p.click('[data-dash-action="edit"]'); await visible(p, '#cat-hotel-class'); assert.equal(await p.inputValue('#cat-hotel-class'), '3 Star'); assert.equal(await p.locator('#cat-hotel-room-types input:checked').count(), 2);
+  await p.selectOption('#cat-hotel-class', '4 Star'); await p.click('.wizard-step-pill[data-step="6"]'); await visible(p, '#btn-owner-submit'); await p.click('#btn-owner-submit'); await toast(p, /updated successfully/);
+  assert.equal(db.listings[0].roomType, 'Hotel'); assert.equal(db.listings[0].categoryDetails.hotelClass, '4 Star'); assert.equal(db.listings[0].categoryDetails.checkInTime, '1:00 PM');
+}, { user: OWNER });
+test('Admin sees a hotel as Hotel', async (p, db) => {
+  db.listings = [hotelRow({ status: 'pending' })]; await go(p, '/admin.html'); await visible(p, '#admin-shell'); await p.click('[data-action="inspect"]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('body').innerText(), /· Hotel ·/); assert.doesNotMatch(await p.locator('body').innerText(), /Homestay \/ Guest House/);
+}, { user: ADMIN });
 test('T4 radius buttons match the radius in use after a state search', async (p, db) => {
   db.listings = variety(); await go(p, '/'); await p.fill('#city-search-input', 'Himachal Pradesh'); await p.click('#btn-city-go'); await p.waitForTimeout(500);
   assert.equal(await p.locator('#filter-radius .active').getAttribute('data-value'), 'all');

@@ -128,8 +128,26 @@
       availUnitsLabel: 'Currently Available Rooms *',
       defaultGateRule: 'Check-in 12:00 PM · Check-out 11:00 AM',
       recommendedAmenities: ['wifi', 'geyser', 'heaterAllowed', 'electricity', 'waterSupply', 'parking', 'housekeeping', 'kitchen', 'mess', 'garden', 'balcony', 'powerBackup']
+    },
+    hotel: {
+      label: 'Hotel',
+      badge: 'Hotel',
+      titleLabel: 'Hotel Name *',
+      titlePlaceholder: 'e.g. Hotel Pine Crest, Mall Road Shimla',
+      descPlaceholder: 'Example: Comfortable hotel 5 mins from the bus stand with clean deluxe and family rooms, in-house restaurant, 24x7 front desk, hot water, Wi-Fi and parking.',
+      priceLabel: 'Per Night Pricing (₹) *',
+      priceUnit: 'night',
+      totalUnitsLabel: 'Number of Rooms *',
+      availUnitsLabel: 'Currently Available Rooms *',
+      defaultGateRule: 'Check-in 12:00 PM · Check-out 11:00 AM',
+      recommendedAmenities: ['wifi', 'geyser', 'heaterAllowed', 'electricity', 'waterSupply', 'parking', 'housekeeping', 'laundry', 'lift', 'mess', 'powerBackup', 'cctv', 'securityGuard', 'balcony']
     }
   };
+
+  // The database knows six categories and turns any other into 'pg', so a hotel is
+  // stored as a nightly stay (homestay) with the room type 'Hotel' and read back from that.
+  const toStoredCategory = (category) => (category === 'hotel' ? 'homestay' : category || 'pg');
+  const fromStoredCategory = (category, roomType) => (roomType === 'Hotel' ? 'hotel' : category || 'pg');
 
   const INDIA_CENTER = { lat: 22.5937, lng: 78.9629, zoom: 5 };
   const INDIA_BOUNDS = { minLat: 6.5, maxLat: 37.5, minLng: 68.0, maxLng: 97.5 };
@@ -228,7 +246,7 @@
         id: row.id,
         propertyCode: row.property_code || String(row.id || '').toUpperCase(),
         ownerId: row.owner_id || null,
-        propertyCategory: row.property_category || 'pg',
+        propertyCategory: fromStoredCategory(row.property_category, row.room_type),
         title: row.title,
         description: row.description || row.note || '',
         country: row.country || 'India',
@@ -684,7 +702,7 @@
           p_coupon_code: paymentMeta.couponCode || '',
           p_payment_method: paymentMeta.paymentMethod || 'upi',
           p_payment_ref: paymentMeta.paymentRef || '',
-          p_property_category: listing.propertyCategory || 'pg',
+          p_property_category: toStoredCategory(listing.propertyCategory),
           p_description: listing.description || '',
           p_district: listing.district || '',
           p_city: listing.city || '',
@@ -764,7 +782,7 @@
           p_id: draft.id,
           p_phone: user.phone,
           p_session_token: user.sessionToken,
-          p_property_category: draft.propertyCategory || 'pg',
+          p_property_category: toStoredCategory(draft.propertyCategory),
           p_title: draft.title || '',
           p_description: draft.description || '',
           p_district: draft.district || '',
@@ -822,7 +840,7 @@
           p_id: listing.id,
           p_phone: user.phone,
           p_session_token: user.sessionToken,
-          p_property_category: listing.propertyCategory || 'pg',
+          p_property_category: toStoredCategory(listing.propertyCategory),
           p_title: listing.title,
           p_description: listing.description || '',
           p_district: listing.district || '',
@@ -880,6 +898,9 @@
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok) return { ok: false, error: out.message || 'Failed to load owner dashboard.' };
+        if (Array.isArray(out.listings)) {
+          out.listings = out.listings.map((l) => ({ ...l, propertyCategory: fromStoredCategory(l.propertyCategory, l.roomType) }));
+        }
         return out;
       } catch {
         return { ok: false, error: 'Network error loading dashboard.' };
@@ -1376,6 +1397,8 @@
 
     if (/\bhomestay\b|\bguest\s*house\b|\bcottage\b/.test(text)) {
       intent.roomType = 'Homestay';
+    } else if (/\bhotels?\b/.test(text) && !/\b(near|nearby|paas)\s+(the\s+)?hotels?\b/.test(text)) {
+      intent.roomType = 'Hotel';
     } else if (/\b(independent\s*house|kothi|villa|house)\b/.test(text)) {
       intent.roomType = 'Independent House';
     } else if (/\bhostel\b/.test(text)) {
@@ -1415,7 +1438,7 @@
       'aur', 'and', 'with', 'wala', 'wali', 'chahiye', 'room', 'rooms', 'pg', 'hostel',
       'boys', 'boy', 'girls', 'girl', 'ladko', 'ladkiyon', 'coed', 'single', 'shared',
       'sharing', '1rk', 'rk', '1bhk', '2bhk', '3bhk', '4bhk', 'bhk', 'flat', 'apartment',
-      'house', 'independent', 'homestay', 'geyser', 'garam', 'pani', 'hot',
+      'house', 'independent', 'homestay', 'hotel', 'hotels', 'geyser', 'garam', 'pani', 'hot',
       'water', 'mess', 'khana', 'food', 'tiffin', 'wifi', 'internet', 'heater', 'ac',
       'furnished', 'semifurnished', 'unfurnished', 'semi', 'any', 'cooler', 'college', 'colleges',
       'university', 'universities', 'campus', 'campuses', 'stay', 'stays', 'for', 'the',
@@ -2499,7 +2522,8 @@
       '1RK': { bg1: '#A7F3D0', bg2: '#99F6E4', icon: '#047857' },
       '1BHK': { bg1: '#E9F5EE', bg2: '#D8F3DC', icon: '#2D6A4F' },
       'Independent House': { bg1: '#ECFDF5', bg2: '#D1FAE5', icon: '#1B4332' },
-      'Homestay': { bg1: '#FFFBEB', bg2: '#FED7AA', icon: '#C25E28' }
+      'Homestay': { bg1: '#FFFBEB', bg2: '#FED7AA', icon: '#C25E28' },
+      'Hotel': { bg1: '#EDE9FE', bg2: '#DDD6FE', icon: '#5B21B6' }
     };
     const p = palettes[item.roomType] || palettes['Shared PG'];
     const uid = escapeHtml(item.id);
@@ -2756,6 +2780,8 @@
         if (Array.isArray(cd.roomSharingOptions) && cd.roomSharingOptions.length) cardSpecs.push(cd.roomSharingOptions.join('/'));
         if (cd.foodAvailability) cardSpecs.push(`Food: ${cd.foodAvailability}`);
         if (cd.accommodationMode) cardSpecs.push(cd.accommodationMode);
+        if (cd.hotelClass) cardSpecs.push(cd.hotelClass);
+        if (cd.mealPlan) cardSpecs.push(cd.mealPlan);
         if (item.nearbyLandmark) cardSpecs.push(`Near ${item.nearbyLandmark}`);
         if (item.nearbyCollege) cardSpecs.push(item.nearbyCollege);
         if (item.availableFrom) cardSpecs.push(`From ${item.availableFrom}`);
@@ -4940,7 +4966,7 @@
   function renderCategorySpecificFields(catKey, details = {}, listing = {}) {
     if (!dom.categorySpecificFields) return;
     const d = details || {};
-    const genderVal = listing.gender || d.gender || (catKey === 'homestay' || catKey === 'flat' || catKey === 'independent_house' ? 'Co-ed / Any' : 'Boys');
+    const genderVal = listing.gender || d.gender || (catKey === 'homestay' || catKey === 'hotel' || catKey === 'flat' || catKey === 'independent_house' ? 'Co-ed / Any' : 'Boys');
     const genderOptions = (labels) =>
       labels
         .map(([val, lbl]) => `<option value="${escapeHtml(val)}" ${genderVal === val ? 'selected' : ''}>${escapeHtml(lbl)}</option>`)
@@ -5220,6 +5246,64 @@
           </div>
         </div>
       `;
+    } else if (catKey === 'hotel') {
+      const chips = (id, options, chosen) => `
+          <div class="multi-chip-grid" id="${id}">
+            ${options
+              .map(
+                (opt) => `
+              <label class="multi-chip">
+                <input type="checkbox" value="${escapeHtml(opt)}" ${Array.isArray(chosen) && chosen.includes(opt) ? 'checked' : ''} />
+                <span>${escapeHtml(opt)}</span>
+              </label>
+            `
+              )
+              .join('')}
+          </div>`;
+      html = `
+        <div class="form-field">
+          <label for="cat-num-rooms" class="field-label">Number of Rooms *</label>
+          <input type="number" id="cat-num-rooms" class="text-input" min="1" max="500" value="${escapeHtml(d.numberOfRooms ?? listing.totalUnits ?? 10)}" required />
+        </div>
+        <div class="form-field">
+          <label for="cat-guest-capacity" class="field-label">Total Guest Capacity *</label>
+          <input type="number" id="cat-guest-capacity" class="text-input" min="1" max="1500" value="${escapeHtml(d.guestCapacity ?? 20)}" required />
+        </div>
+        <div class="form-field">
+          <label for="cat-hotel-class" class="field-label">Hotel Category *</label>
+          <select id="cat-hotel-class" class="select-input" required>
+            ${selectOpts([['Not Star Rated', 'Not Star Rated'], ['1 Star', '1 Star'], ['2 Star', '2 Star'], ['3 Star', '3 Star'], ['4 Star', '4 Star'], ['5 Star', '5 Star']], d.hotelClass || 'Not Star Rated')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="cat-meal-plan" class="field-label">Meal Plan *</label>
+          <select id="cat-meal-plan" class="select-input" required>
+            ${selectOpts([['Room Only', 'Room Only'], ['Breakfast Included', 'Breakfast Included'], ['Breakfast & Dinner Included', 'Breakfast & Dinner Included'], ['All Meals Included', 'All Meals Included']], d.mealPlan || 'Room Only')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="cat-gender" class="field-label">Guests Allowed *</label>
+          <select id="cat-gender" class="select-input" required>
+            ${genderOptions([['Co-ed / Any', 'Families / Couples / Solo / Any'], ['Girls', 'Women / Girls Only'], ['Boys', 'Men / Boys Only']])}
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="cat-checkin" class="field-label">Check-in Timing *</label>
+          <input type="text" id="cat-checkin" class="text-input" maxlength="30" placeholder="e.g. 12:00 PM" value="${escapeHtml(d.checkInTime || '12:00 PM')}" required />
+        </div>
+        <div class="form-field">
+          <label for="cat-checkout" class="field-label">Check-out Timing *</label>
+          <input type="text" id="cat-checkout" class="text-input" maxlength="30" placeholder="e.g. 11:00 AM" value="${escapeHtml(d.checkOutTime || '11:00 AM')}" required />
+        </div>
+        <div class="form-field form-field-full">
+          <span class="field-label">Room Types Available</span>
+          ${chips('cat-hotel-room-types', ['Standard Room', 'Deluxe Room', 'Super Deluxe Room', 'Family Room', 'Suite', 'Dormitory'], d.hotelRoomTypes || ['Standard Room'])}
+        </div>
+        <div class="form-field form-field-full">
+          <span class="field-label">Available Hotel Facilities</span>
+          ${chips('cat-hotel-facilities', ['Restaurant', 'Room Service', '24x7 Front Desk', 'AC Rooms', 'Mountain View', 'Swimming Pool', 'Banquet / Conference Hall', 'Travel Desk'], d.availableFacilities)}
+        </div>
+      `;
     }
 
     dom.categorySpecificFields.innerHTML = html;
@@ -5286,7 +5370,7 @@
 
     if (!appState.editingFullListingId && !listing.id) {
       if (dom.ownerGateRule) dom.ownerGateRule.value = cfg.defaultGateRule;
-      if (catKey === 'homestay' && dom.ownerMinStay) dom.ownerMinStay.value = '1 Night';
+      if ((catKey === 'homestay' || catKey === 'hotel') && dom.ownerMinStay) dom.ownerMinStay.value = '1 Night';
       else if ((catKey === 'flat' || catKey === 'independent_house') && dom.ownerMinStay) dom.ownerMinStay.value = '6 Months';
       else if (dom.ownerMinStay) dom.ownerMinStay.value = '1 Month';
     }
@@ -5396,6 +5480,24 @@
           accommodationMode: val('cat-accomm-mode', 'Private Rooms'),
           perNightPricing: dom.ownerRent ? parseInt(dom.ownerRent.value, 10) || 0 : 0,
           availableFacilities: facs,
+          checkInTime: val('cat-checkin', '12:00 PM'),
+          checkOutTime: val('cat-checkout', '11:00 AM')
+        }
+      };
+    }
+    if (catKey === 'hotel') {
+      const picked = (id) => Array.from(document.querySelectorAll(`#${id} input:checked`)).map((c) => c.value);
+      return {
+        gender,
+        roomType: 'Hotel',
+        categoryDetails: {
+          numberOfRooms: num('cat-num-rooms', 10),
+          guestCapacity: num('cat-guest-capacity', 20),
+          hotelClass: val('cat-hotel-class', 'Not Star Rated'),
+          mealPlan: val('cat-meal-plan', 'Room Only'),
+          hotelRoomTypes: picked('cat-hotel-room-types'),
+          perNightPricing: dom.ownerRent ? parseInt(dom.ownerRent.value, 10) || 0 : 0,
+          availableFacilities: picked('cat-hotel-facilities'),
           checkInTime: val('cat-checkin', '12:00 PM'),
           checkOutTime: val('cat-checkout', '11:00 AM')
         }
@@ -5574,7 +5676,7 @@
       }
     } else if (step === 2) {
       const rent = parseInt(dom.ownerRent?.value || '', 10);
-      const minPrice = appState.selectedCategory === 'homestay' ? 300 : 1000;
+      const minPrice = ['homestay', 'hotel'].includes(appState.selectedCategory) ? 300 : 1000;
       if (Number.isNaN(rent) || rent < minPrice || rent > 200000) {
         fail('err-rent', dom.ownerRent, `Enter a valid amount between ₹${minPrice} and ₹2,00,000.`);
       }

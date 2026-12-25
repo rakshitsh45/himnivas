@@ -429,7 +429,9 @@
     });
   }
 
-  function formatCategoryLabel(cat) {
+  function formatCategoryLabel(cat, roomType) {
+    // Hotels are stored as homestay with the room type 'Hotel'
+    if (roomType === 'Hotel') return 'Hotel';
     const map = {
       individual_room: 'Individual Room',
       pg: 'PG Accommodation',
@@ -476,7 +478,7 @@
     dom.listingsList.innerHTML = filtered.map((item) => {
       const photo = Array.isArray(item.photos) && item.photos[0] ? item.photos[0] : './icon.png';
       const st = statusBadgeMap[item.status] || statusBadgeMap.pending;
-      const catLabel = formatCategoryLabel(item.propertyCategory);
+      const catLabel = formatCategoryLabel(item.propertyCategory, item.roomType);
       const priceSuffix = item.priceUnit === 'night' ? '/night' : '/mo';
       const inspectBtn = `<button type="button" class="btn btn-primary btn-sm" data-action="inspect" data-id="${escapeHtml(item.id)}">Review Details</button>`;
       const approveBtn = item.status !== 'approved'
@@ -1044,7 +1046,7 @@
     if (!dom.inspectModal || !dom.inspectBody) return;
     state.inspectingListingId = item.id;
     dom.inspectTitle.textContent = item.title;
-    dom.inspectSubtitle.textContent = `${item.propertyCode || item.id} · ${formatCategoryLabel(item.propertyCategory)} · Status: ${item.status}`;
+    dom.inspectSubtitle.textContent = `${item.propertyCode || item.id} · ${formatCategoryLabel(item.propertyCategory, item.roomType)} · Status: ${item.status}`;
     if (dom.rejectReasonInput) dom.rejectReasonInput.value = item.rejectionReason || '';
 
     const catDetailsHtml = Object.entries(item.categoryDetails || {}).map(([k, v]) => {
@@ -1088,7 +1090,7 @@
       <div class="review-section-card">
         <div class="review-section-head"><h4>Property &amp; Category Details</h4></div>
         <div class="review-kv-grid">
-          <div class="review-kv-item"><span>Category</span><strong>${escapeHtml(formatCategoryLabel(item.propertyCategory))}</strong></div>
+          <div class="review-kv-item"><span>Category</span><strong>${escapeHtml(formatCategoryLabel(item.propertyCategory, item.roomType))}</strong></div>
           <div class="review-kv-item"><span>Price</span><strong>${formatRupees(item.rent)} ${item.priceUnit === 'night' ? '/night' : '/mo'}</strong></div>
           <div class="review-kv-item"><span>Deposit</span><strong>${formatRupees(item.deposit)}</strong></div>
           <div class="review-kv-item"><span>Units / Beds</span><strong>${Number(item.vacantBeds)} / ${Number(item.totalUnits || item.vacantBeds)} (${escapeHtml(item.availabilityStatus || 'available')})</strong></div>
