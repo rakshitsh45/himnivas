@@ -157,6 +157,16 @@ test('Admin sees a hotel as Hotel', async (p, db) => {
   db.listings = [hotelRow({ status: 'pending' })]; await go(p, '/admin.html'); await visible(p, '#admin-shell'); await p.click('[data-action="inspect"]'); await p.waitForTimeout(400);
   assert.match(await p.locator('body').innerText(), /· Hotel ·/); assert.doesNotMatch(await p.locator('body').innerText(), /Homestay \/ Guest House/);
 }, { user: ADMIN });
+test('Home free listing banner opens the form on the free plan and submits without payment', async (p, db) => {
+  await go(p, '/'); await visible(p, '#home-launch-banner'); await visible(p, '#home-free-banner');
+  await p.click('#btn-home-free-listing'); await settle(p); await visible(p, '#onboard-selected-plan-strip'); assert.match(await text(p, '#onboard-selected-plan-strip'), /Free Listing/);
+  await fillWizard(p, 'pg'); await p.click('#btn-owner-submit'); await p.waitForTimeout(1500);
+  assert.equal(db.orders.length, 0); assert.equal(db.listings[0].status, 'pending'); assert.equal(db.listings[0].listingPlan, 'free');
+  db.listings[0].status = 'approved'; await go(p, '/?tab=dashboard'); await p.click('[data-owner-section="properties"]'); assert.match(await text(p, '.owner-dash-card'), /No expiry/i); await go(p, '/pricing.html'); assert.match(await text(p, '#pr-grid-free'), /Unlimited days/);
+}, { user: OWNER });
+test('Home free listing banner is hidden for an owner with a paid plan', async (p, db) => {
+  db.sub = { planCode: 'annual', planName: 'Annual', limit: 1 }; await go(p, '/'); await visible(p, '#home-launch-banner'); assert.equal(await p.locator('#home-free-banner').isVisible(), false);
+}, { user: OWNER });
 test('T4 radius buttons match the radius in use after a state search', async (p, db) => {
   db.listings = variety(); await go(p, '/'); await p.fill('#city-search-input', 'Himachal Pradesh'); await p.click('#btn-city-go'); await p.waitForTimeout(500);
   assert.equal(await p.locator('#filter-radius .active').getAttribute('data-value'), 'all');

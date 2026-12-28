@@ -320,6 +320,7 @@
             <div style="font-size:1.8rem;font-weight:800;margin-bottom:10px;">₹0 <span class="pr-price-unit">(Up to ${Number(free.propertyLimit)} configured property)</span></div>
             <ul class="pr-features">
               <li>Basic property listing</li>
+              <li>Unlimited days, no expiry</li>
               <li>Standard visibility</li>
               <li>Admin approval required</li>
               <li>${Number(free.propertyLimit)} property limit</li>

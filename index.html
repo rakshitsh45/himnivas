@@ -81,7 +81,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=29" />
+  <link rel="stylesheet" href="./styles.css?v=30" />
   <link rel="stylesheet" href="./theme.css?v=17" />
 </head>
 <body>
@@ -402,6 +402,25 @@
                 <strong id="home-launch-code"># HIM25</strong>
               </div>
               <a href="./pricing.html?coupon=HIM25" id="btn-home-claim-offer" class="btn-amber-pill" style="text-decoration:none;">CLAIM YOUR OFFER</a>
+            </div>
+          </section>
+
+          <!-- FREE LISTING BANNER (shown when the free plan is enabled) -->
+          <section id="home-free-banner" class="launch-campaign-banner free-listing-banner hidden" aria-label="Free Listing">
+            <div class="launch-campaign-copy">
+              <div class="launch-campaign-badges">
+                <span class="launch-pill">FREE LISTING</span>
+                <span class="launch-slots-pill">Unlimited days · No expiry</span>
+              </div>
+              <h2>New here? List your first property FREE.</h2>
+              <p>Pay ₹0 and start getting direct calls from renters. Goes live after admin approval.</p>
+            </div>
+            <div class="launch-campaign-cta">
+              <div class="launch-code-chip">
+                <span>You Pay</span>
+                <strong>₹0</strong>
+              </div>
+              <a href="./?tab=onboard&amp;plan=free" id="btn-home-free-listing" class="btn-amber-pill" style="text-decoration:none;">LIST PROPERTY FREE</a>
             </div>
           </section>
 
@@ -1765,6 +1784,6 @@
   <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" crossorigin=""></script>
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=44"></script>
+  <script src="./app.js?v=45"></script>
 </body>
 </html>

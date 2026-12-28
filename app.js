@@ -1793,6 +1793,7 @@
     dom.couponLiveHint = document.getElementById('coupon-live-hint');
     dom.btnOwnerSubmit = document.getElementById('btn-owner-submit');
     dom.homeLaunchBanner = document.getElementById('home-launch-banner');
+    dom.homeFreeBanner = document.getElementById('home-free-banner');
     dom.homeLaunchPill = document.getElementById('home-launch-pill');
     dom.homeLaunchSlotsPill = document.getElementById('home-launch-slots-pill');
     dom.homeLaunchTitle = document.getElementById('home-launch-title');
@@ -4563,12 +4564,24 @@
     }
   }
 
+  // Shown beside the discount offer while the free plan is on and this owner still has a free slot
+  function renderHomeFreeBanner() {
+    if (!dom.homeFreeBanner) return;
+    const p = appState.pricing || {};
+    const plan = (p.plans || []).find((x) => x.planCode === 'free');
+    const usage = p.ownerSlotUsage;
+    const slotUsed = Boolean(usage && (usage.hasActiveSubscription || Number(usage.remainingSlots) <= 0));
+    const show = Boolean(plan) && p.freePlanEnabled && Number(p.freePlanPropertyLimit) > 0 && !slotUsed;
+    dom.homeFreeBanner.classList.toggle('hidden', !show);
+  }
+
   function refreshPricingUI() {
     const p = appState.pricing || {};
     const c = p.campaign || null;
     const usage = p.ownerSlotUsage || null;
 
     renderHomeLaunchBanner();
+    renderHomeFreeBanner();
 
     if (dom.btnGoAdmin) {
       dom.btnGoAdmin.classList.toggle('hidden', p.isFounderBypass !== true);
@@ -4640,7 +4653,7 @@
         dom.onboardSelectedPlanStrip.innerHTML = `
           <div>
             <strong>Selected Package: ${escapeHtml(plan.name)}</strong>
-            (${plan.planCode === 'free' ? `${Number(plan.propertyLimit)} property · Admin approval` : `${Number(plan.durationDays)} days · Up to ${Number(plan.propertyLimit)} ${Number(plan.propertyLimit) === 1 ? 'property' : 'properties'}`}) &middot;
+            (${plan.planCode === 'free' ? `${Number(plan.propertyLimit)} property · Unlimited days · Admin approval` : `${Number(plan.durationDays)} days · Up to ${Number(plan.propertyLimit)} ${Number(plan.propertyLimit) === 1 ? 'property' : 'properties'}`}) &middot;
             Checkout at end: <strong>${plan.planCode === 'free' ? '₹0 (Free Listing)' : formatPaiseInr(finalPaise)}</strong>
             ${couponValidForPlan ? ` <span class="tag-pill" style="margin-left:4px;">${escapeHtml(appState.appliedCoupon.code)} -50% Applied</span>` : ''}${multiNote}
           </div>
@@ -7026,7 +7039,7 @@
                 const cls = daysLeft !== null && daysLeft <= 5 ? 'badge-pending' : 'badge-verified';
                 subBadgeHtml = `<span class="admin-status-badge ${cls}">Plan Valid Until ${escapeHtml(formatShortSubDate(item.planExpiresAt))}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}</span>`;
               } else if (item.listingPlan === 'free') {
-                subBadgeHtml = '<span class="admin-status-badge badge-verified">Free Plan</span>';
+                subBadgeHtml = '<span class="admin-status-badge badge-verified">Free Plan · No expiry</span>';
               }
             }
 
@@ -7262,7 +7275,7 @@
             <div class="sub-metric-box"><span>Amount Paid</span><strong>${formatPaiseInr(paidPaise)}</strong></div>
             <div class="sub-metric-box"><span>Payment Status</span><strong>${escapeHtml(payStatusLabel)}</strong></div>
             <div class="sub-metric-box"><span>Activation Date</span><strong>${actDate ? escapeHtml(formatShortSubDate(actDate)) : 'On Admin Approval'}</strong></div>
-            <div class="sub-metric-box"><span>Expiration Date</span><strong>${expDate ? `${escapeHtml(formatShortSubDate(expDate))}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}` : 'N/A'}</strong></div>
+            <div class="sub-metric-box"><span>Expiration Date</span><strong>${expDate ? `${escapeHtml(formatShortSubDate(expDate))}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}` : (usage?.planCode === 'free' ? 'No expiry' : 'N/A')}</strong></div>
             ${refId ? `<div class="sub-metric-box"><span>Transaction Ref</span><strong><code>${escapeHtml(refId)}</code></strong></div>` : ''}
           </div>
           ${featuresOn && planFeatures.length ? `

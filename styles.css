@@ -4345,6 +4345,27 @@ a.nav-tab {
   background: var(--stone);
   border-color: var(--line);
 }
+.free-listing-banner {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+}
+.free-listing-banner .launch-pill,
+.free-listing-banner .launch-slots-pill {
+  color: var(--brand);
+}
+.free-listing-banner .launch-slots-pill {
+  background: #ffffff;
+}
+.free-listing-banner .launch-code-chip {
+  border-color: var(--brand);
+}
+.free-listing-banner .btn-amber-pill {
+  background: var(--brand);
+  color: #ffffff;
+}
+.free-listing-banner .btn-amber-pill:hover {
+  background: var(--brand-dark);
+}
 .launch-campaign-badges {
   display: flex;
   align-items: center;
