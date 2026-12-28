@@ -563,34 +563,6 @@
       }
     },
 
-    async submitManualPlanPayment(listingId, { planCode = 'monthly', paymentRef = '', couponCode = '', isRenew = false } = {}) {
-      const cloud = this.getCloudConfig();
-      const user = this.getAuthUser();
-      if (!cloud.configured || !user || user.phone === 'guest' || !user.sessionToken) {
-        return { ok: false, error: 'Please sign in with your verified mobile number.' };
-      }
-      try {
-        const res = await fetch(`${cloud.url}/rest/v1/rpc/owner_submit_manual_plan_payment`, {
-          method: 'POST',
-          headers: this.supabaseHeaders(),
-          body: JSON.stringify({
-            p_phone: user.phone,
-            p_session_token: user.sessionToken,
-            p_listing_id: listingId,
-            p_plan_code: planCode,
-            p_payment_ref: paymentRef,
-            p_coupon_code: couponCode,
-            p_order_type: isRenew ? 'renewal' : 'subscription'
-          })
-        });
-        const out = await res.json().catch(() => ({}));
-        if (!res.ok) return { ok: false, error: out.message || 'Could not submit payment.' };
-        return out;
-      } catch {
-        return { ok: false, error: 'Network error submitting payment.' };
-      }
-    },
-
     async createRazorpayOrder(listingId, mode = 'create', planCode = 'monthly', couponCode = '') {
       const cloud = this.getCloudConfig();
       const user = this.getAuthUser();
@@ -1582,8 +1554,6 @@
       listingFeeEnabled: true,
       oneTimePriceInr: 199,
       monthlyPriceInr: 199,
-      upiId: '',
-      upiPayeeName: 'HimNivas',
       paymentGateway: 'cashfree',
       cashfreeMode: 'sandbox',
       razorpayKeyId: '',
@@ -1925,21 +1895,10 @@
     dom.btnModalApplyCoupon = document.getElementById('btn-modal-apply-coupon');
     dom.btnModalClearCoupon = document.getElementById('btn-modal-clear-coupon');
     dom.modalCouponStatus = document.getElementById('modal-coupon-status');
-    dom.paymentRazorpayPrimary = document.getElementById('payment-razorpay-primary');
     dom.paymentRzpError = document.getElementById('payment-rzp-error');
-    dom.paymentManualUpiDetails = document.getElementById('payment-manual-upi-details');
-    dom.paymentUpiInstructions = document.getElementById('payment-upi-instructions');
-    dom.paymentUpiQrWrap = document.getElementById('payment-upi-qr-wrap');
-    dom.paymentUpiQr = document.getElementById('payment-upi-qr');
-    dom.btnUpiDeepLink = document.getElementById('btn-upi-deep-link');
-    dom.btnCopyUpiId = document.getElementById('btn-copy-upi-id');
     dom.btnRazorpayPay = document.getElementById('btn-razorpay-pay');
     dom.paymentRzpModeHint = document.getElementById('payment-rzp-mode-hint');
     dom.btnFillMyOwnerInfo = document.getElementById('btn-fill-my-owner-info');
-    dom.ownerPaymentForm = document.getElementById('owner-payment-form');
-    dom.paymentUtrInput = document.getElementById('payment-utr-input');
-    dom.paymentFormError = document.getElementById('payment-form-error');
-    dom.btnSubmitPaymentUtr = document.getElementById('btn-submit-payment-utr');
     dom.btnClosePaymentModal = document.getElementById('btn-close-payment-modal');
     dom.btnCancelPaymentModal = document.getElementById('btn-cancel-payment-modal');
 
@@ -4790,44 +4749,6 @@
         dom.modalCouponStatus.textContent = `Enter HIM25 for extra 50% OFF (${c.remainingSlots} of ${c.maxUses} launch offers remaining).`;
       }
     }
-    refreshPaymentUpiDetails(finalPaise);
-  }
-
-  // The UPI link, QR code and instructions must always ask for the amount shown above them
-  function refreshPaymentUpiDetails(finalPaise) {
-    const p = appState.pricing || {};
-    const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
-    const draft = isRenew ? appState.renewListingTarget : appState.pendingListingDraft;
-    const amountInr = (finalPaise / 100).toFixed(2);
-    const upiId = (p.upiId || '').trim();
-    const payee = (p.upiPayeeName || 'HimNivas').trim();
-    if (upiId) {
-      const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${amountInr}&cu=INR&tn=${encodeURIComponent((isRenew ? 'HimNivas Renew ' : 'HimNivas Plan ') + String(draft?.title || '').slice(0, 22))}`;
-      dom.paymentUpiInstructions.innerHTML = `Pay <strong>${formatPaiseInr(finalPaise)}</strong> to UPI ID: <code>${escapeHtml(upiId)}</code> (${escapeHtml(payee)}), then enter your 12-digit UTR number below.`;
-      if (dom.btnUpiDeepLink) {
-        dom.btnUpiDeepLink.href = upiUrl;
-        dom.btnUpiDeepLink.classList.remove('hidden');
-      }
-      if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.remove('hidden');
-      if (dom.paymentUpiQrWrap && dom.paymentUpiQr && typeof window.qrcode === 'function') {
-        try {
-          const qr = window.qrcode(0, 'M');
-          qr.addData(upiUrl);
-          qr.make();
-          dom.paymentUpiQr.innerHTML = qr.createSvgTag(4, 2);
-          dom.paymentUpiQrWrap.classList.remove('hidden');
-        } catch {
-          dom.paymentUpiQrWrap.classList.add('hidden');
-        }
-      } else if (dom.paymentUpiQrWrap) {
-        dom.paymentUpiQrWrap.classList.add('hidden');
-      }
-    } else {
-      dom.paymentUpiInstructions.innerHTML = `Complete instant payment above via Cashfree or contact <code>himnivas@gmail.com</code>.`;
-      if (dom.btnUpiDeepLink) dom.btnUpiDeepLink.classList.add('hidden');
-      if (dom.btnCopyUpiId) dom.btnCopyUpiId.classList.add('hidden');
-      if (dom.paymentUpiQrWrap) dom.paymentUpiQrWrap.classList.add('hidden');
-    }
   }
 
   function openOwnerPaymentModal(mode = 'create', renewListing = null) {
@@ -4847,24 +4768,10 @@
 
     dom.paymentModalSubtitle.textContent = `${draft.title} · ${draft.area}`;
     if (dom.modalCouponInput) dom.modalCouponInput.value = appState.appliedCoupon?.code || '';
-    if (dom.paymentUtrInput) dom.paymentUtrInput.value = '';
-    if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
     if (dom.paymentRzpError) dom.paymentRzpError.classList.add('hidden');
 
     refreshPaymentModalSummary();
-    if (dom.btnSubmitPaymentUtr) {
-      dom.btnSubmitPaymentUtr.textContent = isRenew ? 'Submit Renewal UTR' : 'Submit UTR & Send Request';
-    }
-
-    const hasCashfree = (p.paymentGateway || 'cashfree') === 'cashfree' || Boolean(p.razorpayKeyId);
-    if (dom.paymentRazorpayPrimary) {
-      dom.paymentRazorpayPrimary.classList.toggle('hidden', !hasCashfree);
-    }
-    if (dom.paymentManualUpiDetails) {
-      dom.paymentManualUpiDetails.open = !hasCashfree;
-    }
     if (dom.btnRazorpayPay) {
-      dom.btnRazorpayPay.classList.toggle('hidden', !hasCashfree);
       dom.btnRazorpayPay.disabled = false;
     }
     if (dom.paymentRzpModeHint) {
@@ -8222,18 +8129,6 @@
       });
     }
 
-    if (dom.btnCopyUpiId) {
-      dom.btnCopyUpiId.addEventListener('click', () => {
-        const upi = (appState.pricing?.upiId || '').trim();
-        if (!upi) return;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(upi).then(() => showToast(`Copied UPI ID: ${upi}`, 'success'));
-        } else {
-          showToast(`UPI ID: ${upi}`);
-        }
-      });
-    }
-
     if (dom.btnModalApplyCoupon) {
       dom.btnModalApplyCoupon.addEventListener('click', async () => {
         const code = (dom.modalCouponInput?.value || '').trim().toUpperCase();
@@ -8271,78 +8166,6 @@
       });
     }
 
-    if (dom.ownerPaymentForm) {
-      dom.ownerPaymentForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        dom.paymentFormError.classList.add('hidden');
-        const utr = (dom.paymentUtrInput?.value || '').trim();
-        if (utr.includes('@')) {
-          dom.paymentFormError.textContent = 'Enter the 12-digit UTR / Ref number from your UPI payment receipt — NOT your UPI ID (@...).';
-          dom.paymentFormError.classList.remove('hidden');
-          return;
-        }
-        if (utr.length < 8) {
-          dom.paymentFormError.textContent = 'Enter a valid UPI UTR / Transaction Reference (min 8 characters).';
-          dom.paymentFormError.classList.remove('hidden');
-          return;
-        }
-
-        if (appState.paymentMode === 'renew' && appState.renewListingTarget) {
-          const target = appState.renewListingTarget;
-          dom.btnSubmitPaymentUtr.disabled = true;
-          dom.btnSubmitPaymentUtr.textContent = 'Submitting...';
-          const out = await DataService.submitManualPlanPayment(target.id, {
-            planCode: getRenewPlan(target).planCode,
-            paymentRef: utr,
-            isRenew: true
-          });
-          dom.btnSubmitPaymentUtr.disabled = false;
-          dom.btnSubmitPaymentUtr.textContent = 'Submit Renewal UTR';
-          if (!out || !out.ok) {
-            dom.paymentFormError.textContent = (out && out.error) || 'Could not submit renewal.';
-            dom.paymentFormError.classList.remove('hidden');
-            return;
-          }
-          closeOwnerPaymentModal();
-          showToast(`Renewal UTR submitted for "${target.title}"! Founder will verify shortly.`, 'success');
-          await DataService.syncFromServer();
-          refreshView();
-          if (appState.activeTab === 'dashboard') {
-            await loadAndRenderOwnerDashboard();
-          }
-          return;
-        }
-
-        const draft = appState.pendingListingDraft;
-        if (!draft) return;
-        dom.btnSubmitPaymentUtr.disabled = true;
-        dom.btnSubmitPaymentUtr.textContent = 'Submitting...';
-        const manualPlan = getPlanObject(dom.modalPlanSelect?.value || appState.selectedPlan || 'monthly');
-        const sent = await DataService.submitManualPlanPayment(draft.id, {
-          planCode: manualPlan.planCode,
-          paymentRef: utr,
-          couponCode: appState.appliedCoupon?.valid ? appState.appliedCoupon.code : ''
-        });
-        dom.btnSubmitPaymentUtr.disabled = false;
-        dom.btnSubmitPaymentUtr.textContent = 'Submit UTR & Send Request';
-        if (!sent || !sent.ok) {
-          dom.paymentFormError.textContent = (sent && sent.error) || 'Could not save listing payment.';
-          dom.paymentFormError.classList.remove('hidden');
-          return;
-        }
-        closeOwnerPaymentModal();
-        try { localStorage.removeItem('himnivas_selected_plan_v1'); } catch {}
-        clearLocalDraftSnapshot();
-        resetWizardToFresh();
-        await DataService.syncFromServer();
-        await refreshPricingConfig();
-        switchTab('dashboard');
-        refreshView();
-        await loadAndRenderOwnerDashboard();
-        showToast(`UTR submitted! Your ${manualPlan.name} plan starts as soon as the payment is checked.`, 'success');
-      });
-    }
-
     if (dom.btnRazorpayPay) {
       dom.btnRazorpayPay.addEventListener('click', async () => {
         const isRenew = appState.paymentMode === 'renew' && appState.renewListingTarget;
@@ -8356,14 +8179,9 @@
             dom.paymentRzpError.textContent = msg;
             dom.paymentRzpError.classList.remove('hidden');
           }
-          if (dom.paymentFormError) {
-            dom.paymentFormError.textContent = msg;
-            dom.paymentFormError.classList.remove('hidden');
-          }
         };
 
         if (dom.paymentRzpError) dom.paymentRzpError.classList.add('hidden');
-        if (dom.paymentFormError) dom.paymentFormError.classList.add('hidden');
         dom.btnRazorpayPay.disabled = true;
         dom.btnRazorpayPay.textContent = 'Creating Cashfree Order...';
 
@@ -8473,7 +8291,7 @@
           s.onerror = () => {
             dom.btnRazorpayPay.disabled = false;
             dom.btnRazorpayPay.textContent = defaultPayLabel;
-            showToast('Could not load Cashfree SDK. Please use manual UPI payment.', 'error');
+            showToast('Could not open the payment page. Check your internet and try again.', 'error');
           };
           document.head.appendChild(s);
         }

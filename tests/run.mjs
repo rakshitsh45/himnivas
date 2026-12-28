@@ -199,13 +199,18 @@ test('T6 all plan prices, savings and HIM25 prices are right on the pricing page
   await p.click('[data-plan-code="annual"]'); await p.waitForURL(/tab=onboard/); await settle(p); assert.match(await p.locator('#onboard-selected-plan-strip').textContent(), /Annual[\s\S]*749\.50[\s\S]*HIM25/);
 });
 const toPayment = async (p) => { await go(p, '/'); await tab(p, 'onboard'); await fillWizard(p, 'pg', '6500', false); await p.click('#btn-owner-submit'); await visible(p, '#owner-payment-modal'); };
-test('T6 changing plan or coupon in the payment window also changes the UPI amount', async (p, db) => {
-  await toPayment(p); const upi = () => p.locator('#btn-upi-deep-link').getAttribute('href'); assert.match(await upi(), /am=199\.00/);
-  await p.selectOption('#modal-plan-select', 'annual'); assert.match(await text(p, '#payment-amount-tag'), /1,499/); assert.match(await upi(), /am=1499\.00/);
-  await p.fill('#modal-coupon-input', 'HIM25'); await p.click('#btn-modal-apply-coupon'); await p.waitForTimeout(300); assert.match(await upi(), /am=749\.50/);
-  assert.match(await p.locator('#payment-upi-instructions').textContent(), /749\.50/);
+test('T6 changing plan or coupon in the payment window changes the amount charged; no manual UPI option', async (p, db) => {
+  await toPayment(p); assert.doesNotMatch(await text(p, '#owner-payment-modal'), /UTR number|manually/i); assert.match(await text(p, '#btn-razorpay-pay'), /₹199/);
+  await p.selectOption('#modal-plan-select', 'annual'); assert.match(await text(p, '#payment-amount-tag'), /1,499/); assert.match(await text(p, '#btn-razorpay-pay'), /1,499/);
+  await p.fill('#modal-coupon-input', 'HIM25'); await p.click('#btn-modal-apply-coupon'); await p.waitForTimeout(300); assert.match(await text(p, '#btn-razorpay-pay'), /749\.50/);
+  await p.click('#btn-cancel-payment-modal'); await p.locator('#owner-payment-modal').waitFor({ state: 'hidden' }); await p.click('#btn-owner-submit'); await visible(p, '#owner-payment-modal');
   await p.click('#btn-razorpay-pay'); await p.locator('#owner-payment-modal').waitFor({ state: 'hidden' }); assert.equal(db.orders[0].amountPaise, 74950);
 }, { user: OWNER });
+test('Admin payment settings save without the UPI fields', async (p, db) => {
+  await go(p, '/admin.html'); await visible(p, '#admin-shell'); assert.equal(await p.locator('#admin-upi-id').count(), 0);
+  await p.locator('#admin-pricing-form').evaluate((f) => f.requestSubmit()); await p.waitForTimeout(600);
+  const c = db.calls.find((x) => x.name === 'admin_update_pricing_settings'); assert.ok(c); assert.equal(c.body.p_listing_fee_enabled, true); assert.equal(c.body.p_upi_id, ''); assert.equal(c.body.p_monthly_price_inr, 199);
+}, { user: ADMIN });
 test('T6 cancelled checkout does not activate anything and can be retried', async (p, db) => {
   await toPayment(p); db.verifyResult = 'pending'; await p.evaluate(() => { window.__cfResult = { error: { message: 'User aborted payment' } }; }); await p.click('#btn-razorpay-pay'); await visible(p, '#payment-rzp-error');
   assert.equal(db.sub, null); assert.equal(db.listings[0].status, 'draft'); assert.equal(await p.locator('#btn-razorpay-pay').isEnabled(), true);
@@ -219,10 +224,6 @@ test('T6 return from Cashfree while payment is pending tells the owner', async (
 }, { user: OWNER });
 test('T6 return from Cashfree with ?tab=owner opens the dashboard', async (p, db) => {
   await go(p, '/?tab=owner'); assert.equal(await p.locator('#tab-dashboard').isVisible(), true);
-}, { user: OWNER });
-test('T6 UPI reference: UPI ID refused, UTR accepted', async (p, db) => {
-  await toPayment(p); await p.locator('#payment-manual-upi-details').evaluate((d) => { d.open = true; }); await p.fill('#payment-utr-input', 'me@bank'); await p.click('#btn-submit-payment-utr'); await visible(p, '#payment-form-error');
-  await p.fill('#payment-utr-input', '123456789012'); await p.click('#btn-submit-payment-utr'); await toast(p, /UTR submitted/); assert.equal(db.manual.p_payment_ref, '123456789012'); assert.equal(db.sub, null);
 }, { user: OWNER });
 test('T6 pricing page explains itself when prices cannot load', async (p, db) => {
   db.fail.get_public_pricing_catalog = 'network'; await go(p, '/pricing.html'); assert.match(await text(p, '#pr-grid-individual'), /could not|try again|refresh/i);

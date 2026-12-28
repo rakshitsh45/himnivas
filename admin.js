@@ -731,8 +731,8 @@
       p_listing_fee_enabled: changes.feeEnabled ?? cfg.listingFeeEnabled !== false,
       p_one_time_price_inr: price,
       p_monthly_price_inr: price,
-      p_upi_id: changes.upiId ?? (cfg.upiId || ''),
-      p_upi_payee_name: changes.upiPayeeName ?? (cfg.upiPayeeName || 'HimNivas'),
+      p_upi_id: cfg.upiId || '',
+      p_upi_payee_name: cfg.upiPayeeName || 'HimNivas',
       p_razorpay_key_id: cfg.razorpayKeyId || ''
     });
     if (!res.ok) throw new Error(res.error || 'Failed to save payment settings');
@@ -743,8 +743,6 @@
     const s = state.dashboard.stats || {};
     if (dom.adminFeeEnabled) dom.adminFeeEnabled.checked = cfg.listingFeeEnabled !== false;
     if (dom.adminRenewalPrice) dom.adminRenewalPrice.textContent = `₹${monthlyPlanPriceInr().toLocaleString('en-IN')}`;
-    if (dom.adminUpiId) dom.adminUpiId.value = cfg.upiId || '';
-    if (dom.adminUpiName) dom.adminUpiName.value = cfg.upiPayeeName || 'HimNivas';
 
     if (dom.kpiPayPaid) dom.kpiPayPaid.textContent = String(s.paidPaymentsCount ?? 0);
     if (dom.kpiPayPending) dom.kpiPayPending.textContent = String(s.pendingPaymentsCount ?? 0);
@@ -1319,8 +1317,6 @@
     dom.adminPricingForm = document.getElementById('admin-pricing-form');
     dom.adminFeeEnabled = document.getElementById('admin-fee-enabled');
     dom.adminRenewalPrice = document.getElementById('admin-renewal-price');
-    dom.adminUpiId = document.getElementById('admin-upi-id');
-    dom.adminUpiName = document.getElementById('admin-upi-name');
     dom.btnSavePricing = document.getElementById('btn-save-pricing');
 
     dom.adminPaymentsList = document.getElementById('admin-payments-list');
@@ -1675,9 +1671,7 @@
         dom.btnSavePricing.disabled = true;
         try {
           await savePaymentSettings({
-            feeEnabled: dom.adminFeeEnabled.checked,
-            upiId: dom.adminUpiId.value.trim(),
-            upiPayeeName: dom.adminUpiName.value.trim() || 'HimNivas'
+            feeEnabled: dom.adminFeeEnabled.checked
           });
           showToast('Payment settings saved!', 'success');
           await loadDashboard();
