@@ -1,4 +1,4 @@
-const CACHE_NAME = 'himnivas-v58';
+const CACHE_NAME = 'himnivas-v59';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,8 @@ const STATIC_ASSETS = [
   './favicon-48x48.png',
   './favicon-96x96.png',
   './favicon-192x192.png',
+  './himnivas-logo-96.png',
+  './himnivas-logo-192.png',
   './icon-512x512.png',
   './icon-maskable-192x192.png',
   './icon-maskable-512x512.png',
